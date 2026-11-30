@@ -10,6 +10,7 @@ from rest_framework.response import Response
 from general.models import GenDocumento, GenDocumentoDetalle, GenModalidad, GenSector
 from general.serializers import (
     GenDocumentoDetalleImportarSerializer,
+    GenDocumentoDetalleLotePendienteSerializer,
     GenDocumentoDetallePendienteSerializer,
     GenDocumentoDetalleSerializer,
 )
@@ -19,6 +20,7 @@ from general.servicios import (
     crear_detalle,
     sincronizar_impuestos,
 )
+from general.servicios.documento_lote import ajustar_lotes, lotes_pendientes, sincronizar_lotes
 from turno.models import TurProgramacion
 from utilidades.filtros import aplicar_filtros, aplicar_ordenamientos
 from utilidades.mixins import FiltrosDinamicosMixin, ImportarExcelMixin
@@ -82,7 +84,7 @@ class GenDocumentoDetalleViewSet(
     def get_queryset(self):
         qs = GenDocumentoDetalle.objects.select_related(
             *GenDocumentoDetalleSerializer.select_related_lista
-        )
+        ).prefetch_related(*GenDocumentoDetalleSerializer.prefetch_related_lista)
         documento_id = self.request.query_params.get('documento_id')
         if documento_id:
             qs = qs.filter(documento_id=documento_id)
@@ -135,11 +137,17 @@ class GenDocumentoDetalleViewSet(
             serializer.is_valid(raise_exception=True)
             datos = dict(serializer.validated_data)
             impuestos = datos.pop('impuestos_ids', None)
+            lotes = datos.pop('documentos_detalles_lotes_documento_detalle_rel', None)
+            item_id_anterior, cantidad_anterior = detalle.item_id, detalle.cantidad
             for campo, valor in datos.items():
                 setattr(detalle, campo, valor)
             if impuestos is not None:
                 sincronizar_impuestos(detalle, impuestos)
             asignar_operacion(detalle)
+            if lotes is not None:
+                sincronizar_lotes(detalle, lotes)
+            else:
+                ajustar_lotes(detalle, item_id_anterior, cantidad_anterior)
             detalle.calcular()
             detalle.save()
             documento.recalcular_totales()
@@ -280,6 +288,20 @@ class GenDocumentoDetalleViewSet(
 
         pagina = self.paginate_queryset(qs)
         return self.get_paginated_response(serializer_cls(pagina, many=True).data)
+
+    @extend_schema(
+        summary='Lotes que se pueden devolver o descargar de una línea',
+        description=(
+            'Para la nota, la devolución o la factura que afecta esta línea: sus lotes '
+            'con lo que queda de cada uno, primero el que vence antes. Vacío si la '
+            'línea no tiene lotes o su documento no está aprobado.'
+        ),
+        responses=GenDocumentoDetalleLotePendienteSerializer(many=True),
+    )
+    @action(detail=True, methods=['get'], url_path='lotes-pendientes', pagination_class=None)
+    def lotes_pendientes(self, request, pk=None):
+        pendientes = lotes_pendientes(self.get_object())
+        return Response(GenDocumentoDetalleLotePendienteSerializer(pendientes, many=True).data)
 
     @action(detail=False, methods=['post'], url_path='regenerar-afectado')
     def regenerar_afectado(self, request):

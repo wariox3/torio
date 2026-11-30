@@ -10,6 +10,14 @@ from .existencia_informe import (
     InvExistenciaInformeExportarSerializer,
     InvExistenciaInformeSerializer,
 )
+from .existencia_lote import (
+    InvExistenciaLoteFechasSerializer,
+    InvExistenciaLoteSeleccionarSerializer,
+)
+from .existencia_lote_informe import (
+    InvExistenciaLoteInformeExportarSerializer,
+    InvExistenciaLoteInformeSerializer,
+)
 from .historial_movimiento_informe import (
     InvHistorialMovimientoInformeExportarSerializer,
     InvHistorialMovimientoInformeSerializer,

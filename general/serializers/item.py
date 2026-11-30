@@ -3,6 +3,7 @@ from rest_framework import serializers
 
 from general.models import GenImpuesto, GenItem, GenItemImpuesto
 from general.serializers.imagen import ImagenPrincipalSerializerMixin
+from general.servicios.documento_lote import validar_maneja_lote
 
 
 class GenItemImpuestoSerializer(serializers.ModelSerializer):
@@ -40,7 +41,7 @@ class GenItemSerializer(ImagenPrincipalSerializerMixin, serializers.ModelSeriali
     # Config consumida por FiltrosDinamicosMixin y ExportarExcelMixin
     campos_filtrables = {
         'id', 'nombre', 'codigo', 'referencia',
-        'producto', 'servicio', 'inventario', 'favorito', 'venta', 'inactivo',
+        'producto', 'servicio', 'inventario', 'maneja_lote', 'favorito', 'venta', 'inactivo',
     }
     select_related_lista = (
         'cuenta_venta', 'cuenta_compra', 'cuenta_costo_venta', 'cuenta_inventario',
@@ -78,6 +79,7 @@ class GenItemSerializer(ImagenPrincipalSerializerMixin, serializers.ModelSeriali
             'producto',
             'servicio',
             'inventario',
+            'maneja_lote',
             'negativo',
             'favorito',
             'venta',
@@ -98,11 +100,21 @@ class GenItemSerializer(ImagenPrincipalSerializerMixin, serializers.ModelSeriali
             'impuestos',
             'impuestos_ids',
         ]
-        read_only_fields = ['id']
+        # Los saldos y sus costos los escribe la aprobación de documentos, no el
+        # usuario: editarlos por acá los descuadra contra `InvExistencia`.
+        read_only_fields = [
+            'id', 'costo_promedio', 'costo_total',
+            'existencia', 'remision', 'disponible',
+        ]
 
     @transaction.atomic
     def create(self, validated_data):
         impuestos = validated_data.pop('impuestos_ids', [])
+        validar_maneja_lote(
+            None,
+            validated_data.get('maneja_lote', False),
+            validated_data.get('inventario', False),
+        )
         item = super().create(validated_data)
         self._sincronizar_impuestos(item, impuestos)
         return item
@@ -110,6 +122,15 @@ class GenItemSerializer(ImagenPrincipalSerializerMixin, serializers.ModelSeriali
     @transaction.atomic
     def update(self, instance, validated_data):
         impuestos = validated_data.pop('impuestos_ids', None)
+        # Se bloquea y se relee: `save()` escribe la fila completa, y con los
+        # saldos leídos antes borraría lo que movió una aprobación simultánea.
+        GenItem.objects.select_for_update().get(pk=instance.pk)
+        instance.refresh_from_db()
+        validar_maneja_lote(
+            instance,
+            validated_data.get('maneja_lote', instance.maneja_lote),
+            validated_data.get('inventario', instance.inventario),
+        )
         item = super().update(instance, validated_data)
         if impuestos is not None:
             self._sincronizar_impuestos(item, impuestos, reemplazar=True)

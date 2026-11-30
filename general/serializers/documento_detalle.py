@@ -6,6 +6,7 @@ from general.models import (
     GenDocumentoImpuesto,
     GenImpuesto,
 )
+from general.serializers.documento_detalle_lote import GenDocumentoDetalleLoteSerializer
 
 
 class GenDocumentoImpuestoSerializer(serializers.ModelSerializer):
@@ -32,6 +33,7 @@ class GenDocumentoDetalleSerializer(serializers.ModelSerializer):
     select_related_lista = ('item', 'modalidad', 'cuenta', 'centro_costo', 'contacto', 'puesto', 'almacen',
                             'activo', 'documento__documento_tipo', 'documento_afectado__documento_tipo',
                             'concepto')
+    prefetch_related_lista = ('documentos_detalles_lotes_documento_detalle_rel',)
     ordenamiento_default_lista = ('id',)
 
     documento = serializers.PrimaryKeyRelatedField(
@@ -61,6 +63,7 @@ class GenDocumentoDetalleSerializer(serializers.ModelSerializer):
         source='documento_afectado.documento_tipo.nombre', read_only=True, allow_null=True,
     )
     item_nombre = serializers.CharField(source='item.nombre', read_only=True, allow_null=True)
+    item_maneja_lote = serializers.BooleanField(source='item.maneja_lote', read_only=True, allow_null=True)
     modalidad_nombre = serializers.CharField(source='modalidad.nombre', read_only=True, allow_null=True)
     modalidad_codigo = serializers.CharField(source='modalidad.codigo', read_only=True, allow_null=True)
     puesto_nombre = serializers.CharField(source='puesto.nombre', read_only=True, allow_null=True)
@@ -93,6 +96,12 @@ class GenDocumentoDetalleSerializer(serializers.ModelSerializer):
         write_only=True,
         required=False,
         queryset=GenImpuesto.objects.all(),
+    )
+    # En el PATCH, si llegan reemplazan todos los de la línea.
+    lotes = GenDocumentoDetalleLoteSerializer(
+        many=True,
+        required=False,
+        source='documentos_detalles_lotes_documento_detalle_rel',
     )
     # Días/festivo: si no llegan en el create, se guardan en False.
     # En el PATCH (partial) los que no lleguen quedan sin cambios.
@@ -136,6 +145,7 @@ class GenDocumentoDetalleSerializer(serializers.ModelSerializer):
             'numero',
             'item',
             'item_nombre',
+            'item_maneja_lote',
             'modalidad',
             'modalidad_nombre',
             'modalidad_codigo',
@@ -180,6 +190,7 @@ class GenDocumentoDetalleSerializer(serializers.ModelSerializer):
             'base',
             'impuestos',
             'impuestos_ids',
+            'lotes',
             'subtotal',
             'descuento',
             'total_bruto',

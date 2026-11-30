@@ -31,6 +31,7 @@ class GenItemImportarSerializer(serializers.Serializer):
         ('producto', 'Producto'),
         ('servicio', 'Servicio'),
         ('inventario', 'Inventario'),
+        ('maneja_lote', 'Maneja lote'),
         ('negativo', 'Negativo'),
         ('favorito', 'Favorito'),
         ('venta', 'Venta'),
@@ -123,6 +124,11 @@ class GenItemImportarSerializer(serializers.Serializer):
                     if codigo in ya_existen:
                         raise ValueError(f'Ya existe un item con código {codigo}')
 
+                inventario = self._si_no(datos.get('inventario'))
+                maneja_lote = self._si_no(datos.get('maneja_lote'))
+                if maneja_lote and not inventario:
+                    raise ValueError('Solo un item de inventario puede manejar lotes')
+
                 impuestos_por_item.append(impuestos)
                 nuevos.append(GenItem(
                     nombre=self._texto(datos.get('nombre')),
@@ -132,7 +138,8 @@ class GenItemImportarSerializer(serializers.Serializer):
                     precio=self._decimal(datos.get('precio')),
                     producto=self._si_no(datos.get('producto')),
                     servicio=self._si_no(datos.get('servicio')),
-                    inventario=self._si_no(datos.get('inventario')),
+                    inventario=inventario,
+                    maneja_lote=maneja_lote,
                     negativo=self._si_no(datos.get('negativo')),
                     favorito=self._si_no(datos.get('favorito')),
                     venta=self._si_no(datos.get('venta'), defecto=True),

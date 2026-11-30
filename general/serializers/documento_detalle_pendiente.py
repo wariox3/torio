@@ -38,6 +38,7 @@ class GenDocumentoDetallePendienteSerializer(serializers.ModelSerializer):
         source='documento.contacto.nombre_corto', read_only=True, allow_null=True,
     )
     item_nombre = serializers.CharField(source='item.nombre', read_only=True, allow_null=True)
+    item_maneja_lote = serializers.BooleanField(source='item.maneja_lote', read_only=True, allow_null=True)
     # Impuestos del item (no del detalle); [] cuando el detalle no tiene item.
     # Solo los del lado del documento: de venta en un tipo de venta, de compra en
     # uno de compra. Un tipo que no es ni venta ni compra no lleva impuestos.
@@ -67,6 +68,7 @@ class GenDocumentoDetallePendienteSerializer(serializers.ModelSerializer):
             'contacto_nombre_corto',
             'item_id',
             'item_nombre',
+            'item_maneja_lote',
             'cantidad',
             'precio',
             'porcentaje_descuento',

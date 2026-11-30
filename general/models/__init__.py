@@ -14,6 +14,7 @@ from .documento import GenDocumento
 from .documento_clase import GenDocumentoClase
 from .documento_concepto_correccion import GenDocumentoConceptoCorreccion
 from .documento_detalle import GenDocumentoDetalle
+from .documento_detalle_lote import GenDocumentoDetalleLote
 from .documento_electronico_error import GenDocumentoElectronicoError
 from .documento_impuesto import GenDocumentoImpuesto
 from .documento_pago import GenDocumentoPago

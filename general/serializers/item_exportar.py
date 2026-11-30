@@ -25,6 +25,7 @@ class GenItemExportarSerializer(serializers.Serializer):
         ('producto', 'Producto'),
         ('servicio', 'Servicio'),
         ('inventario', 'Inventario'),
+        ('maneja_lote', 'Maneja lote'),
         ('negativo', 'Negativo'),
         ('favorito', 'Favorito'),
         ('venta', 'Venta'),

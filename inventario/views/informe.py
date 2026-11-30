@@ -4,12 +4,14 @@ from rest_framework import viewsets
 from rest_framework.exceptions import ParseError, UnsupportedMediaType, ValidationError
 
 from general.models import GenDocumentoDetalle, GenItem
-from inventario.models import InvExistencia
+from inventario.models import InvExistencia, InvExistenciaLote
 from inventario.serializers import (
     InvExistenciaAlmacenInformeExportarSerializer,
     InvExistenciaAlmacenInformeSerializer,
     InvExistenciaInformeExportarSerializer,
     InvExistenciaInformeSerializer,
+    InvExistenciaLoteInformeExportarSerializer,
+    InvExistenciaLoteInformeSerializer,
     InvHistorialMovimientoInformeExportarSerializer,
     InvHistorialMovimientoInformeSerializer,
     InvInventarioValorizadoInformeExportarSerializer,
@@ -24,8 +26,9 @@ from utilidades.mixins import ExportarExcelMixin, FiltrosDinamicosMixin
 #
 # A diferencia de los otros informes planos, acá cada uno declara además su
 # `modelo`: el inventario no vive en una sola tabla —el saldo consolidado está en
-# `gen_item`, el desglose por almacén en `inv_existencia` y el movimiento que los
-# produjo en `gen_documento_detalle`— y son tres vistas del mismo hecho, así que
+# `gen_item`, el desglose por almacén en `inv_existencia`, el de lotes en
+# `inv_existencia_lote` y el movimiento que los produjo en
+# `gen_documento_detalle`— y son cuatro vistas del mismo hecho, así que
 # se sirven de un solo endpoint. Dos de esos modelos están en `general`, pero los
 # informes son de inventario y se sirven de acá.
 INFORMES = {
@@ -51,6 +54,15 @@ INFORMES = {
         'filtro': Q(item__inventario=True),
         'serializer': InvExistenciaAlmacenInformeSerializer,
         'exportar': InvExistenciaAlmacenInformeExportarSerializer,
+    },
+    'existencia_lote': {
+        'titulo': 'Existencias por lote',
+        'modelo': InvExistenciaLote,
+        # Un item que dejó de manejar lotes los tiene todos en cero: sus lotes ya
+        # no son el desglose de nada.
+        'filtro': Q(item__maneja_lote=True),
+        'serializer': InvExistenciaLoteInformeSerializer,
+        'exportar': InvExistenciaLoteInformeExportarSerializer,
     },
     'inventario_valorizado': {
         'titulo': 'Inventario valorizado',
@@ -104,10 +116,11 @@ class InvInformeViewSet(
 
         existencia              una fila por item, con el saldo consolidado
         existencia_almacen      una fila por item y almacén
+        existencia_lote         una fila por item, almacén y lote
         inventario_valorizado   `existencia` con costo promedio y costo total
         historial_movimiento    las líneas de documento que movieron inventario
 
-    Los tres primeros son el saldo de hoy y el cuarto es cómo se llegó a él: la
+    Los cuatro primeros son el saldo de hoy y el último es cómo se llegó a él: la
     suma de `cantidad_operada` del historial de un item reconstruye su
     `existencia`, porque las dos cosas las escribe la misma transacción en
     `general.servicios.documento._afectar_inventario`.

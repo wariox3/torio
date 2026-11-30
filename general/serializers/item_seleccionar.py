@@ -8,6 +8,6 @@ class GenItemSeleccionarSerializer(ImagenPrincipalSerializerMixin, serializers.M
     class Meta:
         model = GenItem
         fields = [
-            'id', 'nombre', 'codigo', 'referencia', 'precio',
+            'id', 'nombre', 'codigo', 'referencia', 'precio', 'maneja_lote',
             'imagen_principal_url', 'imagen_principal_url_miniatura',
         ]

@@ -32,6 +32,7 @@ from .documento_detalle_informe import (
     GenDocumentoDetalleNominaInformeExportarSerializer,
     GenDocumentoDetalleNominaInformeSerializer,
 )
+from .documento_detalle_lote import GenDocumentoDetalleLotePendienteSerializer
 from .documento_detalle_pendiente import GenDocumentoDetallePendienteSerializer
 from .documento_electronico_error import GenDocumentoElectronicoErrorSerializer
 from .documento_exportar import GenDocumentoExportarSerializer

@@ -8,6 +8,7 @@ from general.servicios.documento import (
     DOCUMENTO_TIPOS_REMISION,
     sincronizar_impuestos,
 )
+from general.servicios.documento_lote import sincronizar_lotes
 
 
 def asignar_operacion(detalle):
@@ -62,11 +63,13 @@ def crear_detalle(documento, datos):
     """Crea un detalle ya validado sobre un documento existente (sin recalcular el documento)."""
     datos = dict(datos)
     impuestos = datos.pop('impuestos_ids', [])
+    lotes = datos.pop('documentos_detalles_lotes_documento_detalle_rel', [])
     datos.pop('documento', None)  # el documento lo fija el padre
     detalle = GenDocumentoDetalle(documento=documento, **datos)
     asignar_operacion(detalle)
     detalle.save()
     sincronizar_impuestos(detalle, impuestos)
+    sincronizar_lotes(detalle, lotes)
     detalle.calcular()
     detalle.save()
     return detalle

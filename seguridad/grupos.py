@@ -66,6 +66,8 @@ GRUPOS = {
         'general.gendocumento': TODAS,
         'general.genitem': TODAS,
         'inventario.invalmacen': TODAS,
+        # La fila la crea y la mueve la aprobación: solo se corrigen sus fechas.
+        'inventario.invexistencialote': ('change', 'view'),
     }),
     6: ('Humano', {
         'general.gendocumento': TODAS,

@@ -19,6 +19,12 @@ from general.models import (
 )
 from general.models.documento import DOCUMENTO_TIPO_FACTURA_VENTA
 from general.servicios import contabilizar as contabilizar_servicio
+from general.servicios.documento_lote import (
+    anular_lotes,
+    mover_lotes,
+    validar_lotes,
+    validar_lotes_afectados,
+)
 from general.servicios.supervigilancia import LiquidadorSupervigilancia
 from humano.models import HumConceptoCuenta
 from inventario.models import InvExistencia
@@ -231,6 +237,7 @@ def validar_aprobacion(documento, consecutivo):
     _validar_nomina_electronica(documento)
     _validar_cantidad_afectada(documento)
     _validar_almacen(documento)
+    validar_lotes(documento)
     _validar_existencias(documento)
     _validar_nota_credito(documento)
     _validar_pagos(documento)
@@ -353,6 +360,49 @@ def _validar_cantidad_afectada(documento):
                 f"No se pueden afectar {fila['cantidad_total']} unidades del detalle "
                 f"{fila['documento_detalle_afectado_id']}, que tiene "
                 f"{fila['documento_detalle_afectado__cantidad']}."
+            )
+
+
+def _validar_unidades_afectadas(documento, afectados):
+    """
+    Lo que mueve mercancía no puede devolver ni descargar más unidades de las que
+    le quedan al detalle afectado, contando lo que ya le aplicaron otros
+    documentos. Una línea que no mueve saldos se controla solo por plata: un
+    servicio se factura por partes, con la misma cantidad cada vez.
+
+    Se suma lo aplicado y no se lee `cantidad_afectada`, que también acumula
+    líneas que no mueven mercancía (una nota débito).
+
+    Corre con los afectados ya bloqueados por `_agrupar_afectados`, para que dos
+    aprobaciones simultáneas no cuenten las mismas unidades.
+    """
+    def por_afectado(detalles):
+        return dict(
+            detalles
+            .exclude(operacion_inventario=0, operacion_remision=0)
+            .values_list('documento_detalle_afectado_id')
+            .annotate(total=Sum('cantidad'))
+        )
+
+    nuevas = por_afectado(
+        documento.documentos_detalles_documento_rel
+        .filter(documento_detalle_afectado__isnull=False)
+    )
+    if not nuevas:
+        return
+    previas = por_afectado(
+        GenDocumentoDetalle.objects.filter(
+            documento_detalle_afectado_id__in=list(nuevas),
+            documento__estado_aprobado=True,
+            documento__estado_anulado=False,
+        )
+    )
+    for afectado_id, cantidad in nuevas.items():
+        quedan = afectados[afectado_id].cantidad - previas.get(afectado_id, Decimal('0'))
+        if cantidad > quedan:
+            raise ValidationError(
+                f'No se pueden afectar {cantidad} unidades del detalle '
+                f'{afectado_id}, quedan {quedan}.'
             )
 
 
@@ -611,6 +661,8 @@ def aprobar(documento_id):
         # Recorre los detalles y agrupa por detalle afectado cuánto se va a afectar.
         # Bloquea cada detalle afectado para que su pendiente no cambie entre validar y aplicar.
         afectados, totales_a_afectar, cantidades_a_afectar = _agrupar_afectados(documento)
+        _validar_unidades_afectadas(documento, afectados)
+        validar_lotes_afectados(documento)
 
         # Valida primero todo: si algún afectado se sobrepasa de su pendiente, corta sin aplicar nada.
         for afectado_id, total_a_afectar in totales_a_afectar.items():
@@ -907,6 +959,7 @@ def _afectar_inventario(documento, signo):
         documento.documentos_detalles_documento_rel
         .filter(almacen__isnull=False, item__isnull=False)
         .select_related('documento_detalle_afectado__documento')
+        .prefetch_related('documentos_detalles_lotes_documento_detalle_rel')
     )
     if not detalles:
         return
@@ -927,6 +980,9 @@ def _afectar_inventario(documento, signo):
             continue
         _mover_inventario(detalle, signo, promedia_costo, congela_costo)
 
+    # Al final: se apoya en que los items ya están bloqueados.
+    mover_lotes(detalles, signo, es_remision, _descarga_remision)
+
 
 def _saldo_bloqueado(detalle):
     """
@@ -941,17 +997,22 @@ def _saldo_bloqueado(detalle):
     return InvExistencia.objects.select_for_update().get(pk=existencia.pk)
 
 
+def _descarga_remision(detalle):
+    """La línea saca mercancía que ya había comprometido una remisión."""
+    afectado = detalle.documento_detalle_afectado
+    return (
+        afectado is not None
+        and afectado.documento.documento_tipo_id == DOCUMENTO_TIPO_REMISION
+    )
+
+
 def _mover_inventario(detalle, signo, promedia_costo, congela_costo):
     """
     Una salida que descarga una remisión ya despachada no vuelve a tocar
     `disponible`: esa cantidad salió de disponible cuando se hizo la remisión.
     """
     cantidad = detalle.cantidad_operada * signo
-    afectado = detalle.documento_detalle_afectado
-    descarga_remision = (
-        afectado is not None
-        and afectado.documento.documento_tipo_id == DOCUMENTO_TIPO_REMISION
-    )
+    descarga_remision = _descarga_remision(detalle)
 
     existencia = _saldo_bloqueado(detalle)
     existencia.existencia += cantidad
@@ -1005,15 +1066,20 @@ def _costo_promedio(existencia_anterior, costo_anterior, cantidad, precio, exist
 def _mover_remision(detalle, signo):
     """
     Una remisión compromete mercancía sin sacarla: sube `remision` y baja
-    `disponible`, y `existencia` no se toca hasta que se facture.
+    `disponible`, y `existencia` no se toca hasta que se facture. Su devolución
+    hace lo contrario.
+
+    Los dos saldos salen de `cantidad_operada`, que trae el signo del tipo
+    (negativo en la remisión, positivo en la devolución): lo que entra en uno
+    sale del otro.
     """
     existencia = _saldo_bloqueado(detalle)
-    existencia.remision += detalle.cantidad * signo
+    existencia.remision -= detalle.cantidad_operada * signo
     existencia.disponible += detalle.cantidad_operada * signo
     existencia.save(update_fields=['remision', 'disponible'])
 
     item = GenItem.objects.select_for_update().get(pk=detalle.item_id)
-    item.remision += detalle.cantidad * signo
+    item.remision -= detalle.cantidad_operada * signo
     item.disponible += detalle.cantidad_operada * signo
     item.save(update_fields=['remision', 'disponible'])
 
@@ -1136,6 +1202,7 @@ def anular(documento_id):
         documento.documentos_detalles_documento_rel.update(
             **dict.fromkeys(_CAMPOS_EN_CERO_DETALLE, 0)
         )
+        anular_lotes(documento)
         # Una nómina electrónica anulada nunca va a la DIAN (sin enviar es
         # requisito): queda como registro del consecutivo gastado y suelta sus
         # nóminas, que se reportan en la siguiente que se genere.

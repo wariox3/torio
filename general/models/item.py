@@ -12,6 +12,7 @@ class GenItem(models.Model):
     producto = models.BooleanField(default=False, db_default=False)
     servicio = models.BooleanField(default=False, db_default=False)
     inventario = models.BooleanField(default=False, db_default=False)
+    maneja_lote = models.BooleanField(default=False, db_default=False)
     negativo = models.BooleanField(default=False, db_default=False)
     favorito = models.BooleanField(default=False, db_default=False)
     venta = models.BooleanField(default=True, db_default=True)
