@@ -252,11 +252,19 @@ def _verificar_cuadre(documento, movimientos):
     aparecería después en `movimiento.analizar_inconsistencias`, impidiendo cerrar
     el periodo con el asiento ya guardado. Se usa la tolerancia de ese mismo
     análisis para que no se pueda contabilizar algo que él vaya a marcar.
+
+    El asiento no tiene tolerancia: sus líneas se digitan o se importan, no se
+    calculan, así que no hay redondeo que disculpar. Aprobar ya lo exige
+    (`documento._validar_partida_doble`); acá se cubre el que se aprobó sin esa regla.
     """
+    tolerancia = (
+        CERO if documento.documento_tipo_id == DOCUMENTO_TIPO_ASIENTO
+        else TOLERANCIA_DESCUADRE
+    )
     debito = sum((movimiento.debito for movimiento in movimientos), CERO)
     credito = sum((movimiento.credito for movimiento in movimientos), CERO)
     diferencia = debito - credito
-    if abs(diferencia) > TOLERANCIA_DESCUADRE:
+    if abs(diferencia) > tolerancia:
         raise ValidationError(
             f'Queda descuadrado: débito {debito} '
             f'contra crédito {credito} (diferencia {diferencia}).'

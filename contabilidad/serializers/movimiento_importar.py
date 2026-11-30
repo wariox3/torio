@@ -1,6 +1,6 @@
 import datetime
 from collections import defaultdict
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 from rest_framework import serializers
 
@@ -24,6 +24,12 @@ from general.serializers.documento_detalle_importar import (
     _texto_o_none,
 )
 from seguridad.contexto import obtener_usuario_actual
+from utilidades.moneda import redondear_moneda
+
+# Lo que un importe puede apartarse del centavo y seguir siendo el mismo: una fórmula
+# de Excel llega como float (0.1 + 0.2 = 0.30000000000000004). Un tercer decimal
+# digitado se aparta al menos 0.001.
+RUIDO_FLOTANTE = Decimal('0.0001')
 
 
 class ConMovimientoImportarSerializer(serializers.Serializer):
@@ -45,8 +51,10 @@ class ConMovimientoImportarSerializer(serializers.Serializer):
       * La cuenta debe permitir movimiento, y lo que exige (contacto, centro de
         costo, base) tiene que venir; lo que no exige, no.
       * El periodo sale de la fecha: debe existir y no estar bloqueado.
-      * Cada (comprobante, número) debe cuadrar: débitos = créditos. Es el asiento
-        que después borra `eliminar-masivo`, completo.
+      * Los importes llevan máximo dos decimales.
+      * Cada (comprobante, número) debe cuadrar exacto en cada periodo: débitos =
+        créditos, sin tolerancia. (comprobante, número) es lo que después borra
+        `eliminar-masivo`, completo.
 
     Todo o nada: si una fila falla no se importa ninguna.
     """
@@ -136,12 +144,12 @@ class ConMovimientoImportarSerializer(serializers.Serializer):
 
         comprobante = problemas.intentar(lambda: self._comprobante(datos.get('comprobante.id'), comprobantes))
         cuenta = problemas.intentar(lambda: _PerfilContable._cuenta(datos.get('cuenta.codigo'), cuentas))
-        naturaleza, valor = problemas.intentar(lambda: _PerfilContable._lado(datos), (None, None))
+        naturaleza, valor = problemas.intentar(lambda: self._lado(datos), (None, None))
         contacto = problemas.intentar(
             lambda: contactos.opcional(datos.get('contacto.numero_identificacion'), 'Contacto'))
         centro_costo = problemas.intentar(
             lambda: centros.opcional(datos.get('centro_costo.codigo'), 'Centro de costo'))
-        base = problemas.intentar(lambda: _decimal(datos.get('base'), 'Base'), Decimal('0'))
+        base = problemas.intentar(lambda: self._centavos(_decimal(datos.get('base'), 'Base'), 'Base'), Decimal('0'))
         numero = problemas.intentar(lambda: _entero_o_none(datos.get('numero'), 'Número'))
 
         fecha = self._fecha(datos.get('fecha'))
@@ -178,6 +186,24 @@ class ConMovimientoImportarSerializer(serializers.Serializer):
         )
 
     # ---- helpers ----
+
+    @classmethod
+    def _lado(cls, datos):
+        naturaleza, valor = _PerfilContable._lado(datos)
+        return naturaleza, cls._centavos(valor, 'Débito' if naturaleza == 'D' else 'Crédito')
+
+    @staticmethod
+    def _centavos(valor, etiqueta):
+        """El importe en centavos; con más de dos decimales no se redondea, se rechaza."""
+        try:
+            centavos = redondear_moneda(valor)
+            exacto = abs(valor - centavos) <= RUIDO_FLOTANTE
+        except InvalidOperation:
+            raise ValueError(f'{etiqueta} no es un importe válido (recibido: {valor})')
+        # Un importe ínfimo quedaría en cero: no es ruido de otro valor, es el valor.
+        if not exacto or (valor and not centavos):
+            raise ValueError(f'{etiqueta} admite máximo dos decimales (recibido: {valor})')
+        return centavos
 
     @staticmethod
     def _fecha(valor):
@@ -216,27 +242,30 @@ class ConMovimientoImportarSerializer(serializers.Serializer):
     @staticmethod
     def _descuadres(nuevos):
         """
-        Cada (comprobante, número) es un asiento y debe cuadrar.
+        Cada (comprobante, número) es un asiento y debe cuadrar en cada periodo: si no
+        se separara por periodo, dos meses descuadrados en sentido contrario se
+        compensarían y cada uno quedaría descuadrado en el mayor.
 
         El error se reporta en la primera fila del grupo, porque el problema no es
         de una fila sino del conjunto.
         """
         grupos = defaultdict(lambda: {'fila': None, 'debito': Decimal('0'), 'credito': Decimal('0')})
         for idx, movimiento in nuevos:
-            grupo = grupos[(movimiento.comprobante_id, movimiento.numero)]
+            grupo = grupos[(movimiento.comprobante_id, movimiento.numero, movimiento.periodo_id)]
             if grupo['fila'] is None:
                 grupo['fila'] = idx
             grupo['debito'] += movimiento.debito
             grupo['credito'] += movimiento.credito
 
         errores = []
-        for (comprobante_id, numero), grupo in grupos.items():
+        for (comprobante_id, numero, periodo_id), grupo in grupos.items():
             if grupo['debito'] != grupo['credito']:
                 diferencia = grupo['debito'] - grupo['credito']
                 errores.append({
                     'fila': grupo['fila'],
                     'mensaje': (
-                        f'El comprobante {comprobante_id} número {numero} está descuadrado: '
+                        f'El comprobante {comprobante_id} número {numero} está descuadrado '
+                        f'en el periodo {periodo_id}: '
                         f'débito {grupo["debito"]} contra crédito {grupo["credito"]} '
                         f'(diferencia {diferencia})'
                     ),
