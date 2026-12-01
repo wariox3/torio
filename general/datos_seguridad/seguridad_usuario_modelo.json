@@ -1,0 +1,55 @@
+[
+  { "grupo_id": 1, "modelo_id": 10001, "leer": true, "crear": true, "editar": true, "eliminar": true },
+  { "grupo_id": 1, "modelo_id": 10004, "leer": true, "crear": true, "editar": true, "eliminar": true },
+  { "grupo_id": 1, "modelo_id": 10023, "leer": true, "crear": true, "editar": true, "eliminar": true },
+  { "grupo_id": 1, "modelo_id": 10021, "leer": true, "crear": true, "editar": true, "eliminar": true },
+  { "grupo_id": 1, "modelo_id": 10024, "leer": true, "crear": true, "editar": true, "eliminar": true },
+  { "grupo_id": 1, "modelo_id": 10022, "leer": true, "crear": true, "editar": true, "eliminar": true },
+  { "grupo_id": 1, "modelo_id": 10027, "leer": true, "crear": true, "editar": true, "eliminar": true },
+  { "grupo_id": 1, "modelo_id": 50001, "leer": true, "crear": true, "editar": true, "eliminar": true },
+  { "grupo_id": 1, "modelo_id": 60001, "leer": true, "crear": true, "editar": true, "eliminar": true },
+  { "grupo_id": 1, "modelo_id": 60002, "leer": true, "crear": true, "editar": true, "eliminar": true },
+
+  { "grupo_id": 2, "modelo_id": 10001, "leer": true, "crear": true, "editar": true, "eliminar": true },
+  { "grupo_id": 2, "modelo_id": 10004, "leer": true, "crear": true, "editar": true, "eliminar": true },
+  { "grupo_id": 2, "modelo_id": 10024, "leer": true, "crear": true, "editar": true, "eliminar": true },
+  { "grupo_id": 2, "modelo_id": 10028, "leer": true, "crear": true, "editar": true, "eliminar": true },
+  { "grupo_id": 2, "modelo_id": 50001, "leer": true, "crear": true, "editar": true, "eliminar": true },
+
+  { "grupo_id": 3, "modelo_id": 10022, "leer": true, "crear": true, "editar": true, "eliminar": true },
+
+  { "grupo_id": 4, "modelo_id": 10022, "leer": true, "crear": true, "editar": true, "eliminar": true },
+
+  { "grupo_id": 5, "modelo_id": 10004, "leer": true, "crear": true, "editar": true, "eliminar": true },
+  { "grupo_id": 5, "modelo_id": 50001, "leer": true, "crear": true, "editar": true, "eliminar": true },
+
+  { "grupo_id": 6, "modelo_id": 10001, "leer": true, "crear": true, "editar": true, "eliminar": true },
+  { "grupo_id": 6, "modelo_id": 40023, "leer": true, "crear": true, "editar": true, "eliminar": true },
+  { "grupo_id": 6, "modelo_id": 40013, "leer": true, "crear": true, "editar": true, "eliminar": true },
+  { "grupo_id": 6, "modelo_id": 40015, "leer": true, "crear": true, "editar": true, "eliminar": true },
+  { "grupo_id": 6, "modelo_id": 40014, "leer": true, "crear": true, "editar": true, "eliminar": true },
+  { "grupo_id": 6, "modelo_id": 40026, "leer": true, "crear": true, "editar": true, "eliminar": true },
+  { "grupo_id": 6, "modelo_id": 40025, "leer": true, "crear": true, "editar": true, "eliminar": true },
+  { "grupo_id": 6, "modelo_id": 40027, "leer": true, "crear": true, "editar": true, "eliminar": true },
+  { "grupo_id": 6, "modelo_id": 40029, "leer": true, "crear": true, "editar": true, "eliminar": true },
+  { "grupo_id": 6, "modelo_id": 40028, "leer": true, "crear": true, "editar": true, "eliminar": true },
+  { "grupo_id": 6, "modelo_id": 40024, "leer": true, "crear": true, "editar": true, "eliminar": true },
+
+  { "grupo_id": 7, "modelo_id": 10001, "leer": true, "crear": true, "editar": true, "eliminar": true },
+  { "grupo_id": 7, "modelo_id": 20002, "leer": true, "crear": true, "editar": true, "eliminar": true },
+  { "grupo_id": 7, "modelo_id": 20007, "leer": true, "crear": true, "editar": true, "eliminar": true },
+  { "grupo_id": 7, "modelo_id": 20011, "leer": true, "crear": true, "editar": true, "eliminar": true },
+  { "grupo_id": 7, "modelo_id": 20010, "leer": true, "crear": true, "editar": true, "eliminar": true },
+  { "grupo_id": 7, "modelo_id": 20012, "leer": true, "crear": true, "editar": true, "eliminar": true },
+  { "grupo_id": 7, "modelo_id": 20013, "leer": true, "crear": true, "editar": true, "eliminar": true },
+  { "grupo_id": 7, "modelo_id": 20020, "leer": true, "crear": true, "editar": true, "eliminar": true },
+
+  { "grupo_id": 8, "modelo_id": 30002, "leer": true, "crear": true, "editar": true, "eliminar": true },
+  { "grupo_id": 8, "modelo_id": 30003, "leer": true, "crear": true, "editar": true, "eliminar": true },
+  { "grupo_id": 8, "modelo_id": 30004, "leer": true, "crear": true, "editar": true, "eliminar": true },
+  { "grupo_id": 8, "modelo_id": 30001, "leer": true, "crear": true, "editar": true, "eliminar": true },
+  { "grupo_id": 8, "modelo_id": 30007, "leer": true, "crear": true, "editar": true, "eliminar": true },
+  { "grupo_id": 8, "modelo_id": 30005, "leer": true, "crear": true, "editar": true, "eliminar": true },
+  { "grupo_id": 8, "modelo_id": 30006, "leer": true, "crear": true, "editar": true, "eliminar": true },
+  { "grupo_id": 8, "modelo_id": 30008, "leer": true, "crear": true, "editar": true, "eliminar": true }
+]

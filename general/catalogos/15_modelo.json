@@ -105,7 +105,6 @@
     {"id": 40034, "app": "humano",       "clase": "HumLiquidacionAdicional",   "nombre": "Liquidación adicional",   "tabla": "hum_liquidacion_adicional",   "tipo": "D"},
 
     {"id": 50001, "app": "inventario",   "clase": "InvAlmacen",                "nombre": "Almacén",                 "tabla": "inv_almacen",                 "tipo": "A"},
-    {"id": 50002, "app": "inventario",   "clase": "InvExistenciaLote",         "nombre": "Existencia lote",         "tabla": "inv_existencia_lote",         "tipo": "M"},
 
     {"id": 60001, "app": "venta",        "clase": "VenCaja",                   "nombre": "Caja",                    "tabla": "ven_caja",                    "tipo": "A"},
     {"id": 60002, "app": "venta",        "clase": "VenTurno",                  "nombre": "Turno",                   "tabla": "ven_turno",                   "tipo": "M"},

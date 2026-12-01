@@ -45,5 +45,7 @@ from .seguridad_grupo import GenSeguridadGrupoViewSet
 from .seguridad_grupo_modelo import GenSeguridadGrupoModeloViewSet
 from .seguridad_grupo_permiso import GenSeguridadGrupoPermisoViewSet
 from .seguridad_permiso import GenSeguridadPermisoViewSet
+from .seguridad_usuario_modelo import GenSeguridadUsuarioModeloViewSet
+from .seguridad_usuario_permiso import GenSeguridadUsuarioPermisoViewSet
 from .tablero import GenTableroViewSet
 from .tipo_persona import GenTipoPersonaViewSet

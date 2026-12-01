@@ -145,13 +145,18 @@ class CtnCliente(TenantBase):
         Borrar la fila de permisos no es opcional: `UserTenantPermissions.profile`
         es OneToOne, así que una fila huérfana impide volver a invitar al mismo
         usuario a este contenedor.
+
+        Tampoco lo es borrar `GenSeguridadUsuario*`: guardan el id del usuario sin FK
+        y, si quedaran, al volver a invitarlo recuperaría los permisos que tenía.
         """
+        from general.servicios.seguridad import eliminar_permisos_usuario
         from seguridad.models import SegUsuarioCliente
 
         if user_obj.pk == self.owner_id:
             raise DeleteError(f'No se puede desvincular al owner de {self.nombre}.')
 
         UserTenantPermissions.objects.filter(profile=user_obj).delete()
+        eliminar_permisos_usuario(user_obj.pk)
         SegUsuarioCliente.objects.filter(usuario=user_obj, cliente=self).delete()
 
         tenant_user_removed.send(sender=self.__class__, user=user_obj, tenant=self)
