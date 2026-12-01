@@ -122,6 +122,36 @@ ACCIONES_LECTURA = frozenset({'lista', 'excel'})
 ACCIONES_SIN_PERMISO_MODELO = frozenset({'seleccionar'})
 
 
+class EscribeAdministrador(EsMiembroDelTenant):
+    """
+    Membresía + suscripción vigente para leer; para escribir, además, ser propietario
+    o administrador del contenedor (`CtnCliente.es_superusuario`, que excluye soporte).
+
+    Es para lo que decide los permisos de los demás: si se diera por un permiso,
+    quien lo tuviera podría darse los que quisiera.
+    """
+
+    message = 'Solo un administrador del contenedor puede modificar los permisos.'
+
+    def has_permission(self, request, view):
+        if not super().has_permission(request, view):
+            self.message = EsMiembroDelTenant.message
+            return False
+
+        suscripcion = SuscripcionVigente()
+        if not suscripcion.has_permission(request, view):
+            self.message = suscripcion.message
+            return False
+
+        if (
+            request.method in permissions.SAFE_METHODS
+            or getattr(view, 'action', None) in ACCIONES_LECTURA
+        ):
+            return True
+
+        return connection.tenant.es_superusuario(request.user)
+
+
 class _DjangoModelPermissionsConVer(DjangoModelPermissions):
     """
     DjangoModelPermissions no exige nada en GET por defecto; acá sí exige

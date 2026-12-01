@@ -41,5 +41,9 @@ from .resolucion import GenResolucionViewSet
 from .responsabilidad import GenResponsabilidadViewSet
 from .sector import GenSectorViewSet
 from .sede import GenSedeViewSet
+from .seguridad_grupo import GenSeguridadGrupoViewSet
+from .seguridad_grupo_modelo import GenSeguridadGrupoModeloViewSet
+from .seguridad_grupo_permiso import GenSeguridadGrupoPermisoViewSet
+from .seguridad_permiso import GenSeguridadPermisoViewSet
 from .tablero import GenTableroViewSet
 from .tipo_persona import GenTipoPersonaViewSet

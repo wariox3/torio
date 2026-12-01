@@ -35,6 +35,7 @@
     {"id": 10032, "app": "general",      "clase": "GenImagen",                 "nombre": "Imagen",                  "tabla": "gen_imagen",                  "tipo": "S"},
     {"id": 10033, "app": "general",      "clase": "GenDocumentoElectronicoError", "nombre": "Documento electrónico error", "tabla": "gen_documento_electronico_error", "tipo": "D"},
     {"id": 10034, "app": "general",      "clase": "GenDocumentoConceptoCorreccion", "nombre": "Concepto de corrección", "tabla": "gen_documento_concepto_correccion", "tipo": "C"},
+    {"id": 10035, "app": "general",      "clase": "GenSeguridadGrupo",         "nombre": "Grupo de permisos",       "tabla": "gen_seguridad_grupo",         "tipo": "S"},
 
     {"id": 20001, "app": "contabilidad", "clase": "ConComprobante",            "nombre": "Comprobante",             "tabla": "con_comprobante",             "tipo": "C"},
     {"id": 20002, "app": "contabilidad", "clase": "ConCuenta",                 "nombre": "Cuenta",                  "tabla": "con_cuenta",                  "tipo": "A"},

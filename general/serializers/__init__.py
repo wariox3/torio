@@ -95,4 +95,10 @@ from .sede import GenSedeSerializer
 from .sede_exportar import GenSedeExportarSerializer
 from .sede_importar import GenSedeImportarSerializer
 from .sede_seleccionar import GenSedeSeleccionarSerializer
+from .seguridad_grupo import GenSeguridadGrupoSerializer
+from .seguridad_grupo_modelo import GenSeguridadGrupoModeloSerializer
+from .seguridad_grupo_permiso import GenSeguridadGrupoPermisoSerializer
+from .seguridad_grupo_seleccionar import GenSeguridadGrupoSeleccionarSerializer
+from .seguridad_permiso import GenSeguridadPermisoSerializer
+from .seguridad_permiso_seleccionar import GenSeguridadPermisoSeleccionarSerializer
 from .tipo_persona import GenTipoPersonaSeleccionarSerializer
