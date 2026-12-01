@@ -80,8 +80,9 @@ DOCUMENTO_TIPO_FACTURA_POS = 27
 DOCUMENTO_TIPO_NOTA_AJUSTE_POS = 36
 DOCUMENTO_TIPO_DEVOLUCION_POS = 37
 
-# Las clases del punto de venta: van siempre en un turno abierto de quien las hace
-# y su plata entra en el arqueo, la factura sumando y las notas restando.
+# Las clases del punto de venta, las únicas que llevan turno: uno abierto de quien
+# las hace. Su plata entra en el arqueo, la factura sumando y las notas restando. En
+# la devolución es opcional; sin turno no entra en ningún arqueo.
 DOCUMENTO_CLASES_CON_TURNO = (
     DOCUMENTO_CLASE_FACTURA_POS,
     DOCUMENTO_CLASE_NOTA_AJUSTE_POS,
@@ -947,7 +948,7 @@ def _aplicar_afectacion(afectados, totales, cantidades, signo):
 def validar_turno_abierto(documento_id):
     """
     Un documento de un turno cerrado no se deshace: el cierre ya lo contó en el
-    arqueo. Se corrige con otro documento, en el turno abierto de quien lo corrige.
+    arqueo. Se corrige con otro documento, que no es de ese turno.
 
     Bloquea el turno, y por eso va **antes** de bloquear el documento (orden de
     bloqueo de `venta/servicios/turno.py`): así no se deshace mientras se cierra.
@@ -964,8 +965,8 @@ def validar_turno_abierto(documento_id):
         return
     if datos['documento_tipo__documento_clase_id'] == DOCUMENTO_CLASE_FACTURA_POS:
         raise ValidationError(
-            'La factura es de un turno cerrado: corríjala con una devolución POS, o una nota '
-            'de ajuste POS si ya fue enviada electrónicamente, en un turno abierto.'
+            'La factura es de un turno cerrado: corríjala con una devolución POS, o con una '
+            'nota de ajuste POS en un turno abierto si ya fue enviada electrónicamente.'
         )
     raise ValidationError('La nota es de un turno cerrado.')
 

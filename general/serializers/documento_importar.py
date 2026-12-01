@@ -139,10 +139,10 @@ class GenDocumentoImportarSerializer(serializers.Serializer):
                     datos.get('documento_referencia.id'), mapa_referencia, 'Documento referencia')
 
                 clase_id = documento_tipo.documento_clase_id
-                # La factura POS y sus notas van siempre en un turno abierto de su
-                # cajero, que el Excel no trae: se hacen desde el punto de venta.
+                # La factura POS y sus notas van en un turno abierto de su cajero,
+                # que el Excel no trae: se hacen desde el punto de venta.
                 if clase_id in DOCUMENTO_CLASES_CON_TURNO:
-                    raise ValueError('Los documentos POS no se importan: se hacen desde un turno de caja.')
+                    raise ValueError('Los documentos POS no se importan: se hacen desde el punto de venta.')
                 if concepto is None and clase_id in CONCEPTO_CORRECCION_OBLIGATORIO:
                     raise ValueError(CONCEPTO_CORRECCION_OBLIGATORIO[clase_id])
                 if concepto is not None and concepto.documento_clase_id != clase_id:
