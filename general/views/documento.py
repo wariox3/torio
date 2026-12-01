@@ -546,7 +546,8 @@ class GenDocumentoViewSet(
             'No se anula un documento sin aprobar, ya anulado, contabilizado (hay que '
             'descontabilizarlo primero), enviado electrónicamente, ni uno que otro '
             'documento vigente esté afectando. Tampoco si revertir su inventario deja '
-            'en negativo un item que no lo admite.\n\n'
+            'en negativo un item que no lo admite, ni si es de un turno de caja cerrado: '
+            'ese se corrige con una devolución POS o una nota de ajuste POS.\n\n'
             'Responde el documento anulado.'
         ),
         request=DocumentoAccionRequestSerializer,

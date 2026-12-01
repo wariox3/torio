@@ -25,6 +25,7 @@ from general.formatos.documento_pos import (
     _Guiones,
 )
 from general.models import GenCuentaBanco, GenDocumento
+from general.servicios.documento import DOCUMENTO_CLASE_FACTURA_POS
 from seguridad.cuenta import nombre_de_usuario
 from utilidades.formatos import configuracion_actual
 from venta.servicios import turno as turno_servicio
@@ -122,13 +123,19 @@ class FormatoTurnoCierre(FormatoDocumentoPos):
     # ---------------------------------------------------------------- ventas ----
 
     def _ventas(self, turno, estilos):
-        """Cuántas facturas, el rango de numeración, las anuladas y el total vendido."""
-        facturas = list(
+        """
+        Cuántas facturas, su rango de numeración, las anuladas y el total vendido.
+        Con devoluciones, además lo bruto y lo devuelto, que explican el total.
+        """
+        documentos = list(
             GenDocumento.objects
             .filter(turno=turno)
-            .select_related('resolucion')
+            .select_related('resolucion', 'documento_tipo')
             .order_by('numero', 'id')
         )
+        facturas = [d for d in documentos if d.documento_tipo.documento_clase_id == DOCUMENTO_CLASE_FACTURA_POS]
+        notas = [d for d in documentos if d.documento_tipo.operacion < 0 and not d.estado_anulado]
+        devuelto = sum((n.total for n in notas), CERO)
         validas = [f for f in facturas if not f.estado_anulado]
         numeradas = [f for f in validas if f.numero is not None]
         if turno.estado_cerrado:
@@ -141,9 +148,14 @@ class FormatoTurnoCierre(FormatoDocumentoPos):
             ('Desde', self._numero(numeradas[0]) if numeradas else None),
             ('Hasta', self._numero(numeradas[-1]) if numeradas else None),
             ('Anuladas', str(len(facturas) - len(validas)) if len(facturas) > len(validas) else None),
+            ('Devoluciones', str(len(notas)) if notas else None),
         ), estilos)
         total_tabla = self._tabla(
-            (('TOTAL VENTA', self._moneda(total)),), estilos, anchos=_ANCHO_TOTALES, estilo_valor='total_cifra',
+            (
+                ('VENTAS', self._moneda(total + devuelto) if notas else None),
+                ('DEVOLUCIONES', self._moneda(-devuelto) if notas else None),
+                ('TOTAL VENTA', self._moneda(total)),
+            ), estilos, anchos=_ANCHO_TOTALES, estilo_valor='total_cifra',
         )
         return [tabla, Spacer(1, 1 * mm), total_tabla]
 

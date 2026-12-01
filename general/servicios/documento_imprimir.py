@@ -18,6 +18,7 @@ from general.formatos import (
     FormatoDocumentoNotaDebitoCompra,
     FormatoDocumentoPago,
     FormatoDocumentoPos,
+    FormatoDocumentoPosDevolucion,
     FormatoDocumentoPosElectronico,
     FormatoDocumentoSoporte,
 )
@@ -48,6 +49,7 @@ DOCUMENTO_TIPO_DOCUMENTO_SOPORTE = 11
 DOCUMENTO_TIPO_CUENTA_COBRO = 17
 DOCUMENTO_TIPO_FACTURA_POS_ELECTRONICO = 24
 DOCUMENTO_TIPO_FACTURA_POS = 27
+DOCUMENTO_TIPO_DEVOLUCION_POS = 37
 # Los de la clase 701: todos se imprimen como desprendible del empleado.
 DOCUMENTO_TIPOS_NOMINA = (
     14,  # NOMINA
@@ -65,6 +67,7 @@ FORMATOS = {
     DOCUMENTO_TIPO_NOTA_DEBITO_COMPRA: FormatoDocumentoNotaDebitoCompra,
     DOCUMENTO_TIPO_CUENTA_COBRO: FormatoDocumentoCuentaCobro,
     DOCUMENTO_TIPO_FACTURA_POS: FormatoDocumentoPos,
+    DOCUMENTO_TIPO_DEVOLUCION_POS: FormatoDocumentoPosDevolucion,
     DOCUMENTO_TIPO_FACTURA_POS_ELECTRONICO: FormatoDocumentoPosElectronico,
     DOCUMENTO_TIPO_DOCUMENTO_SOPORTE: FormatoDocumentoSoporte,
     DOCUMENTO_TIPO_PAGO: FormatoDocumentoPago,

@@ -267,7 +267,7 @@ class GenDocumentoNominaElectronicaExportarSerializer(GenDocumentoExportarSerial
 
 # Clase de documento → perfil. Una clase que no esté acá exporta el estándar.
 EXPORTAR_POR_CLASE = {
-    **{clase: GenDocumentoVentaExportarSerializer for clase in range(100, 111)},
+    **{clase: GenDocumentoVentaExportarSerializer for clase in range(100, 113)},
     200: GenDocumentoPagoExportarSerializer,
     400: GenDocumentoPagoExportarSerializer,
     201: GenDocumentoSaldoInicialExportarSerializer,

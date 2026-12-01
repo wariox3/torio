@@ -12,8 +12,8 @@ from general.serializers.documento_detalle import GenDocumentoDetalleSerializer
 from general.servicios import crear_detalle
 from general.servicios.documento import (
     CONCEPTO_CORRECCION_OBLIGATORIO,
-    DOCUMENTO_CLASE_FACTURA_POS,
     DOCUMENTO_CLASES_CON_RESOLUCION,
+    DOCUMENTO_CLASES_CON_TURNO,
     validar_referencia_nota_ajuste,
 )
 from venta.models import VenTurno
@@ -236,10 +236,12 @@ class GenDocumentoSerializer(serializers.ModelSerializer):
 
     def _validar_turno(self, datos):
         """
-        La factura POS va siempre en un turno abierto, del cajero que la hace, y
-        toma de él la caja. Ningún otro documento lleva turno.
+        La factura POS, la devolución POS y la nota de ajuste POS van siempre en un
+        turno abierto, del cajero que las hace, y toman de él la caja. Ningún otro
+        documento lleva turno. La nota no tiene que ir en el turno ni en la caja de
+        la factura que corrige: la plata sale del turno de quien la hace.
 
-        El turno se fija al crear la factura y no se cambia: mientras ella siga
+        El turno se fija al crear el documento y no se cambia: mientras él siga
         modificable su turno está abierto, porque no se cierra con facturas sin
         aprobar. Que el turno siga abierto al guardar lo vuelve a revisar `create`,
         con el turno bloqueado (ver `venta/servicios/turno.py`).
@@ -247,15 +249,15 @@ class GenDocumentoSerializer(serializers.ModelSerializer):
         tipo = datos.get('documento_tipo') or getattr(self.instance, 'documento_tipo', None)
         anterior = getattr(self.instance, 'turno', None)
         turno = datos['turno'] if 'turno' in datos else anterior
-        if tipo is None or tipo.documento_clase_id != DOCUMENTO_CLASE_FACTURA_POS:
+        if tipo is None or tipo.documento_clase_id not in DOCUMENTO_CLASES_CON_TURNO:
             if turno is not None:
-                raise serializers.ValidationError({'turno': 'Solo la factura POS lleva turno.'})
+                raise serializers.ValidationError({'turno': 'Solo los documentos POS llevan turno.'})
             return
         if turno is None:
-            raise serializers.ValidationError({'turno': 'La factura POS necesita un turno abierto.'})
+            raise serializers.ValidationError({'turno': 'El documento POS necesita un turno abierto.'})
         if anterior is not None:
             if turno.pk != anterior.pk:
-                raise serializers.ValidationError({'turno': 'El turno de una factura no se cambia.'})
+                raise serializers.ValidationError({'turno': 'El turno de un documento no se cambia.'})
             return
         if turno.estado_cerrado:
             raise serializers.ValidationError({'turno': 'El turno está cerrado.'})

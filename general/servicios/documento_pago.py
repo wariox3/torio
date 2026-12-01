@@ -23,6 +23,7 @@ from general.models import GenDocumento, GenDocumentoPago
 from general.servicios.documento import (
     DOCUMENTO_CLASES_CON_CARTERA,
     DOCUMENTO_TIPOS_NOTA_CREDITO,
+    validar_turno_abierto,
 )
 from utilidades.moneda import redondear_moneda
 
@@ -131,9 +132,13 @@ def anular(pago_id):
     lo que se había pagado vuelve a quedar pendiente en cartera.
 
     Con el documento contabilizado no se puede: el pago ya está en el mayor y hay
-    que descontabilizar primero.
+    que descontabilizar primero. Tampoco si el documento es de un turno cerrado.
     """
     with transaction.atomic():
+        documento_id = (
+            GenDocumentoPago.objects.filter(pk=pago_id).values_list('documento_id', flat=True).first()
+        )
+        validar_turno_abierto(documento_id)
         documento, pago = _pago_con_documento_bloqueado(pago_id)
         if pago.estado_anulado:
             raise ValidationError('El pago ya está anulado.')

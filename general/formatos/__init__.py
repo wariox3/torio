@@ -11,7 +11,7 @@ from .documento_nota_compra import (
     FormatoDocumentoNotaDebitoCompra,
 )
 from .documento_pago import FormatoDocumentoPago
-from .documento_pos import FormatoDocumentoPos, FormatoDocumentoPosElectronico
+from .documento_pos import FormatoDocumentoPos, FormatoDocumentoPosDevolucion, FormatoDocumentoPosElectronico
 from .documento_soporte import FormatoDocumentoSoporte
 
 __all__ = [
@@ -19,6 +19,6 @@ __all__ = [
     'FormatoDocumentoFactura', 'FormatoDocumentoGenerico', 'FormatoDocumentoNomina',
     'FormatoDocumentoNota', 'FormatoDocumentoNotaCredito', 'FormatoDocumentoNotaDebito',
     'FormatoDocumentoNotaCompra', 'FormatoDocumentoNotaCreditoCompra', 'FormatoDocumentoNotaDebitoCompra',
-    'FormatoDocumentoPago', 'FormatoDocumentoPos', 'FormatoDocumentoPosElectronico',
+    'FormatoDocumentoPago', 'FormatoDocumentoPos', 'FormatoDocumentoPosDevolucion', 'FormatoDocumentoPosElectronico',
     'FormatoDocumentoSoporte',
 ]

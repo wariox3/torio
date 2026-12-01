@@ -4,15 +4,15 @@ from django.db import models
 class VenTurno(models.Model):
     """
     Un turno de una caja: lo abre un cajero con una base de efectivo, recibe las
-    facturas POS que él hace y al cerrarse compara lo esperado con lo contado por
+    facturas POS y las notas que él hace y al cerrarse compara lo esperado con lo contado por
     cada cuenta bancaria (`VenTurnoDetalle`).
 
     Las facturas se amarran al turno con `GenDocumento.turno` y no por fecha,
     porque `GenDocumentoPago` no tiene fecha. Ver `venta/servicios/turno.py`.
 
     `total_venta` y `cantidad_documentos` se escriben al cerrar y no se
-    recalculan: si después se anula una factura, el cierre queda como lo vio el
-    cajero.
+    recalculan: el cierre queda como lo vio el cajero. `total_venta` es neto: ya
+    tiene restadas las devoluciones hechas en el turno.
     """
 
     fecha_apertura = models.DateTimeField()

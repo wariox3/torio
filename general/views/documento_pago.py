@@ -80,7 +80,8 @@ class GenDocumentoPagoViewSet(
             'contar en el `pago` del documento y lo pagado vuelve a quedar pendiente '
             'en cartera. La fila conserva su valor.\n\n'
             'En un documento sin aprobar el pago se elimina en vez de anularse. El '
-            'pago de una nota crédito no se anula: hay que desaprobar la nota.\n\n'
+            'pago de una nota crédito no se anula: hay que desaprobar la nota. Tampoco el '
+            'de un documento de un turno de caja cerrado.\n\n'
             'Responde el pago anulado.'
         ),
         request=PagoAccionRequestSerializer,

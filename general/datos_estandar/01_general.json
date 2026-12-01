@@ -442,7 +442,9 @@
         {"id": 20, "cuenta_pagar": 141},
         {"id": 21, "cuenta_pagar": 44},
         {"id": 24, "cuenta_cobrar": 3},
-        {"id": 27, "cuenta_cobrar": 3}
+        {"id": 27, "cuenta_cobrar": 3},
+        {"id": 36, "cuenta_cobrar": 3},
+        {"id": 37, "cuenta_cobrar": 3}
       ]
     },
     "general.GenImpuesto": {

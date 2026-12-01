@@ -186,14 +186,14 @@ class GenDocumento(models.Model):
         on_delete=models.PROTECT,
         related_name='documentos_sede_rel',
     )
-    # La caja del punto de venta donde se hizo la venta (factura POS).
+    # La caja del punto de venta donde se hizo la factura POS o su nota.
     caja = models.ForeignKey(
         'venta.VenCaja',
         null=True,
         on_delete=models.PROTECT,
         related_name='documentos_caja_rel',
     )
-    # El turno de la caja en que se hizo la factura POS. Solo la POS lo lleva.
+    # El turno de la caja en que se hizo la factura POS o su nota. Solo ellas lo llevan.
     turno = models.ForeignKey(
         'venta.VenTurno',
         null=True,

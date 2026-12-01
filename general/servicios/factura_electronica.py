@@ -40,6 +40,7 @@ from general.servicios.documento import (
     DOCUMENTO_CLASE_NOTA_AJUSTE_POS,
     DOCUMENTO_CLASE_NOTA_CREDITO_VENTA,
     DOCUMENTO_CLASE_NOTA_DEBITO_VENTA,
+    DOCUMENTO_TIPO_DEVOLUCION_POS,
     DOCUMENTO_TIPO_FACTURA_POS_ELECTRONICO,
     DOCUMENTO_TIPO_NOTA_AJUSTE_POS,
 )
@@ -1004,6 +1005,15 @@ def _armar_documento_pos(documento, parametro):
     Los errores de la factura y los del bloque `pos` salen juntos.
     """
     errores = []
+    # La venta ya se deshizo por dentro: emitirla reportaría una que no existe, y
+    # la devolución no tiene cómo corregirla ante la DIAN.
+    if GenDocumento.objects.filter(
+        documento_referencia=documento,
+        documento_tipo_id=DOCUMENTO_TIPO_DEVOLUCION_POS,
+        estado_aprobado=True,
+        estado_anulado=False,
+    ).exists():
+        errores.append(f'La factura POS {documento.numero or documento.id} tiene una devolución POS.')
     pos = _o_error(errores, _bloque_pos, documento)
     try:
         payload = _armar_con_resolucion(

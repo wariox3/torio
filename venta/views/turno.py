@@ -119,8 +119,8 @@ class VenTurnoViewSet(
         summary='Cerrar turno',
         description=(
             'Guarda el arqueo: lo contado por cuenta bancaria contra lo esperado. Tiene que '
-            'traer toda cuenta con algo esperado, y todas las facturas del turno tienen que '
-            'estar aprobadas o anuladas.'
+            'traer toda cuenta con algo esperado, y todos los documentos del turno tienen que '
+            'estar aprobados o anulados.'
         ),
         request=VenTurnoCerrarRequestSerializer,
         responses={200: VenTurnoConDetallesSerializer},

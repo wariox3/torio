@@ -266,7 +266,9 @@ class FormatoDocumentoPos(FormatoBase):
         contacto = documento.contacto
         plazo = documento.plazo_pago
         credito = bool(plazo and plazo.dias > 0)
+        referencia = documento.documento_referencia
         pares = (
+            ('Factura', referencia and (self._numero(referencia) or str(referencia.id))),
             ('Fecha', documento.fecha and documento.fecha.strftime('%Y/%m/%d')),
             ('Forma de pago', 'Crédito' if credito else 'Contado'),
             ('Cliente', contacto and contacto.nombre_corto),
@@ -420,6 +422,13 @@ class FormatoDocumentoPos(FormatoBase):
             Paragraph(self._texto(f'{SOFTWARE} · {MODALIDAD_SOFTWARE}'), estilos['pie']),
             Paragraph(self._texto(FABRICANTE_SOFTWARE), estilos['pie']),
         ]
+
+
+class FormatoDocumentoPosDevolucion(FormatoDocumentoPos):
+    """Tiquete de la devolución POS: se titula con el nombre del tipo y dice qué factura devuelve."""
+
+    TITULO = None
+    AVISO = 'Este documento es un comprobante interno de devolución.'
 
 
 class FormatoDocumentoPosElectronico(FormatoDocumentoPos):

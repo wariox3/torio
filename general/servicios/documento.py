@@ -29,6 +29,7 @@ from general.servicios.supervigilancia import LiquidadorSupervigilancia
 from humano.models import HumConceptoCuenta
 from inventario.models import InvExistencia
 from utilidades.moneda import redondear_moneda
+from venta.models import VenTurno
 
 logger = logging.getLogger(__name__)
 
@@ -59,6 +60,7 @@ DOCUMENTO_CLASE_NOTA_CREDITO_VENTA = 101
 DOCUMENTO_CLASE_NOTA_DEBITO_VENTA = 102
 DOCUMENTO_CLASE_FACTURA_POS = 105
 DOCUMENTO_CLASE_NOTA_AJUSTE_POS = 111  # Nota de ajuste crédito al documento equivalente POS
+DOCUMENTO_CLASE_DEVOLUCION_POS = 112  # Devolución interna de una POS: no se emite a la DIAN
 DOCUMENTO_CLASE_DOCUMENTO_SOPORTE = 303
 DOCUMENTO_CLASE_NOTA_AJUSTE = 304  # Nota de ajuste al documento soporte
 
@@ -74,7 +76,17 @@ CONCEPTO_CORRECCION_OBLIGATORIO = {
 # La factura POS que sí se emite a la DIAN. La otra (27, FACTURA POS) no se envía,
 # así que no hay nada que ajustarle con una nota electrónica.
 DOCUMENTO_TIPO_FACTURA_POS_ELECTRONICO = 24
+DOCUMENTO_TIPO_FACTURA_POS = 27
 DOCUMENTO_TIPO_NOTA_AJUSTE_POS = 36
+DOCUMENTO_TIPO_DEVOLUCION_POS = 37
+
+# Las clases del punto de venta: van siempre en un turno abierto de quien las hace
+# y su plata entra en el arqueo, la factura sumando y las notas restando.
+DOCUMENTO_CLASES_CON_TURNO = (
+    DOCUMENTO_CLASE_FACTURA_POS,
+    DOCUMENTO_CLASE_NOTA_AJUSTE_POS,
+    DOCUMENTO_CLASE_DEVOLUCION_POS,
+)
 
 
 def validar_referencia_nota_ajuste(tipo, referencia):
@@ -91,6 +103,8 @@ def validar_referencia_nota_ajuste(tipo, referencia):
     - La nota de ajuste (304) ajusta un documento soporte.
     - La nota de ajuste POS (111) ajusta una factura POS electrónica: la POS que
       no se envía (27) no tiene nada que ajustar ante la DIAN.
+    - La devolución POS (112) devuelve una factura POS que la DIAN no tiene: la 27,
+      o una electrónica (24) que no se ha enviado. La enviada va con nota de ajuste.
 
     La comparten `GenDocumentoSerializer` y el importar de documentos.
     """
@@ -107,6 +121,19 @@ def validar_referencia_nota_ajuste(tipo, referencia):
             return 'La nota de ajuste POS debe indicar la factura POS electrónica que ajusta.'
         if referencia.documento_tipo_id != DOCUMENTO_TIPO_FACTURA_POS_ELECTRONICO:
             return 'La nota de ajuste POS solo puede ajustar una factura POS electrónica.'
+    elif clase_id == DOCUMENTO_CLASE_DEVOLUCION_POS:
+        if referencia is None:
+            return 'La devolución POS debe indicar la factura POS que devuelve.'
+        if referencia.documento_tipo_id not in (
+            DOCUMENTO_TIPO_FACTURA_POS, DOCUMENTO_TIPO_FACTURA_POS_ELECTRONICO,
+        ):
+            return 'La devolución POS solo puede devolver una factura POS.'
+        # `cue` y `estado_electronico` cubren la emitida por fuera de torio.
+        if referencia.estado_electronico_enviado or referencia.estado_electronico or referencia.cue:
+            return (
+                'La factura POS ya fue enviada electrónicamente: se corrige con una nota '
+                'de ajuste POS.'
+            )
     return None
 DOCUMENTO_CLASE_NOMINA = 701
 DOCUMENTO_CLASE_NOMINA_ELECTRONICA = 702
@@ -132,25 +159,28 @@ DOCUMENTO_TIPOS_NOTA_CREDITO = (
     6,   # NOTA CREDITO COMPRA
     12,  # NOTA AJUSTE (al documento soporte)
     36,  # NOTA AJUSTE POS (a la factura POS electrónica)
+    37,  # DEVOLUCIÓN POS (a la factura POS que no está en la DIAN)
 )
 
 # A qué clases de documento puede devolver cada nota: los de su mismo lado que
 # dejan saldo en cartera, nunca otra nota. El documento soporte solo lo corrige
-# su nota de ajuste, no la nota crédito de compra.
+# su nota de ajuste, no la nota crédito de compra, y la factura POS solo las suyas,
+# que son las que pasan por el turno de caja.
 DOCUMENTO_CLASES_REFERENCIA_NOTA_CREDITO = {
-    2: (100, 102, 104, 105),  # factura, nota débito, cuenta de cobro, POS
+    2: (100, 102, 104),       # factura, nota débito, cuenta de cobro
     6: (300, 302),            # compra, nota débito compra
     12: (303,),               # documento soporte
     36: (105,),               # factura POS (solo la electrónica: `validar_referencia_nota_ajuste`)
+    37: (105,),               # factura POS no enviada (`validar_referencia_nota_ajuste`)
 }
 
 # Clases que llevan cartera: al aprobarse el documento queda con saldo pendiente
-# de cobro o de pago. Son las de venta (100-105), los saldos iniciales por cobrar
+# de cobro o de pago. Son las de venta (100-105, 111 y 112), los saldos iniciales por cobrar
 # (201) y por pagar (401), las de compra (300-304), la nómina (701), que queda por
 # pagarle al empleado, y la seguridad social (703), que queda por pagarle a cada
 # entidad.
 DOCUMENTO_CLASES_CON_CARTERA = (
-    100, 101, 102, 104, 105,
+    100, 101, 102, 104, 105, 111, 112,
     201,
     300, 301, 302, 303, 304,
     401,
@@ -179,6 +209,7 @@ DOCUMENTO_TIPOS_CUENTA_DE_FORMA_PAGO = (
 # camino (una nota, un ajuste), no quitándoles el aprobado.
 DOCUMENTO_CLASES_QUE_PERMITEN_DESAPROBAR = (
     100, 101, 102, 104, 105,  # venta
+    111, 112,                 # nota de ajuste POS (sin enviar) y devolución POS
     107,                      # remisión
     200,                      # pago
     300, 301, 302, 303, 304,  # compra, notas y documento soporte
@@ -215,7 +246,7 @@ DOCUMENTO_TIPOS_QUE_PROMEDIAN_COSTO = (
 # margen de esta venta tiene que quedar con el costo que tenía ese día.
 DOCUMENTO_TIPOS_QUE_CONGELAN_COSTO = (
     1, 2, 17, 24, 27,  # FACTURA ELECTRÓNICA, NOTA CRÉDITO, CUENTA COBRO, POS ELECTRÓNICO, POS
-    36,                # NOTA AJUSTE POS
+    36, 37,            # NOTA AJUSTE POS, DEVOLUCIÓN POS
     5, 6,              # COMPRA, NOTA CREDITO COMPRA
     9, 10,             # ENTRADA ALMACEN, SALIDA ALMACEN
 )
@@ -412,6 +443,11 @@ def _validar_nota_credito(documento):
     contacto y del mismo lado (venta o compra), y no puede devolver más de lo que
     ese documento debe todavía. Sin referencia se aprueba sin afectar a nadie.
 
+    Además, todas las notas vigentes de un documento juntas no pueden superar su
+    total: la que devuelve plata (`pago`) no toca el pendiente, así que sin este
+    tope se podría devolver lo mismo varias veces. El referenciado se bloquea para
+    que dos notas a la vez no pasen ambas.
+
     El monto se compara contra `GenDocumento.pendiente` del referenciado, que es
     el mismo campo que `_asignar_cartera` llena al aprobarlo: validar por un lado
     y aplicar por otro es como se desincronizan estas dos mitades.
@@ -421,8 +457,12 @@ def _validar_nota_credito(documento):
     if documento.documento_tipo_id not in DOCUMENTO_TIPOS_NOTA_CREDITO:
         return
 
-    referencia = documento.documento_referencia
+    referencia = GenDocumento.objects.select_for_update().get(pk=documento.documento_referencia_id)
 
+    if not referencia.estado_aprobado or referencia.estado_anulado:
+        raise ValidationError(
+            f'El documento referencia {referencia.pk} no está aprobado o está anulado.'
+        )
     if referencia.contacto_id != documento.contacto_id:
         raise ValidationError(
             f'El documento referencia {referencia.pk} es de otro contacto que la nota.'
@@ -433,6 +473,29 @@ def _validar_nota_credito(documento):
         raise ValidationError(
             f'La nota no puede afectar el documento referencia {referencia.pk} '
             f'({referencia.documento_tipo.nombre}).'
+        )
+
+    # De nuevo, porque entre guardar la nota y aprobarla la factura se pudo enviar.
+    mensaje = validar_referencia_nota_ajuste(documento.documento_tipo, referencia)
+    if mensaje:
+        raise ValidationError(mensaje)
+
+    devuelto = (
+        GenDocumento.objects
+        .filter(
+            documento_referencia=referencia,
+            documento_tipo_id__in=DOCUMENTO_TIPOS_NOTA_CREDITO,
+            estado_aprobado=True,
+            estado_anulado=False,
+        )
+        .exclude(pk=documento.pk)
+        .aggregate(total=Sum('total'))['total']
+        or Decimal('0')
+    )
+    if devuelto + documento.total > referencia.total:
+        raise ValidationError(
+            f'El documento referencia es por {referencia.total:,.2f}, ya tiene notas por '
+            f'{devuelto:,.2f} y esta es por {documento.total:,.2f}.'
         )
 
     # El pago ya cobrado de la factura vuelve por la nota, así que no cuenta
@@ -881,9 +944,36 @@ def _aplicar_afectacion(afectados, totales, cantidades, signo):
         afectado.save(update_fields=['afectado', 'cantidad_afectada', 'cantidad_pendiente'])
 
 
+def validar_turno_abierto(documento_id):
+    """
+    Un documento de un turno cerrado no se deshace: el cierre ya lo contó en el
+    arqueo. Se corrige con otro documento, en el turno abierto de quien lo corrige.
+
+    Bloquea el turno, y por eso va **antes** de bloquear el documento (orden de
+    bloqueo de `venta/servicios/turno.py`): así no se deshace mientras se cierra.
+    El turno de un documento no cambia, así que leerlo sin bloquear es seguro.
+    """
+    datos = (
+        GenDocumento.objects.filter(pk=documento_id, turno__isnull=False)
+        .values('turno_id', 'documento_tipo__documento_clase_id')
+        .first()
+    )
+    if datos is None:
+        return
+    if not VenTurno.objects.select_for_update().get(pk=datos['turno_id']).estado_cerrado:
+        return
+    if datos['documento_tipo__documento_clase_id'] == DOCUMENTO_CLASE_FACTURA_POS:
+        raise ValidationError(
+            'La factura es de un turno cerrado: corríjala con una devolución POS, o una nota '
+            'de ajuste POS si ya fue enviada electrónicamente, en un turno abierto.'
+        )
+    raise ValidationError('La nota es de un turno cerrado.')
+
+
 def desaprobar(documento_id):
     """Desaprueba un documento: valida estado y quita el aprobado (conserva el número)."""
     with transaction.atomic():
+        validar_turno_abierto(documento_id)
         try:
             documento = GenDocumento.objects.select_for_update().get(pk=documento_id)
         except GenDocumento.DoesNotExist:
@@ -899,9 +989,6 @@ def desaprobar(documento_id):
         if (documento.documento_tipo.documento_clase_id
                 not in DOCUMENTO_CLASES_QUE_PERMITEN_DESAPROBAR):
             raise ValidationError('El documento no permite desaprobación.')
-        # El cierre del turno ya contó esta factura y su pago en el arqueo.
-        if documento.turno_id is not None and documento.turno.estado_cerrado:
-            raise ValidationError('La factura es de un turno cerrado.')
         # Una nómina ya reportada en una nómina electrónica: desaprobarla dejaría
         # la electrónica con un pago que ya no existe. Hay que desgenerarla antes.
         if (documento.documento_tipo.documento_clase_id == DOCUMENTO_CLASE_NOMINA
@@ -1161,6 +1248,7 @@ def _validar_sin_afectar(documento):
 def anular(documento_id):
     """Anula un documento aprobado: revierte sus efectos y deja sus valores en cero."""
     with transaction.atomic():
+        validar_turno_abierto(documento_id)
         try:
             documento = GenDocumento.objects.select_for_update().get(pk=documento_id)
         except GenDocumento.DoesNotExist:

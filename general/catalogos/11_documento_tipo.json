@@ -326,6 +326,19 @@
       "electronico": true,
       "codigo": 8,
       "pos": true
+    },
+    {
+      "id": 37,
+      "nombre": "DEVOLUCIÓN POS",
+      "documento_clase_id": 112,
+      "comprobante_id": 20,
+      "venta": true,
+      "cobrar": true,
+      "operacion": -1,
+      "contabilidad": true,
+      "inventario": true,
+      "operacion_inventario": 1,
+      "pos": true
     }
   ]
 }
