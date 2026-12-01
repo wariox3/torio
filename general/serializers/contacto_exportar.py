@@ -37,6 +37,7 @@ class GenContactoExportarSerializer(serializers.Serializer):
         ('empleado', 'Empleado'),
         ('conductor', 'Conductor'),
         ('estado_inactivo', 'Inactivo'),
+        ('sede.nombre', 'Sede'),
     )
 
     @staticmethod

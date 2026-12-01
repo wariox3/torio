@@ -10,6 +10,7 @@ class GenContactoSeleccionarSerializer(serializers.ModelSerializer):
         source='plazo_pago_proveedor.dias', read_only=True, allow_null=True,
     )
     asesor_nombre_corto = serializers.CharField(source='asesor.nombre_corto', read_only=True, allow_null=True)
+    sede_nombre = serializers.CharField(source='sede.nombre', read_only=True, allow_null=True)
 
     class Meta:
         model = GenContacto
@@ -19,4 +20,5 @@ class GenContactoSeleccionarSerializer(serializers.ModelSerializer):
             'precio_id', 'plazo_pago_id', 'plazo_pago_proveedor_id',
             'plazo_pago_dias', 'plazo_pago_proveedor_dias',
             'asesor_id', 'asesor_nombre_corto',
+            'sede_id', 'sede_nombre',
         ]

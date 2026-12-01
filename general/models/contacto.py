@@ -59,6 +59,12 @@ class GenContacto(models.Model):
     responsabilidad = models.ForeignKey(
         'general.GenResponsabilidad', null=True, on_delete=models.PROTECT,
     )
+    # La que el front propone en sus documentos. El centro de costo de una venta sale
+    # de la sede del documento, nunca de esta.
+    sede = models.ForeignKey(
+        'general.GenSede', null=True, on_delete=models.PROTECT,
+        related_name='contactos_sede_rel',
+    )
 
     class Meta:
         db_table = 'gen_contacto'

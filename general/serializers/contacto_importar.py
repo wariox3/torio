@@ -8,6 +8,7 @@ from general.models import (
     GenIdentificacion,
     GenPlazoPago,
     GenResponsabilidad,
+    GenSede,
     GenTipoPersona,
 )
 from utilidades.telefono import normalizar_para_importar
@@ -58,6 +59,7 @@ class GenContactoImportarSerializer(serializers.Serializer):
         ('empleado', 'Empleado'),
         ('conductor', 'Conductor'),
         ('estado_inactivo', 'Inactivo'),
+        ('sede.id', 'Sede'),
     )
     campos_requeridos = {
         'identificacion.id', 'numero_identificacion', 'nombre_corto',
@@ -92,6 +94,7 @@ class GenContactoImportarSerializer(serializers.Serializer):
         )
         ids_banco = self._ids_int(filas_validas, 'banco.id')
         ids_cuenta_banco_clase = self._ids_int(filas_validas, 'cuenta_banco_clase.id')
+        ids_sede = self._ids_int(filas_validas, 'sede.id')
 
         mapa_identificacion = {
             o.id: o for o in GenIdentificacion.objects.filter(id__in=ids_identificacion)
@@ -110,6 +113,7 @@ class GenContactoImportarSerializer(serializers.Serializer):
         mapa_cuenta_banco_clase = {
             o.id: o for o in GenCuentaBancoClase.objects.filter(id__in=ids_cuenta_banco_clase)
         }
+        mapa_sede = {o.id: o for o in GenSede.objects.filter(id__in=ids_sede)}
 
         # 2) Pre-cargar pares (identificacion_id, numero_identificacion) existentes en BD
         ya_existen = set(
@@ -153,6 +157,7 @@ class GenContactoImportarSerializer(serializers.Serializer):
                 cuenta_banco_clase = self._fk_opcional(
                     datos.get('cuenta_banco_clase.id'), mapa_cuenta_banco_clase, 'Clase cuenta',
                 )
+                sede = self._fk_opcional(datos.get('sede.id'), mapa_sede, 'Sede')
 
                 numero = self._texto(datos.get('numero_identificacion'))
                 clave = (ident_id, numero)
@@ -196,6 +201,7 @@ class GenContactoImportarSerializer(serializers.Serializer):
                     empleado=self._si_no(datos.get('empleado')),
                     conductor=self._si_no(datos.get('conductor')),
                     estado_inactivo=self._si_no(datos.get('estado_inactivo')),
+                    sede=sede,
                 ))
             except Exception as e:  # noqa: BLE001 — el error de la fila se reporta al usuario
                 errores.append({'fila': idx, 'mensaje': str(e)})

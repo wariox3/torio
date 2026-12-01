@@ -61,6 +61,7 @@ class GenContactoViewSet(
         qs = GenContacto.objects.select_related(
             'identificacion', 'ciudad', 'ciudad__estado', 'tipo_persona', 'responsabilidad',
             'banco', 'asesor', 'precio', 'plazo_pago', 'plazo_pago_proveedor',
+            'sede',
         ).order_by('nombre_corto')
 
         search = self.request.query_params.get('search', '').strip()
@@ -89,7 +90,7 @@ class GenContactoViewSet(
     @action(detail=False, methods=['get'], pagination_class=SeleccionarPaginacion)
     def seleccionar(self, request):
         qs = GenContacto.objects.select_related(
-            'ciudad', 'plazo_pago', 'plazo_pago_proveedor', 'asesor',
+            'ciudad', 'plazo_pago', 'plazo_pago_proveedor', 'asesor', 'sede',
         ).order_by('nombre_corto')
         search = request.query_params.get('search', '').strip()
         if search:

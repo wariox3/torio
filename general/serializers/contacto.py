@@ -9,12 +9,12 @@ class GenContactoSerializer(ImagenPrincipalSerializerMixin, serializers.ModelSer
     # Config consumida por FiltrosDinamicosMixin y ExportarExcelMixin
     campos_filtrables = {
         'id', 'nombre_corto', 'numero_identificacion',
-        'cliente', 'proveedor', 'empleado', 'conductor', 'estado_inactivo', 'ciudad_id',
+        'cliente', 'proveedor', 'empleado', 'conductor', 'estado_inactivo', 'ciudad_id', 'sede_id',
     }
     select_related_lista = (
         'identificacion', 'ciudad', 'ciudad__estado', 'tipo_persona', 'responsabilidad',
         'banco', 'asesor', 'precio', 'plazo_pago', 'plazo_pago_proveedor',
-        'cuenta_banco_clase',
+        'cuenta_banco_clase', 'sede',
     )
     ordenamiento_default_lista = ('nombre_corto',)
 
@@ -35,6 +35,7 @@ class GenContactoSerializer(ImagenPrincipalSerializerMixin, serializers.ModelSer
     plazo_pago_proveedor_nombre = serializers.CharField(
         source='plazo_pago_proveedor.nombre', read_only=True, allow_null=True
     )
+    sede_nombre = serializers.CharField(source='sede.nombre', read_only=True, allow_null=True)
 
     class Meta:
         model = GenContacto
@@ -85,6 +86,8 @@ class GenContactoSerializer(ImagenPrincipalSerializerMixin, serializers.ModelSer
             'cuenta_banco_clase_nombre',
             'responsabilidad',
             'responsabilidad_nombre',
+            'sede',
+            'sede_nombre',
             'imagen_principal_url',
             'imagen_principal_url_miniatura',
         ]
