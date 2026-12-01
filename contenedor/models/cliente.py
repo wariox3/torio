@@ -89,20 +89,20 @@ class CtnCliente(TenantBase):
         Vincula un usuario al contenedor.
 
         Sobreescribe el `add_user` de `TenantBase` porque en este proyecto la
-        autorización vive en la membresía (público), no en `UserTenantPermissions`:
-        `SegUsuarioCliente` lleva `propietario` y `soporte`, y
-        `SegUsuarioClienteGrupo` sus grupos. Es lo que lee `SegUsuario.has_perm()`
-        dentro del contenedor, sin entrar a su schema. `SegUsuarioClienteAplicacion`
-        lleva sus aplicaciones, que arman el menú y los pendientes.
+        autorización no sale de `UserTenantPermissions`: `SegUsuarioCliente` lleva
+        `propietario` y `soporte`, y los permisos de un miembro normal están en las
+        tablas del contenedor (`GenSeguridad*`), que no se escriben acá.
+        `SegUsuarioClienteAplicacion` lleva sus aplicaciones, que arman el menú y los
+        pendientes.
 
         `UserTenantPermissions` se sigue creando, vacío (sin grupos ni
         superusuario), solo por compatibilidad con django-tenant-users: no decide
         nada. `@schema_required` conmuta al schema del tenant para escribirlo.
 
         `propietario` y `soporte` dan todos los permisos; sin ellos —ni
-        `administrador`, que no se da al entrar— los dan `grupos`. Un usuario sin
-        grupos entra al contenedor pero no pasa `TienePermisoModelo` en ningún
-        recurso protegido.
+        `administrador`, que no se da al entrar— los dan los `GenSeguridad*` del
+        contenedor, y mientras no los tenga el usuario entra pero no pasa
+        `TienePermisoModelo`. `grupos` ya no da permisos.
 
         Hay una única excepción a escribir todo junto: el owner de un contenedor
         nuevo. `CtnClienteViewSet.create` crea su membresía (con `propietario`)

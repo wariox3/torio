@@ -12,7 +12,6 @@ from inventario.serializers import (
     InvExistenciaLoteFechasSerializer,
     InvExistenciaLoteSeleccionarSerializer,
 )
-from seguridad.permissions import TienePermisoModelo
 from utilidades.paginacion import SeleccionarPaginacion
 
 _SELECCIONAR_PARAMS = [
@@ -31,12 +30,12 @@ _CorregirFechasResponse = inline_serializer(
 class InvExistenciaLoteViewSet(viewsets.GenericViewSet):
     """
     Los lotes con saldo. No hay CRUD: la fila la crea y la mueve la aprobación de
-    documentos (`general.servicios.documento_lote`).
+    documentos (`general.servicios.documento_lote`). No lleva `TienePermisoModelo`: no
+    está en `GenModelo`, así que no hay permiso que asignarle.
     """
 
     queryset = InvExistenciaLote.objects.all()
     serializer_class = InvExistenciaLoteSeleccionarSerializer
-    permission_classes = [TienePermisoModelo]
 
     @extend_schema(
         summary='Lotes de un item con disponible',
@@ -81,7 +80,6 @@ class InvExistenciaLoteViewSet(viewsets.GenericViewSet):
         request=InvExistenciaLoteFechasSerializer,
         responses=_CorregirFechasResponse,
     )
-    # PATCH y no POST: así `TienePermisoModelo` exige `change` y no `add`.
     @action(detail=False, methods=['patch'], url_path='corregir-fechas')
     def corregir_fechas(self, request):
         serializer = InvExistenciaLoteFechasSerializer(data=request.data)

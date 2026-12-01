@@ -40,7 +40,7 @@ from general.servicios import documento as documento_servicio
 from general.servicios import documento_imprimir
 from general.servicios import factura_electronica as factura_electronica_servicio
 from humano.servicios import nomina_electronica as nomina_electronica_servicio
-from seguridad.permissions import EsMiembroDelTenant, SuscripcionVigente, TienePermisoModelo
+from seguridad.permissions import EsMiembroDelTenant, SuscripcionVigente
 from utilidades.throttles import ImportarUsuarioTenantThrottle
 from utilidades.filtros import aplicar_filtros
 from utilidades.mixins import (
@@ -160,7 +160,8 @@ class GenDocumentoViewSet(
     serializer_class = GenDocumentoSerializer
     serializer_class_exportar = GenDocumentoExportarSerializer
     serializer_class_importar = GenDocumentoImportarSerializer
-    permission_classes = [TienePermisoModelo]
+    # Sin `TienePermisoModelo` por ahora (`GenModelo.CLASES_SIN_VALIDACION`).
+    permission_classes = [EsMiembroDelTenant, SuscripcionVigente]
 
     def get_serializer_class(self):
         if self.action == 'create':

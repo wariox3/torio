@@ -20,6 +20,7 @@ from django.db import transaction
 
 from general.models import (
     GenModelo,
+    GenSeguridadGrupoModelo,
     GenSeguridadUsuarioGrupo,
     GenSeguridadUsuarioModelo,
     GenSeguridadUsuarioPermiso,
@@ -31,7 +32,31 @@ RUTA_MODELOS = (
     Path(settings.BASE_DIR) / 'general' / 'plantilla_seguridad' / 'seguridad_usuario_modelo.json'
 )
 
-ACCIONES = ('leer', 'crear', 'editar', 'eliminar')
+# Acción del contenedor -> prefijo del permiso que pregunta `has_perm`.
+PREFIJOS = {'leer': 'view', 'crear': 'add', 'editar': 'change', 'eliminar': 'delete'}
+ACCIONES = tuple(PREFIJOS)
+
+
+def permisos_usuario(usuario_id):
+    """
+    Lo que el usuario puede hacer en el contenedor, como `app.accion_modelo`: los
+    códigos que pregunta `has_perm`.
+
+    Se suman sus modelos y los de sus grupos; un `False` no quita lo que otra fila dé.
+    """
+    campos = ('modelo__app', 'modelo__clase', *ACCIONES)
+    propios = GenSeguridadUsuarioModelo.objects.filter(
+        usuario_id=usuario_id,
+    ).values_list(*campos).order_by()
+    de_grupos = GenSeguridadGrupoModelo.objects.filter(
+        grupo__usuarios__usuario_id=usuario_id,
+    ).values_list(*campos).order_by()
+    return frozenset(
+        f'{app}.{prefijo}_{clase.lower()}'
+        for app, clase, *valores in propios.union(de_grupos)
+        for prefijo, permitido in zip(PREFIJOS.values(), valores)
+        if permitido
+    )
 
 
 @lru_cache(maxsize=1)

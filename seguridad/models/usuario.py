@@ -50,16 +50,19 @@ class SegUsuario(UserProfile):
 
     # --- Autorización -------------------------------------------------------
     #
-    # Dentro de un contenedor, los permisos salen de la membresía en el público
-    # (`SegUsuarioCliente.propietario`/`administrador`/`soporte`, `SegUsuarioClienteGrupo` y
-    # `SegUsuarioClientePermiso`), no de
-    # `UserTenantPermissions` como hace django-tenant-users: así se pueden leer
-    # sin entrar al schema del contenedor. En el público se deja la librería tal
-    # cual, porque ahí `is_staff`/`is_superuser` son los de la plataforma
-    # (`EsStaff`, `createsuperuser`).
+    # Dentro de un contenedor, quién tiene todo sale de la membresía en el público
+    # (`SegUsuarioCliente.propietario`/`administrador`/`soporte`); lo que puede un
+    # miembro normal, de las tablas del contenedor (`GenSeguridadUsuarioModelo` y
+    # los `GenSeguridadGrupoModelo` de sus grupos). No de `UserTenantPermissions` como
+    # hace django-tenant-users, ni de `auth.Group`/`auth.Permission`. En el público
+    # se deja la librería tal cual, porque ahí `is_staff`/`is_superuser` son los de
+    # la plataforma (`EsStaff`, `createsuperuser`).
+    #
+    # Los permisos conservan la forma de Django (`app.accion_modelo`), pero el modelo
+    # es el de `GenModelo`: uno que no esté ahí solo lo tiene quien tiene todo.
     #
     # `tenant_cached_property` guarda el resultado por schema en la instancia,
-    # que vive lo que la petición: una consulta por petición y contenedor.
+    # que vive lo que la petición: se calcula una vez por petición y contenedor.
 
     @tenant_cached_property
     def _permisos_contenedor(self):
@@ -67,28 +70,19 @@ class SegUsuario(UserProfile):
 
         `is_superuser` es efectivo: lo da ser propietario, administrador o soporte.
         """
+        from general.servicios.seguridad import permisos_usuario
         from seguridad.models import SegUsuarioCliente
 
         membresia = SegUsuarioCliente.objects.filter(
             usuario_id=self.pk, cliente_id=connection.tenant.pk,
-        ).values_list('id', 'propietario', 'administrador', 'soporte').first()
+        ).values_list('propietario', 'administrador', 'soporte').first()
+        # Sin membresía no se miran las tablas del contenedor: pueden quedar filas de
+        # quien ya salió, porque `usuario_id` va sin FK.
         if membresia is None:
             return False, frozenset()
-        membresia_id, propietario, administrador, soporte = membresia
-        if propietario or administrador or soporte:
+        if any(membresia):
             return True, frozenset()
-        # Se suman: los de sus grupos con `heredar_permisos` y sus permisos
-        # personalizados. Un grupo sin `heredar_permisos` no aporta nada acá.
-        campos = ('content_type__app_label', 'codename')
-        de_grupos = Permission.objects.filter(
-            group__segusuarioclientegrupo__usuario_cliente_id=membresia_id,
-            group__segusuarioclientegrupo__heredar_permisos=True,
-        ).values_list(*campos).order_by()
-        personalizados = Permission.objects.filter(
-            segusuarioclientepermiso__usuario_cliente_id=membresia_id,
-        ).values_list(*campos).order_by()
-        permisos = de_grupos.union(personalizados)
-        return False, frozenset(f'{app_label}.{codename}' for app_label, codename in permisos)
+        return False, permisos_usuario(self.pk)
 
     def _permisos_en_contenedor(self):
         es_superusuario, permisos = self._permisos_contenedor

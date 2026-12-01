@@ -8,7 +8,7 @@ from humano.serializers import (
     HumConfiguracionAporteSeleccionarSerializer,
     HumConfiguracionAporteSerializer,
 )
-from seguridad.permissions import TienePermisoModelo
+from seguridad.permissions import EscribeSuperusuario
 from utilidades.paginacion import SeleccionarPaginacion
 
 _SELECCIONAR_PARAMS = [
@@ -28,7 +28,7 @@ class HumConfiguracionAporteViewSet(
     """
 
     serializer_class = HumConfiguracionAporteSerializer
-    permission_classes = [TienePermisoModelo]
+    permission_classes = [EscribeSuperusuario]
 
     def get_queryset(self):
         return HumConfiguracionAporte.objects.order_by('orden', 'id')

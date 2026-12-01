@@ -206,7 +206,8 @@ class GenModeloViewSet(
         description=(
             'Ver/crear/editar/eliminar del usuario autenticado sobre este modelo en el '
             'tenant actual. Solo los tipos Administrador y Movimiento se deciden por '
-            'permisos; los demás (Catálogo, Detalle y Soporte) devuelven todo en true.'
+            'permisos; los demás (Catálogo, Detalle y Soporte) y los documentos, que aún '
+            'no se validan, devuelven todo en true.'
         ),
         responses=_PermisoSerializer,
     )
@@ -214,7 +215,10 @@ class GenModeloViewSet(
     def permiso(self, request, pk=None):
         modelo = self.get_object()
 
-        if modelo.tipo not in GenModelo.TIPOS_CON_PERMISO:
+        if (
+            modelo.tipo not in GenModelo.TIPOS_CON_PERMISO
+            or modelo.clase in GenModelo.CLASES_SIN_VALIDACION
+        ):
             return Response({'ver': True, 'crear': True, 'editar': True, 'eliminar': True})
 
         app_label = modelo.app

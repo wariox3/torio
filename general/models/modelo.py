@@ -25,6 +25,11 @@ class GenModelo(models.Model):
     # que la API sí acepta, o los muestra y la API responde 403.
     TIPOS_CON_PERMISO = (Tipo.ADMINISTRADOR, Tipo.MOVIMIENTO)
 
+    # Excepción temporal: son de un tipo con permiso, pero su viewset todavía no lo
+    # exige y lo usa cualquier miembro. Un permiso por modelo no distingue el tipo de
+    # documento (factura, compra, nómina).
+    CLASES_SIN_VALIDACION = ('GenDocumento',)
+
     id = models.BigIntegerField(primary_key=True)
     app = models.CharField(max_length=50)
     clase = models.CharField(max_length=50)

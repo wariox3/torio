@@ -5,7 +5,7 @@ from rest_framework.response import Response
 
 from humano.models import HumConceptoNomina
 from humano.serializers import HumConceptoNominaSeleccionarSerializer, HumConceptoNominaSerializer
-from seguridad.permissions import TienePermisoModelo
+from seguridad.permissions import EscribeSuperusuario
 from utilidades.mixins import FiltrosDinamicosMixin
 from utilidades.paginacion import SeleccionarPaginacion
 
@@ -27,7 +27,7 @@ class HumConceptoNominaViewSet(
     """
 
     serializer_class = HumConceptoNominaSerializer
-    permission_classes = [TienePermisoModelo]
+    permission_classes = [EscribeSuperusuario]
 
     def get_queryset(self):
         return HumConceptoNomina.objects.select_related('concepto').order_by('id')

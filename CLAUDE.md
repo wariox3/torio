@@ -58,17 +58,19 @@ A support membership is **not** a user of the client: `es_superusuario` returns 
 `SuscripcionVigente`, and the panel's `usuarios` count excludes it. Any new code that reads
 `SegUsuarioCliente` as "the client's users" must decide what to do with `soporte`.
 
-**Tenant authorization lives in the public schema, on the membership.** Inside a container,
-`SegUsuario.has_perm()` / `is_superuser` (overridden in `seguridad/models/usuario.py`) read
-the `SegUsuarioCliente` flags (`propietario`, `administrador`, `soporte`), `SegUsuarioClienteGrupo` (membership ↔ `auth.Group`) and
-`SegUsuarioClientePermiso` (membership ↔ `auth.Permission`) for `connection.tenant` — **not** django-tenant-users' `UserTenantPermissions`, which is still
-created (empty) only for library compatibility. That makes a member's permissions readable
-without entering the container's schema (`lista-usuario`, `GET /contenedor/pendiente/`). In the
-public schema the library behaviour is untouched (`EsStaff`, `createsuperuser`). Groups are
-the product's fixed ones (`seguridad/grupos.py`). Permissions **add up**, never subtract: a
-permission is granted if any of the member's groups with `heredar_permisos = true` contains it
-or it is one of the member's personalized permissions (any permission, in a group of theirs or
-not). A group with `heredar_permisos = false` grants nothing at all. Being the container's owner (`propietario`), an
+**Tenant authorization: all-or-nothing flags on the public membership, the rest in the
+tenant.** Inside a container, `SegUsuario.has_perm()` / `is_superuser` (overridden in
+`seguridad/models/usuario.py`) read the `SegUsuarioCliente` flags (`propietario`,
+`administrador`, `soporte`); for a regular member the permissions come from the container's
+own tables — `GenSeguridadUsuarioModelo` plus the `GenSeguridadGrupoModelo` of their
+`GenSeguridadUsuarioGrupo` (`general/servicios/seguridad.py::permisos_usuario`) — as
+leer/crear/editar/eliminar per `GenModelo`. **Not** django-tenant-users'
+`UserTenantPermissions` (still created, empty, only for library compatibility), nor
+`auth.Group`/`auth.Permission`: `SegUsuarioClienteGrupo` and `SegUsuarioClientePermiso` no
+longer grant anything and are pending removal. A viewset whose model isn't in `GenModelo`
+can declare `modelo_permiso`. In the
+public schema the library behaviour is untouched (`EsStaff`, `createsuperuser`). Permissions **add up**, never
+subtract: a `False` row removes nothing. Being the container's owner (`propietario`), an
 administrator (`administrador`) or a support membership (`soporte`) grants everything —
 there is no `is_superuser` column on the membership; the API's `is_superuser` is computed
 as `propietario OR administrador OR soporte`. `es_superusuario` (administer the container: edit it and its image, invite,
@@ -78,10 +80,8 @@ password, and delete the container) excludes administrators too.
 An invitation
 carries optional `aplicacion_ids` (`CtnAplicacion`): accepting it grants those
 applications and copies their models from `general/plantilla_seguridad/` into the tenant's
-`GenSeguridadUsuarioModelo`, but no group (not yet read by `has_perm`); afterwards the owner or an administrator adds or removes, one at
-a time, a member's groups (with `heredar_permisos`) at `/seguridad/usuario-cliente-grupo/`
-and personalized permissions at `/seguridad/usuario-cliente-permiso/` (never a support
-membership). The menu and
+`GenSeguridadUsuarioModelo`, but no group; afterwards the owner or an administrator manages
+them at `/general/seguridad-*/` (`EscribeAdministrador`). The menu and
 pending-item visibility come from the member's applications (`SegUsuarioClienteAplicacion`,
 `/seguridad/usuario-cliente-aplicacion/`; `CtnPendienteTipo.aplicacion`), not from the groups.
 

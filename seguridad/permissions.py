@@ -149,13 +149,32 @@ class EscribeAdministrador(EsMiembroDelTenant):
         ):
             return True
 
+        return self._puede_escribir(request)
+
+    def _puede_escribir(self, request):
         return connection.tenant.es_superusuario(request.user)
+
+
+class EscribeSuperusuario(EscribeAdministrador):
+    """
+    Como `EscribeAdministrador`, pero también escribe soporte: para catálogos que se
+    configuran sin permiso de modelo (cuentas y conceptos de nómina), que no deciden los
+    permisos de nadie.
+    """
+
+    message = 'Solo un administrador del contenedor puede modificar esta configuración.'
+
+    def _puede_escribir(self, request):
+        return request.user.is_superuser
 
 
 class _DjangoModelPermissionsConVer(DjangoModelPermissions):
     """
     DjangoModelPermissions no exige nada en GET por defecto; acá sí exige
     `view_<modelo>`, también para las `ACCIONES_LECTURA` aunque vayan por POST.
+
+    El modelo es el del queryset, salvo que el viewset declare `modelo_permiso`: un
+    detalle que se decide con el permiso de su padre.
     """
 
     perms_map = {
@@ -172,15 +191,15 @@ class _DjangoModelPermissionsConVer(DjangoModelPermissions):
             return True
 
         metodo = 'GET' if getattr(view, 'action', None) in ACCIONES_LECTURA else request.method
-        modelo = self._queryset(view).model
+        modelo = getattr(view, 'modelo_permiso', None) or self._queryset(view).model
         return request.user.has_perms(self.get_required_permissions(metodo, modelo))
 
 
 class TienePermisoModelo(EsMiembroDelTenant):
     """
-    Membresía en el tenant + suscripción vigente + permiso Django (ver/crear/editar/eliminar)
-    sobre el modelo del ViewSet, resuelto con los grupos y permisos personalizados de su
-    membresía en este contenedor (`SegUsuario.has_perm`).
+    Membresía en el tenant + suscripción vigente + permiso (leer/crear/editar/eliminar)
+    sobre el modelo del ViewSet, resuelto con los permisos del usuario y de sus grupos en
+    las tablas del contenedor (`SegUsuario.has_perm`).
     """
 
     message = 'No tienes permiso para realizar esta acción sobre este recurso.'

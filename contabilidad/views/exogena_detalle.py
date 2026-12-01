@@ -30,6 +30,7 @@ class ConExogenaDetalleViewSet(
 
     serializer_class = ConExogenaDetalleSerializer
     permission_classes = [TienePermisoModelo]
+    modelo_permiso = ConExogena
 
     def get_queryset(self):
         return ConExogenaDetalle.objects.select_related(

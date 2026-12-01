@@ -24,8 +24,7 @@ class SegUsuarioClientePermisoViewSet(
     """
     Permisos personalizados de un miembro en un contenedor, de a uno.
 
-    Se suman a los de sus grupos con `heredar_permisos`, nunca restan
-    (`docs/permisos.md`). Vive en el público: sin `X-Tenant`. Cualquier miembro
+    Ya no se consultan: los del miembro están en su contenedor (`docs/permisos.md`). Vive en el público: sin `X-Tenant`. Cualquier miembro
     ve los de su contenedor; solo el owner o un administrador los agrega o quita, y nunca a una
     membresía de soporte. No hay PUT: la fila es solo el par (miembro, permiso).
     """

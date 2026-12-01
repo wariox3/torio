@@ -5,7 +5,7 @@ class GenSeguridadUsuarioGrupo(models.Model):
     """
     Los grupos de permisos de la empresa (`GenSeguridadGrupo`) que tiene un usuario.
     Sus permisos se suman a los propios del usuario. No es `SegUsuarioClienteGrupo`,
-    en el público, que decide los módulos del menú y los pendientes.
+    en el público, que ya no da permisos.
 
     `usuario_id` es el id de `SegUsuario`, que vive en el público: va sin FK, así que
     estas filas no se borran solas cuando el usuario sale del contenedor

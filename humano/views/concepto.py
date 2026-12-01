@@ -5,7 +5,7 @@ from rest_framework.response import Response
 
 from humano.models import HumConcepto
 from humano.serializers import HumConceptoSeleccionarSerializer, HumConceptoSerializer
-from seguridad.permissions import TienePermisoModelo
+from seguridad.permissions import EscribeSuperusuario
 from utilidades.mixins import FiltrosDinamicosMixin
 from utilidades.paginacion import SeleccionarPaginacion
 
@@ -22,7 +22,7 @@ class HumConceptoViewSet(FiltrosDinamicosMixin, viewsets.GenericViewSet):
     """Catálogo de conceptos: `seleccionar`, `lista` y `configuracion`, de solo lectura."""
 
     serializer_class = HumConceptoSerializer
-    permission_classes = [TienePermisoModelo]
+    permission_classes = [EscribeSuperusuario]
 
     def get_queryset(self):
         return HumConcepto.objects.order_by('orden', 'id')

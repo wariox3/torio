@@ -1,12 +1,9 @@
 """
 Definición de los grupos de permisos del producto.
 
-Un `Group` de Django es la unidad de autorización: es lo que se asigna a la
-membresía de un usuario en un contenedor (`SegUsuarioClienteGrupo`, en el
-público) y, junto con las marcas `propietario`/`administrador`/`soporte` de esa
-membresía, lo único que
-`SegUsuario.has_perm()` consulta. `SegRol` NO interviene: quedó como etiqueta de
-presentación.
+Ya no autorizan nada dentro de un contenedor: `SegUsuario.has_perm()` lee las tablas del
+contenedor (`GenSeguridad*`). Se conservan hasta pasar lo que tenían los miembros y
+retirarlos. `SegRol` tampoco interviene: quedó como etiqueta de presentación.
 
 Los grupos viven en el schema público y se comparten entre todos los
 contenedores; lo que es por tenant es qué grupos tiene asignados cada usuario.

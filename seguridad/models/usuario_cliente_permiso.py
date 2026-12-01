@@ -3,10 +3,10 @@ from django.db import models
 
 class SegUsuarioClientePermiso(models.Model):
     """
-    Permisos personalizados de un miembro en un contenedor: cualquier
-    `auth.Permission`, pertenezca o no a sus grupos. Se suman a los de sus grupos
-    con `heredar_permisos` (`SegUsuario.has_perm()`); nunca restan. Cuelga de la
-    membresía: al salir del contenedor se borran con ella.
+    Permisos personalizados (`auth.Permission`) de un miembro en un contenedor. Ya no se
+    consultan: `SegUsuario.has_perm()` lee `GenSeguridadUsuarioModelo`, en el contenedor. Se
+    conserva hasta pasar lo que tenían los miembros y retirarlo. Cuelga de la membresía: al
+    salir del contenedor se borran con ella.
     """
 
     usuario_cliente = models.ForeignKey(

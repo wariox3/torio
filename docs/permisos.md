@@ -1,44 +1,46 @@
 # Permisos dentro de un contenedor
 
-Estado: **implementado**. Modelos `seguridad/models/usuario_cliente.py` (`propietario`, `administrador`, `soporte`),
-`usuario_cliente_grupo.py` y `usuario_cliente_permiso.py` (migraciones `seguridad/0032` y
-`0033`). El cálculo está en `seguridad/models/usuario.py` (`SegUsuario.has_perm` y
-compañía), la regla por petición en `seguridad/permissions.py` (`TienePermisoModelo`) y los
-endpoints en `seguridad/views/usuario_cliente.py`.
+Estado: **implementado**. Las marcas de la membresía (`propietario`, `administrador`,
+`soporte`) están en `seguridad/models/usuario_cliente.py`, en el público; los permisos de
+un miembro normal, en las tablas `GenSeguridad*` de su contenedor
+(`general/models/seguridad_*.py`). El cálculo está en `SegUsuario.has_perm` y compañía
+(`seguridad/models/usuario.py`) con `permisos_usuario` (`general/servicios/seguridad.py`), y
+la regla por petición en `TienePermisoModelo` (`seguridad/permissions.py`).
 
 ## 1. Por qué
 
-django-tenant-users guarda los permisos de cada usuario **dentro del schema de cada
-contenedor**: `UserTenantPermissions`, con `is_superuser`, `groups` y `user_permissions`.
-Eso obliga a entrar a cada schema para saber qué puede hacer un usuario en cada uno de sus
-contenedores. Y hay cosas que se calculan desde el público, sin `X-Tenant`, para todos los
-contenedores del usuario a la vez:
+django-tenant-users guarda los permisos en `UserTenantPermissions`, con los grupos y
+permisos automáticos de Django: los mismos para todos los contenedores. Acá cada empresa
+define sus grupos y lo que puede cada usuario sobre cada modelo, dentro de su contenedor.
 
-- `lista-usuario`: el menú de cada contenedor.
-- `GET /contenedor/pendiente/`: qué pendientes ve el usuario al iniciar sesión.
-
-Por eso la autorización se movió a la **membresía** (`SegUsuarioCliente`), que ya vive en el
-público y ya representa «este usuario en este contenedor».
+Lo que se calcula desde el público, sin `X-Tenant` y para todos los contenedores del
+usuario a la vez (el menú de `lista-usuario` y los pendientes), no necesita esos permisos:
+sale de la membresía y de sus aplicaciones (sección 7).
 
 ## 2. Dónde vive cada cosa
 
 ```
-public.seg_usuario_cliente                (usuario + contenedor)
+public.seg_usuario_cliente                 (usuario + contenedor)
  ├─ propietario, administrador o soporte → todos los permisos en ese contenedor
- ├─ seg_usuario_cliente_grupo             → auth_group (+ heredar_permisos)
- │                                          └─ auth_group_permissions → auth_permission
- └─ seg_usuario_cliente_permiso           → auth_permission (permisos personalizados)
+ └─ seg_usuario_cliente_aplicacion       → menú y pendientes
+
+<contenedor>                               (usuario_id sin FK)
+ ├─ gen_seguridad_usuario_modelo         → leer/crear/editar/eliminar sobre un gen_modelo
+ ├─ gen_seguridad_usuario_grupo          → gen_seguridad_grupo
+ │                                          ├─ gen_seguridad_grupo_modelo
+ │                                          └─ gen_seguridad_grupo_permiso   (sin consultar aún)
+ └─ gen_seguridad_usuario_permiso                                            (sin consultar aún)
 ```
 
 | Tabla | Qué es |
 |---|---|
-| `auth_permission` | Catálogo de Django: un permiso por modelo y acción (`view_`, `add_`, `change_`, `delete_`). Lo llena `migrate`. |
-| `auth_group` / `auth_group_permissions` | Los 8 grupos del producto con ids fijos (`seguridad/grupos.py`). Sus permisos los aplica `sincronizar_grupos`, que corre `cargar_geodata`. |
 | `seg_usuario_cliente.propietario` | El dueño. **Tiene todo**: `has_perm`, pendientes y el `is_superuser` que calcula la API lo leen como `propietario OR administrador OR soporte`, y `es_superusuario` como `propietario OR administrador`. Solo él transfiere la propiedad y elimina el contenedor (`es_propietario`). |
 | `seg_usuario_cliente.administrador` | Lo marca el dueño o otro administrador (`POST /seguridad/usuario-cliente/<id>/administrador/`), nunca sobre el propietario ni el soporte. **Tiene todo lo del dueño** —permisos (`has_perm`, pendientes, `is_superuser` de la API) y `es_superusuario`: editar el contenedor y su imagen, invitar, grupos, permisos, administradores, sacar miembros, reintentar la creación— **salvo transferir la propiedad y eliminar el contenedor**. Al transferir, el dueño anterior queda administrador. |
 | `seg_usuario_cliente.soporte` | Staff de la plataforma dando soporte. **También basta para tener todos los permisos** (`has_perm`, pendientes, `is_superuser` de la API), pero no cuenta en `es_superusuario`: no modifica ni elimina el contenedor. |
-| `seg_usuario_cliente_grupo` | Grupos del miembro. `heredar_permisos` (por defecto `true`) decide si el grupo da sus permisos. |
-| `seg_usuario_cliente_permiso` | Permisos sueltos del miembro: **cualquier** permiso, esté o no en sus grupos. |
+| `gen_seguridad_usuario_modelo` | Lo que el usuario puede hacer sobre un modelo. |
+| `gen_seguridad_grupo`, `gen_seguridad_grupo_modelo`, `gen_seguridad_usuario_grupo` | Los grupos de la empresa, lo que permiten sobre cada modelo y quién está en ellos. |
+| `gen_seguridad_permiso` y `gen_seguridad_*_permiso` | Informes, tarjetas, utilidades y procesos (sí/no). Todavía nada los consulta. |
+| `seg_usuario_cliente_grupo`, `seg_usuario_cliente_permiso`, `auth_group` | **Ya no dan permisos.** Se conservan hasta pasar a cada contenedor lo que tenían los miembros y retirarlos. |
 
 `UserTenantPermissions` se sigue creando en cada schema (`add_user`, `crear_contenedor`),
 **vacío**, solo porque la librería lo espera. Nada lo lee para autorizar dentro de un
@@ -48,24 +50,20 @@ contenedor.
 
 ```
 superusuario en el contenedor            → todos los permisos
-si no, un permiso se concede si:
-    algún grupo suyo con heredar_permisos = true lo contiene
-    o es uno de sus permisos personalizados
-sin membresía en el contenedor           → ningún permiso
+si no, una acción sobre un modelo se concede si:
+    la permite su fila de ese modelo (gen_seguridad_usuario_modelo)
+    o la de alguno de sus grupos (gen_seguridad_grupo_modelo)
+sin membresía en el contenedor           → ningún permiso, aunque queden filas suyas
 usuario inactivo                         → ningún permiso
 ```
 
-- Los permisos **se suman, nunca se restan**. No hay permisos negativos.
-- Un grupo con `heredar_permisos = false` no da ningún permiso: lo que el miembro puede
-  hacer sale de sus permisos personalizados.
-- El menú y los pendientes no salen de los grupos, sino de las aplicaciones (sección 7).
-- **Modelos compartidos.** Los permisos de Django son por modelo, y 7 modelos están en
-  varios grupos (`GenDocumento` en los 8; `GenContacto`, `GenItem`, `InvAlmacen`,
-  `GenFormaPago`, `GenCuentaBanco`, `GenResolucion` en varios). Quitar un permiso de un
-  modelo compartido solo funciona si **ningún** otro grupo del miembro que herede lo
-  incluye.
-- El permiso es por modelo, no por tipo de documento: `general.add_gendocumento` permite
-  crear cualquier documento, sea factura, compra o nómina.
+- Los permisos **se suman, nunca se restan**: un `false` no quita lo que dé otra fila.
+- El modelo es el de `GenModelo` (`app` + `clase`). Sobre uno que no esté ahí, `has_perm`
+  solo le responde que sí a quien tiene todo.
+- El permiso es por modelo, no por tipo de documento. Por eso `GenDocumento` todavía **no
+  valida permisos** (`GenModelo.CLASES_SIN_VALIDACION`): cualquier miembro usa cualquier
+  documento, sea factura, compra o nómina. La plantilla de invitados no lo trae.
+- El menú y los pendientes salen de las aplicaciones (sección 7).
 
 ### En el público
 
@@ -81,16 +79,11 @@ schema:
 
 1. Una consulta a `seg_usuario_cliente` por `(usuario_id, cliente_id)` para obtener la
    membresía, su `propietario`, su `administrador` y su `soporte`.
-2. Si no tiene ninguna de las tres, una consulta con `UNION`: los permisos de sus grupos con
-   `heredar_permisos` y sus permisos personalizados.
-
-Todo va por índice (`(usuario_id, cliente_id)`, `(usuario_cliente_id, grupo_id)`,
-`(usuario_cliente_id, permiso_id)`). La única tabla que se recorre completa es
-`auth_group_permissions`, que tiene unas 200 filas fijas del producto. Medido en desarrollo:
-0,28 ms. El tamaño no crece con la cantidad de usuarios.
+2. Si no tiene ninguna de las tres, una consulta con `UNION` en el contenedor: sus modelos
+   y los de sus grupos.
 
 El resultado se guarda en la instancia del usuario. En una petición real la instancia es
-nueva cada vez (la autenticación JWT la busca), así que un cambio de grupos se ve en la
+nueva cada vez (la autenticación JWT la busca), así que un cambio de permisos se ve en la
 petición siguiente. **En los tests** con `APIClient.force_authenticate(usuario)` la misma
 instancia se reutiliza entre peticiones: después de cambiar grupos o permisos hay que
 volver a leer el usuario (`SegUsuario.objects.get(pk=...)`).
@@ -102,14 +95,18 @@ volver a leer el usuario (`SegUsuario.objects.get(pk=...)`).
 1. Ser miembro del contenedor (`EsMiembroDelTenant`).
 2. Suscripción vigente (`SuscripcionVigente`).
 3. Si es superusuario en el contenedor, pasa.
-4. Si no, el permiso de Django del modelo del viewset según el método HTTP:
+4. Si no, el permiso sobre el modelo del viewset según el método HTTP. `has_perm` lo
+   pregunta con la forma de Django (`app.accion_modelo`):
 
-| Método | Permiso |
-|---|---|
-| `GET`, `HEAD`, `OPTIONS` | `view_<modelo>` |
-| `POST` | `add_<modelo>` |
-| `PUT`, `PATCH` | `change_<modelo>` |
-| `DELETE` | `delete_<modelo>` |
+| Método | Columna | Código |
+|---|---|---|
+| `GET`, `HEAD`, `OPTIONS` | `leer` | `view_<modelo>` |
+| `POST` | `crear` | `add_<modelo>` |
+| `PUT`, `PATCH` | `editar` | `change_<modelo>` |
+| `DELETE` | `eliminar` | `delete_<modelo>` |
+
+Un viewset puede decidirse con el permiso de otro modelo declarando `modelo_permiso`
+(`ConExogenaDetalle` usa el de `ConExogena`).
 
 Excepción: las acciones de `ACCIONES_LECTURA` (`lista` de `FiltrosDinamicosMixin` y `excel`
 de `ExportarExcelMixin`) van por `POST` porque el cuerpo lleva los filtros, pero exigen
@@ -118,6 +115,10 @@ de `ExportarExcelMixin`) van por `POST` porque el cuerpo lleva los filtros, pero
 Las acciones de `ACCIONES_SIN_PERMISO_MODELO` (`seleccionar`) no exigen ningún permiso
 sobre el modelo, solo membresía y suscripción vigente: llenan los selectores de otros
 formularios, y quien no administra el modelo igual necesita elegir un registro.
+
+Los catálogos configurables de nómina (conceptos, conceptos de nómina, configuración de
+aportes y de provisiones) llevan `EscribeSuperusuario`: los lee cualquier miembro y los
+escribe quien tiene todo.
 
 Las vistas que se quedan con los permisos por defecto (`EsMiembroDelTenant` +
 `SuscripcionVigente`) **no miran permisos**: cualquier miembro del contenedor las usa. Ver
@@ -135,15 +136,17 @@ es lo que usa el front para mostrar u ocultar botones.
 | Transferir (`POST /contenedor/cliente/<id>/transferir/`, con clave) | El nuevo: `propietario`; el anterior: `administrador`. Se borran sus invitaciones pendientes |
 | Soporte (`POST /contenedor/cliente/<id>/soporte/`) | `soporte` |
 | Aceptar invitación | Las aplicaciones de la invitación (`aplicacion_ids`, opcional); y en el contenedor los `GenSeguridadUsuarioModelo` de `general/plantilla_seguridad/` |
-| `POST`/`DELETE /seguridad/usuario-cliente-grupo/` | Agrega o quita un grupo, con su `heredar_permisos` |
-| `POST`/`DELETE /seguridad/usuario-cliente-permiso/` | Agrega o quita un permiso personalizado |
-| Salir del contenedor (`DELETE /seguridad/usuario-cliente/<id>/`) | Se borra la membresía con sus grupos y permisos (CASCADE) |
+| `/general/seguridad-usuario-modelo/`, `/general/seguridad-usuario-grupo/` | Los permisos y los grupos de un miembro |
+| `/general/seguridad-grupo/`, `/general/seguridad-grupo-modelo/` | Los grupos de la empresa y lo que permiten |
+| Salir del contenedor (`DELETE /seguridad/usuario-cliente/<id>/`) | Se borran la membresía (CASCADE) y sus `GenSeguridadUsuario*` del contenedor (`eliminar_permisos_usuario`) |
 
-El `POST` y el `DELETE` de grupos y de permisos los hacen el **dueño** o un **administrador**
-del contenedor (`es_superusuario`); otro miembro recibe 403. A una membresía de soporte no se le editan (400). El `GET` lo
-puede hacer cualquier miembro del contenedor.
+Los endpoints `seguridad-*` los escribe el **dueño** o un **administrador** del contenedor
+(`EscribeAdministrador`, que excluye soporte); otro miembro recibe 403. El `GET` lo puede
+hacer cualquier miembro del contenedor.
 
 ### `/seguridad/usuario-cliente-grupo/` y `/seguridad/usuario-cliente-permiso/`
+
+**Ya no deciden nada**: siguen respondiendo hasta que se retiren.
 
 Los grupos y los permisos personalizados de un miembro, gestionados de a uno. Los
 catálogos para los selectores son `GET /seguridad/grupo/` y `GET /seguridad/permiso/`.
@@ -184,7 +187,7 @@ y su `DELETE` da 404.
 
 - **Vistas sin permiso de modelo.** Hay viewsets de los módulos que solo exigen ser
   miembro, entre ellos algunos que escriben (configuración de la empresa, facturación
-  electrónica, detalles y pagos de documentos, precios, conceptos y cuentas de nómina).
+  electrónica, documentos con sus detalles y pagos, detalles de precios y cuentas de los conceptos de nómina, fechas de los lotes).
   Mientras todos los miembros eran superusuarios no se notaba. Ver el análisis de
   seguridad.
 - **Acciones de lectura por `POST` en los módulos** (`imprimir`, `pdf`, `totales`,
@@ -193,6 +196,11 @@ y su `DELETE` da 404.
 - **Sin permisos por tipo de documento.** Ver la regla en la sección 3.
 
 ## 9. Despliegue de este cambio
+
+Al pasar a las tablas del contenedor (2026-12-01) los grupos y permisos de la membresía dejan
+de contar. Lo que tenían los miembros se pasa **a mano** a `gen_seguridad_usuario_modelo` de
+cada contenedor; hasta entonces un miembro normal sin filas recibe 403 en lo protegido.
+
 
 Las migraciones 0032/0033 solo crean estructura. La 0035 (2026-11-11) quita
 `seg_usuario_cliente.is_superuser`: antes pasa a `administrador` toda membresía que lo tuviera
