@@ -20,7 +20,7 @@ from reportlab.lib.units import cm
 from reportlab.platypus import Paragraph, Spacer, Table, TableStyle
 
 from general.formatos.base import FormatoBase
-from utilidades.formatos import EncabezadoEmpresa
+from utilidades.formatos import Dato, DatoNumero, DatosEncabezado, EncabezadoEmpresa
 from utilidades.formatos.pagina import ANCHO_CONTENIDO, anchos
 from utilidades.numero_letras import valor_en_letras
 
@@ -43,7 +43,7 @@ class FormatoDocumentoNomina(FormatoBase):
         return [
             *EncabezadoEmpresa(titulo=documento.documento_tipo.nombre.upper()).construir(),
             Spacer(1, 0.8 * cm),
-            self._datos(documento, estilos),
+            self._datos(documento),
             Spacer(1, 0.6 * cm),
             self._tabla_conceptos(documento, estilos),
             Spacer(1, 0.5 * cm),
@@ -58,7 +58,6 @@ class FormatoDocumentoNomina(FormatoBase):
     def _estilos():
         base = getSampleStyleSheet()
         return {
-            'dato': ParagraphStyle('dato', parent=base['Normal'], fontSize=9, leading=13),
             'columna': ParagraphStyle(
                 'columna', parent=base['Normal'], fontName='Helvetica-Bold',
                 fontSize=8, leading=10,
@@ -85,41 +84,30 @@ class FormatoDocumentoNomina(FormatoBase):
         """La nómina se liquida en pesos enteros: sin decimales."""
         return f'{valor or CERO:,.0f}'
 
-    def _datos(self, documento, estilos):
+    def _datos(self, documento):
         """Quién, de qué periodo y a dónde se le paga. En tres columnas para no gastar media hoja."""
         contacto = documento.contacto
         contrato = documento.contrato
-        texto = self._texto
-        columnas = (
+        return DatosEncabezado(
             [
-                f'<b>Número:</b> {documento.numero if documento.numero is not None else "—"}',
-                f'<b>Empleado:</b> {texto(contacto and contacto.nombre_corto)}',
-                f'<b>Identificación:</b> {texto(contacto and contacto.numero_identificacion)}',
-                f'<b>Cargo:</b> {texto(contrato and contrato.cargo_id and contrato.cargo.nombre)}',
+                Dato('Número', documento.numero if documento.numero is not None else '—'),
+                Dato('Identificación', contacto and contacto.numero_identificacion),
+                Dato('Empleado', contacto and contacto.nombre_corto),
+                Dato('Cargo', contrato and contrato.cargo_id and contrato.cargo.nombre),
+                Dato('Grupo', contrato and contrato.grupo_id and contrato.grupo.nombre),
             ],
             [
-                f'<b>Desde:</b> {texto(documento.fecha_desde)}',
-                f'<b>Hasta:</b> {texto(documento.fecha_hasta)}',
-                f'<b>Días:</b> {texto(documento.dias)}',
-                f'<b>Grupo:</b> {texto(contrato and contrato.grupo_id and contrato.grupo.nombre)}',
+                Dato('Desde', documento.fecha_desde),
+                Dato('Hasta', documento.fecha_hasta),
+                Dato('Banco', contacto and contacto.banco_id and contacto.banco.nombre),
+                Dato('Cuenta', contacto and contacto.numero_cuenta),
             ],
             [
-                f'<b>Salario:</b> {self._pesos(documento.salario)}',
-                f'<b>Banco:</b> {texto(contacto and contacto.banco_id and contacto.banco.nombre)}',
-                f'<b>Cuenta:</b> {texto(contacto and contacto.numero_cuenta)}',
+                DatoNumero('Días', documento.dias),
+                DatoNumero('Salario', documento.salario),
             ],
-        )
-        tabla = Table(
-            [[[Paragraph(linea, estilos['dato']) for linea in columna] for columna in columnas]],
-            colWidths=anchos(0.42, 0.28, 0.30),
-        )
-        tabla.setStyle(TableStyle([
-            ('VALIGN', (0, 0), (-1, -1), 'TOP'),
-            ('LEFTPADDING', (0, 0), (0, 0), 0),
-            ('TOPPADDING', (0, 0), (-1, -1), 0),
-            ('BOTTOMPADDING', (0, 0), (-1, -1), 0),
-        ]))
-        return tabla
+            fracciones=(0.46, 0.30, 0.24),
+        ).construir()
 
     def _tabla_conceptos(self, documento, estilos):
         """Una fila por línea, en el orden de los conceptos: primero lo que devenga."""

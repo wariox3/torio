@@ -15,7 +15,7 @@ from reportlab.lib.units import cm
 from reportlab.platypus import Paragraph, Spacer, Table, TableStyle
 
 from humano.models import HumProgramacionDetalle
-from utilidades.formatos import EncabezadoEmpresa
+from utilidades.formatos import Dato, DatoNumero, DatosEncabezado, EncabezadoEmpresa
 from utilidades.formatos.pagina import CanvasNumerado, MarcaDocumento, anchos, documento_pdf
 
 _GRIS_LINEA = colors.HexColor('#9e9e9e')
@@ -50,7 +50,8 @@ class FormatoProgramacion:
         self.estilos = self._estilos()
 
     def construir(self):
-        detalles = (
+        # Lista, porque se recorre dos veces: el encabezado la cuenta y la tabla la imprime.
+        detalles = list(
             HumProgramacionDetalle.objects.filter(programacion=self.programacion)
             .select_related('contrato__contacto__banco')
             .order_by('contrato__contacto__nombre_corto', 'id')
@@ -59,7 +60,7 @@ class FormatoProgramacion:
             MarcaDocumento(self.programacion.id, self.numerar_paginas),
             *EncabezadoEmpresa(titulo='PROGRAMACIÓN DE NÓMINA').construir(),
             Spacer(1, 0.8 * cm),
-            self._datos_programacion(),
+            self._datos_programacion(detalles),
             Spacer(1, 0.6 * cm),
             self._tabla_detalles(detalles),
         ]
@@ -74,7 +75,6 @@ class FormatoProgramacion:
     def _estilos():
         base = getSampleStyleSheet()
         return {
-            'dato': ParagraphStyle('dato', parent=base['Normal'], fontSize=9, leading=13),
             'columna': ParagraphStyle(
                 'columna', parent=base['Normal'], fontName='Helvetica-Bold',
                 fontSize=8.5, leading=11,
@@ -86,37 +86,30 @@ class FormatoProgramacion:
             'celda': ParagraphStyle('celda', parent=base['Normal'], fontSize=8.5, leading=11),
         }
 
-    def _datos_programacion(self):
-        """Qué programación es y cuánto suma. En tres columnas para no gastar media hoja."""
+    def _datos_programacion(self, detalles):
+        """Qué programación es, a cuántos se les paga y cuánto suma. En tres columnas para no gastar media hoja."""
         programacion = self.programacion
-        columnas = (
+        # Personas, no contratos: quien tenga dos en la programación cuenta una vez.
+        empleados = len({detalle.contrato.contacto_id for detalle in detalles})
+        return DatosEncabezado(
             [
-                f'<b>Código:</b> {programacion.id}',
-                f'<b>Desde:</b> {programacion.fecha_desde}',
-                f'<b>Hasta:</b> {programacion.fecha_hasta}',
+                Dato('Código', programacion.id),
+                Dato('Desde', programacion.fecha_desde),
+                Dato('Hasta', programacion.fecha_hasta),
             ],
             [
-                f'<b>Nombre:</b> {_texto(programacion.nombre)}',
-                f'<b>Grupo:</b> {_texto(programacion.grupo.nombre)}',
-                f'<b>Tipo:</b> {_texto(programacion.pago_tipo.nombre)}',
+                Dato('Nombre', programacion.nombre),
+                Dato('Grupo', programacion.grupo.nombre),
+                Dato('Tipo', programacion.pago_tipo.nombre),
             ],
             [
-                f'<b>Devengado:</b> {_pesos(programacion.devengado)}',
-                f'<b>Deducción:</b> {_pesos(programacion.deduccion)}',
-                f'<b>Total:</b> {_pesos(programacion.total)}',
+                DatoNumero('Empleados', empleados),
+                DatoNumero('Devengado', programacion.devengado),
+                DatoNumero('Deducción', programacion.deduccion),
+                DatoNumero('Total', programacion.total, total=True),
             ],
-        )
-        tabla = Table(
-            [[[Paragraph(texto, self.estilos['dato']) for texto in columna] for columna in columnas]],
-            colWidths=anchos(0.3, 0.42, 0.28),
-        )
-        tabla.setStyle(TableStyle([
-            ('VALIGN', (0, 0), (-1, -1), 'TOP'),
-            ('LEFTPADDING', (0, 0), (0, 0), 0),
-            ('TOPPADDING', (0, 0), (-1, -1), 0),
-            ('BOTTOMPADDING', (0, 0), (-1, -1), 0),
-        ]))
-        return tabla
+            fracciones=(0.26, 0.44, 0.30),
+        ).construir()
 
     def _tabla_detalles(self, detalles):
         estilos = self.estilos

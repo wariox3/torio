@@ -15,7 +15,7 @@ from reportlab.platypus import Paragraph, Spacer, Table, TableStyle
 
 from general.models import GenConfiguracion
 from humano.models import HumLiquidacionAdicional
-from utilidades.formatos import EncabezadoEmpresa
+from utilidades.formatos import Dato, DatoNumero, DatosEncabezado, EncabezadoEmpresa
 from utilidades.formatos.pagina import CanvasNumerado, MarcaDocumento, anchos, documento_pdf
 
 _GRIS_LINEA = colors.HexColor('#9e9e9e')
@@ -77,7 +77,6 @@ class FormatoLiquidacion:
     def _estilos():
         base = getSampleStyleSheet()
         return {
-            'dato': ParagraphStyle('dato', parent=base['Normal'], fontSize=9, leading=13),
             'columna': ParagraphStyle(
                 'columna', parent=base['Normal'], fontName='Helvetica-Bold',
                 fontSize=8.5, leading=11,
@@ -95,40 +94,28 @@ class FormatoLiquidacion:
         liquidacion = self.liquidacion
         contrato = liquidacion.contrato
         contacto = contrato.contacto
-        columnas = (
+        return DatosEncabezado(
             [
-                f'<b>Identificación:</b> {_texto(contacto.numero_identificacion)}',
-                f'<b>Empleado:</b> {_texto(contacto.nombre_corto)}',
-                f'<b>Correo:</b> {_texto(contacto.correo)}',
-                f'<b>Celular:</b> {_texto(contacto.celular)}',
+                Dato('Identificación', contacto.numero_identificacion),
+                Dato('Empleado', contacto.nombre_corto),
+                Dato('Correo', contacto.correo),
+                Dato('Celular', contacto.celular),
+                Dato('Grupo', contrato.grupo.nombre if contrato.grupo_id else None),
             ],
             [
-                f'<b>Ingreso:</b> {_texto(contrato.fecha_desde)}',
-                f'<b>Retiro:</b> {_texto(contrato.fecha_hasta)}',
-                f'<b>Motivo:</b> {_texto(contrato.motivo_terminacion.nombre if contrato.motivo_terminacion_id else "")}',
-                f'<b>Grupo:</b> {_texto(contrato.grupo.nombre if contrato.grupo_id else "")}',
+                Dato('Ingreso', contrato.fecha_desde),
+                Dato('Retiro', contrato.fecha_hasta),
+                Dato('Motivo', contrato.motivo_terminacion.nombre if contrato.motivo_terminacion_id else None),
+                Dato('Banco', contacto.banco.nombre if contacto.banco_id else None),
+                Dato('Cuenta', contacto.numero_cuenta),
             ],
             [
-                f'<b>Días:</b> {_pesos(liquidacion.dias)}',
-                f'<b>Salario:</b> {_pesos(liquidacion.salario)}',
-                f'<b>Banco:</b> {_texto(contacto.banco.nombre if contacto.banco_id else "")}',
-                f'<b>Cuenta:</b> {_texto(contacto.numero_cuenta)}',
+                DatoNumero('Días', liquidacion.dias),
+                DatoNumero('Salario', liquidacion.salario),
             ],
-        )
-        filas = [[[Paragraph(texto, self.estilos['dato']) for texto in columna] for columna in columnas]]
-        if liquidacion.comentario:
-            filas.append([Paragraph(f'<b>Comentario:</b> {liquidacion.comentario}', self.estilos['dato']), '', ''])
-        tabla = Table(filas, colWidths=anchos(0.36, 0.34, 0.30))
-        estilo = [
-            ('VALIGN', (0, 0), (-1, -1), 'TOP'),
-            ('LEFTPADDING', (0, 0), (0, -1), 0),
-            ('TOPPADDING', (0, 0), (-1, -1), 0),
-            ('BOTTOMPADDING', (0, 0), (-1, -1), 0),
-        ]
-        if liquidacion.comentario:
-            estilo.append(('SPAN', (0, 1), (-1, 1)))
-        tabla.setStyle(TableStyle(estilo))
-        return tabla
+            fracciones=(0.42, 0.34, 0.24),
+            pie=Dato('Comentario', liquidacion.comentario) if liquidacion.comentario else None,
+        ).construir()
 
     def _tabla_prestaciones(self):
         estilos = self.estilos

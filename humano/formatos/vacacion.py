@@ -13,7 +13,7 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import cm
 from reportlab.platypus import Paragraph, Spacer, Table, TableStyle
 
-from utilidades.formatos import EncabezadoEmpresa
+from utilidades.formatos import Dato, DatoNumero, DatosEncabezado, EncabezadoEmpresa
 from utilidades.formatos.pagina import CanvasNumerado, MarcaDocumento, anchos, documento_pdf
 
 _GRIS_LINEA = colors.HexColor('#9e9e9e')
@@ -89,56 +89,43 @@ class FormatoVacacion:
             'firma': ParagraphStyle('firma', parent=base['Normal'], fontSize=9, leading=12, alignment=TA_CENTER),
         }
 
-    def _columnas(self, columnas, ancho):
-        """Columnas de párrafos `<b>Etiqueta:</b> valor`, sin bordes."""
-        filas = [[[Paragraph(texto, self.estilos['dato']) for texto in columna] for columna in columnas]]
-        tabla = Table(filas, colWidths=ancho)
-        tabla.setStyle(TableStyle([
-            ('VALIGN', (0, 0), (-1, -1), 'TOP'),
-            ('LEFTPADDING', (0, 0), (0, -1), 0),
-            ('TOPPADDING', (0, 0), (-1, -1), 0),
-            ('BOTTOMPADDING', (0, 0), (-1, -1), 0),
-        ]))
-        return tabla
-
     def _datos_empleado(self):
         """Quién es y su contrato. En tres columnas."""
         novedad = self.novedad
         contrato = novedad.contrato
         contacto = contrato.contacto
-        return self._columnas((
+        return DatosEncabezado(
             [
-                f'<b>Identificación:</b> {_texto(contacto.numero_identificacion)}',
-                f'<b>Empleado:</b> {_texto(contacto.nombre_corto)}',
-                f'<b>Cargo:</b> {_texto(contrato.cargo.nombre if contrato.cargo_id else "")}',
+                Dato('Vacación', novedad.id),
+                Dato('Identificación', contacto.numero_identificacion),
+                Dato('Empleado', contacto.nombre_corto),
+                Dato('Cargo', contrato.cargo.nombre if contrato.cargo_id else None),
             ],
             [
-                f'<b>Contrato:</b> {_texto(contrato.id)}',
-                f'<b>Ingreso:</b> {_texto(contrato.fecha_desde)}',
-                f'<b>Grupo:</b> {_texto(contrato.grupo.nombre if contrato.grupo_id else "")}',
+                Dato('Contrato', contrato.id),
+                Dato('Ingreso', contrato.fecha_desde),
+                Dato('Grupo', contrato.grupo.nombre if contrato.grupo_id else None),
+                Dato('Estado', 'Aprobada' if novedad.estado_aprobado else 'Pendiente'),
             ],
             [
-                f'<b>Vacación:</b> {_texto(novedad.id)}',
-                f'<b>Salario:</b> {_pesos(contrato.salario)}',
-                f'<b>Estado:</b> {"Aprobada" if novedad.estado_aprobado else "Pendiente"}',
+                DatoNumero('Salario', contrato.salario),
             ],
-        ), anchos(0.36, 0.34, 0.30))
+            fracciones=(0.46, 0.30, 0.24),
+        ).construir()
 
     def _fechas(self):
         """El periodo que cubre y cuándo las disfruta."""
         novedad = self.novedad
-        return self._columnas((
+        return DatosEncabezado(
             [
-                '<b>Periodo causado</b>',
-                f'<b>Desde:</b> {_texto(novedad.fecha_desde_periodo)}',
-                f'<b>Hasta:</b> {_texto(novedad.fecha_hasta_periodo)}',
+                Dato('Periodo causado desde', novedad.fecha_desde_periodo),
+                Dato('Periodo causado hasta', novedad.fecha_hasta_periodo),
             ],
             [
-                '<b>Disfrute</b>',
-                f'<b>Desde:</b> {_texto(novedad.fecha_desde)}',
-                f'<b>Hasta:</b> {_texto(novedad.fecha_hasta)}',
+                Dato('Disfrute desde', novedad.fecha_desde),
+                Dato('Disfrute hasta', novedad.fecha_hasta),
             ],
-        ), anchos(0.50, 0.50))
+        ).construir()
 
     def _tabla_valores(self):
         estilos = self.estilos

@@ -5,7 +5,7 @@ from reportlab.lib.units import cm
 from reportlab.platypus import Paragraph, Spacer, Table, TableStyle
 
 from general.formatos.base import FormatoBase
-from utilidades.formatos import EncabezadoEmpresa
+from utilidades.formatos import Dato, DatosEncabezado, EncabezadoEmpresa
 from utilidades.formatos.pagina import ANCHO_CONTENIDO, anchos
 
 _GRIS_LINEA = colors.HexColor('#9e9e9e')
@@ -39,7 +39,7 @@ class FormatoDocumentoGenerico(FormatoBase):
                 # La configuración la busca sola: este formato no la recibe.
             ).construir(),
             Spacer(1, 0.8 * cm),
-            self._datos_documento(documento, estilos),
+            self._datos_documento(documento),
             Spacer(1, 0.6 * cm),
             self._tabla_detalles(documento, estilos),
             Spacer(1, 0.5 * cm),
@@ -50,7 +50,6 @@ class FormatoDocumentoGenerico(FormatoBase):
     def _estilos():
         base = getSampleStyleSheet()
         return {
-            'dato': ParagraphStyle('dato', parent=base['Normal'], fontSize=9, leading=13),
             'columna': ParagraphStyle(
                 'columna', parent=base['Normal'], fontName='Helvetica-Bold',
                 fontSize=8.5, leading=11,
@@ -66,37 +65,23 @@ class FormatoDocumentoGenerico(FormatoBase):
     def _titulo(documento):
         return documento.documento_tipo.nombre.upper()
 
-    def _datos_documento(self, documento, estilos):
+    def _datos_documento(self, documento):
         """A quién y cuándo. En dos columnas para no gastar media hoja."""
-        contacto = documento.contacto.nombre_corto if documento.contacto_id else ''
-        identificacion = (
-            documento.contacto.numero_identificacion if documento.contacto_id else ''
-        )
-        izquierda = [
-            f'<b>Contacto:</b> {contacto}',
-            f'<b>Identificación:</b> {identificacion}',
-        ]
-        # El número baja acá: el título de la barra es solo el tipo, pero el
-        # número identifica al documento y no puede quedarse fuera de la hoja.
-        derecha = [
-            f'<b>Número:</b> {documento.numero if documento.numero is not None else "—"}',
-            f'<b>Fecha:</b> {documento.fecha or ""}',
-            f'<b>Vence:</b> {documento.fecha_vence or ""}',
-        ]
-        tabla = Table(
-            [[
-                [Paragraph(texto, estilos['dato']) for texto in izquierda],
-                [Paragraph(texto, estilos['dato']) for texto in derecha],
-            ]],
-            colWidths=[ANCHO_CONTENIDO * 0.6, ANCHO_CONTENIDO * 0.4],
-        )
-        tabla.setStyle(TableStyle([
-            ('VALIGN', (0, 0), (-1, -1), 'TOP'),
-            ('LEFTPADDING', (0, 0), (0, 0), 0),
-            ('TOPPADDING', (0, 0), (-1, -1), 0),
-            ('BOTTOMPADDING', (0, 0), (-1, -1), 0),
-        ]))
-        return tabla
+        contacto = documento.contacto
+        return DatosEncabezado(
+            [
+                Dato('Contacto', contacto and contacto.nombre_corto),
+                Dato('Identificación', contacto and contacto.numero_identificacion),
+            ],
+            # El número baja acá: el título de la barra es solo el tipo, pero el
+            # número identifica al documento y no puede quedarse fuera de la hoja.
+            [
+                Dato('Número', documento.numero if documento.numero is not None else '—'),
+                Dato('Fecha', documento.fecha),
+                Dato('Vence', documento.fecha_vence),
+            ],
+            fracciones=(0.6, 0.4),
+        ).construir()
 
     def _tabla_detalles(self, documento, estilos):
         filas = [[

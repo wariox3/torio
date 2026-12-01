@@ -18,7 +18,7 @@ from reportlab.lib.units import cm
 from reportlab.platypus import Paragraph, Spacer, Table, TableStyle
 
 from humano.models import HumAporteDetalle
-from utilidades.formatos import EncabezadoEmpresa
+from utilidades.formatos import Dato, DatoNumero, DatosEncabezado, EncabezadoEmpresa
 from utilidades.formatos.pagina import CanvasNumerado, MarcaDocumento, anchos, documento_pdf
 
 _GRIS_LINEA = colors.HexColor('#9e9e9e')
@@ -123,7 +123,6 @@ class FormatoAporte:
     def _estilos():
         base = getSampleStyleSheet()
         return {
-            'dato': ParagraphStyle('dato', parent=base['Normal'], fontSize=9, leading=13),
             'columna': ParagraphStyle(
                 'columna', parent=base['Normal'], fontName='Helvetica-Bold',
                 fontSize=7.5, leading=10,
@@ -138,34 +137,24 @@ class FormatoAporte:
     def _datos_aporte(self):
         """Qué aporte es y cuánto suma. En tres columnas, como la programación."""
         aporte = self.aporte
-        columnas = (
+        return DatosEncabezado(
             [
-                f'<b>Código:</b> {aporte.id}',
-                f'<b>Periodo:</b> {aporte.anio}-{aporte.mes:02d}',
-                f'<b>Periodo salud:</b> {aporte.anio_salud}-{aporte.mes_salud:02d}',
+                Dato('Código', aporte.id),
+                Dato('Periodo', f'{aporte.anio}-{aporte.mes:02d}'),
+                Dato('Periodo salud', f'{aporte.anio_salud}-{aporte.mes_salud:02d}'),
             ],
             [
-                f'<b>Sucursal:</b> {_texto(aporte.sucursal.nombre if aporte.sucursal_id else "")}',
-                f'<b>Desde:</b> {_texto(aporte.fecha_desde)}',
-                f'<b>Hasta:</b> {_texto(aporte.fecha_hasta)}',
+                Dato('Sucursal', aporte.sucursal.nombre if aporte.sucursal_id else None),
+                Dato('Desde', aporte.fecha_desde),
+                Dato('Hasta', aporte.fecha_hasta),
             ],
             [
-                f'<b>Empleados:</b> {aporte.empleados}',
-                f'<b>Líneas:</b> {aporte.lineas}',
-                f'<b>Total:</b> {_pesos(aporte.cotizacion_total)}',
+                DatoNumero('Empleados', aporte.empleados),
+                DatoNumero('Líneas', aporte.lineas),
+                DatoNumero('Total', aporte.cotizacion_total, total=True),
             ],
-        )
-        tabla = Table(
-            [[[Paragraph(texto, self.estilos['dato']) for texto in columna] for columna in columnas]],
-            colWidths=anchos(0.3, 0.42, 0.28),
-        )
-        tabla.setStyle(TableStyle([
-            ('VALIGN', (0, 0), (-1, -1), 'TOP'),
-            ('LEFTPADDING', (0, 0), (0, 0), 0),
-            ('TOPPADDING', (0, 0), (-1, -1), 0),
-            ('BOTTOMPADDING', (0, 0), (-1, -1), 0),
-        ]))
-        return tabla
+            fracciones=(0.28, 0.42, 0.30),
+        ).construir()
 
     def _tabla_detalles(self, detalles):
         estilos = self.estilos
