@@ -43,5 +43,6 @@ from .sector import GenSector
 from .sede import GenSede
 from .seguridad_grupo import GenSeguridadGrupo
 from .seguridad_grupo_modelo import GenSeguridadGrupoModelo
+from .seguridad_grupo_permiso import GenSeguridadGrupoPermiso
 from .seguridad_permiso import GenSeguridadPermiso
 from .tipo_persona import GenTipoPersona
