@@ -2,14 +2,24 @@ import importlib
 
 from django.apps import apps
 from django.core.exceptions import FieldDoesNotExist
-from drf_spectacular.utils import extend_schema
+from django.db.models import Q
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import mixins, serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from general.models import GenModelo
-from general.serializers import GenModeloSerializer
+from general.serializers import GenModeloSeleccionarSerializer, GenModeloSerializer
 from utilidades.mixins import FiltrosDinamicosMixin
+from utilidades.paginacion import SeleccionarPaginacion
+
+_SELECCIONAR_PARAMS = [
+    OpenApiParameter('search', str, description='Buscar por nombre o clase'),
+    OpenApiParameter('app', str, description='Filtrar por app (general, humano…)'),
+    OpenApiParameter(
+        'tipo', str, description='Filtrar por tipo; acepta varios separados por coma (A,M)',
+    ),
+]
 
 # ---- Resolución de tipo de dato (amigable para el front) ----
 
@@ -105,6 +115,26 @@ class GenModeloViewSet(
 ):
     serializer_class = GenModeloSerializer
     queryset = GenModelo.objects.all().order_by('app', 'nombre')
+
+    @extend_schema(
+        parameters=_SELECCIONAR_PARAMS, responses=GenModeloSeleccionarSerializer(many=True),
+    )
+    @action(detail=False, methods=['get'], pagination_class=SeleccionarPaginacion)
+    def seleccionar(self, request):
+        # El id desempata: hay nombres repetidos y sin él las páginas no son estables.
+        qs = GenModelo.objects.order_by('app', 'nombre', 'id')
+        search = request.query_params.get('search', '').strip()
+        if search:
+            qs = qs.filter(Q(nombre__icontains=search) | Q(clase__icontains=search))
+        app = request.query_params.get('app', '').strip()
+        if app:
+            qs = qs.filter(app=app)
+        tipos = [t.strip() for t in request.query_params.get('tipo', '').split(',') if t.strip()]
+        if tipos:
+            qs = qs.filter(tipo__in=tipos)
+        pagina = self.paginate_queryset(qs)
+        serializer = GenModeloSeleccionarSerializer(pagina, many=True)
+        return self.get_paginated_response(serializer.data)
 
     @extend_schema(
         summary='Estructura de lista y filtros de un modelo',

@@ -77,6 +77,7 @@ from .metodo_pago import GenMetodoPagoSerializer
 from .metodo_pago_seleccionar import GenMetodoPagoSeleccionarSerializer
 from .modalidad import GenModalidadSeleccionarSerializer
 from .modelo import GenModeloSerializer
+from .modelo_seleccionar import GenModeloSeleccionarSerializer
 from .pais import GenPaisSeleccionarSerializer
 from .parametro import GenParametroSerializer
 from .plazo_pago import GenPlazoPagoSeleccionarSerializer

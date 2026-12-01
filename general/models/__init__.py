@@ -41,4 +41,7 @@ from .resolucion import GenResolucion
 from .responsabilidad import GenResponsabilidad
 from .sector import GenSector
 from .sede import GenSede
+from .seguridad_grupo import GenSeguridadGrupo
+from .seguridad_grupo_modelo import GenSeguridadGrupoModelo
+from .seguridad_permiso import GenSeguridadPermiso
 from .tipo_persona import GenTipoPersona
