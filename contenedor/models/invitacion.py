@@ -26,8 +26,17 @@ class CtnInvitacion(models.Model):
         on_delete=models.CASCADE,
         related_name='invitaciones_recibidas',
     )
-    # Grupos de permisos que se le otorgarán al usuario al aceptar. Se copian a
-    # su membresía (`SegUsuarioClienteGrupo`).
+    # Aplicaciones que tendrá el invitado. Al aceptar se copian a su membresía
+    # (`SegUsuarioClienteAplicacion`) y de ellas salen sus modelos iniciales en el
+    # contenedor (`general/plantilla_seguridad/`).
+    aplicaciones = models.ManyToManyField(
+        'contenedor.CtnAplicacion',
+        blank=True,
+        related_name='invitaciones',
+        through='contenedor.CtnInvitacionAplicacion',
+    )
+    # Ya no se reciben al invitar: solo quedan en las invitaciones pendientes que se
+    # enviaron antes de que existieran las aplicaciones.
     # El `through` explícito es solo para nombrar las columnas de la tabla
     # intermedia: la automática las llamaría `ctninvitacion_id` y `group_id`.
     grupos = models.ManyToManyField(
@@ -68,3 +77,18 @@ class CtnInvitacionGrupo(models.Model):
         db_table = 'ctn_invitacion_grupo'
         unique_together = [['invitacion', 'grupo']]
 
+
+class CtnInvitacionAplicacion(models.Model):
+    """Tabla intermedia de `CtnInvitacion.aplicaciones`. No lleva datos propios."""
+
+    invitacion = models.ForeignKey('contenedor.CtnInvitacion', on_delete=models.CASCADE)
+    aplicacion = models.ForeignKey('contenedor.CtnAplicacion', on_delete=models.PROTECT)
+
+    class Meta:
+        db_table = 'ctn_invitacion_aplicacion'
+        constraints = [
+            models.UniqueConstraint(
+                fields=['invitacion', 'aplicacion'],
+                name='ctn_invitacion_aplicacion_unico',
+            ),
+        ]

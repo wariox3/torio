@@ -2,8 +2,8 @@
 Permisos de los usuarios dentro del contenedor (`GenSeguridadUsuario*`).
 
 Los modelos con los que arranca un invitado salen de
-`general/datos_seguridad/seguridad_usuario_modelo.json`, según los grupos del
-producto (`seguridad/grupos.py`) que traía su invitación. Es un punto de partida:
+`general/plantilla_seguridad/seguridad_usuario_modelo.json`, según las aplicaciones
+(`CtnAplicacion`) que traía su invitación. Es un punto de partida:
 se copian una sola vez, al aceptar, y desde ahí los administra el propietario.
 Cambiar el JSON no toca a quien ya es miembro.
 
@@ -28,29 +28,29 @@ from general.models import (
 logger = logging.getLogger(__name__)
 
 RUTA_MODELOS = (
-    Path(settings.BASE_DIR) / 'general' / 'datos_seguridad' / 'seguridad_usuario_modelo.json'
+    Path(settings.BASE_DIR) / 'general' / 'plantilla_seguridad' / 'seguridad_usuario_modelo.json'
 )
 
 ACCIONES = ('leer', 'crear', 'editar', 'eliminar')
 
 
 @lru_cache(maxsize=1)
-def _modelos_por_grupo():
+def _modelos_por_aplicacion():
     return json.loads(RUTA_MODELOS.read_text(encoding='utf-8'))
 
 
 @transaction.atomic
-def asignar_modelos_iniciales(usuario_id, grupo_ids):
+def asignar_modelos_iniciales(usuario_id, aplicacion_ids):
     """
-    Crea los `GenSeguridadUsuarioModelo` del usuario según sus grupos.
+    Crea los `GenSeguridadUsuarioModelo` del usuario según sus aplicaciones.
 
-    Un modelo que está en varios grupos queda en una sola fila con la unión de sus
+    Un modelo que está en varias aplicaciones queda en una sola fila con la unión de sus
     acciones. Un modelo que no existe en el contenedor se omite: con la FK haría
     fallar toda la aceptación de la invitación.
     """
     acciones_de = {}
-    for fila in _modelos_por_grupo():
-        if fila['grupo_id'] not in grupo_ids:
+    for fila in _modelos_por_aplicacion():
+        if fila['aplicacion_id'] not in aplicacion_ids:
             continue
         acciones = acciones_de.setdefault(fila['modelo_id'], set())
         acciones.update(accion for accion in ACCIONES if fila[accion])

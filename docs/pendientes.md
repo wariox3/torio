@@ -22,7 +22,7 @@ consulta.
 |---|---|
 | `id` | Numérico, definido en el catálogo |
 | `nombre` | 200 caracteres |
-| `grupo` | FK a `auth.Group` (PROTECT): de qué módulo es, y quién lo ve |
+| `aplicacion` | FK a `CtnAplicacion` (PROTECT): de qué módulo es, y quién lo ve |
 
 **`CtnPendiente`** (`ctn_pendiente`), lo que el último análisis encontró:
 
@@ -40,12 +40,12 @@ pendientes del contenedor.
 
 ### Catálogo
 
-| id | nombre | grupo |
+| id | nombre | aplicación |
 |---|---|---|
 | 1 | Periodo anterior abierto | 7 Contabilidad |
 
-`cargar_geodata` sincroniza los grupos **antes** de cargar los catálogos, porque este
-apunta a ellos por FK y el cargador guarda fila por fila.
+`cargar_geodata` carga los archivos por nombre y `10_aplicacion.json` va **antes** que
+`11_pendiente_tipo.json`, que apunta a él por FK.
 
 ## 3. El proceso: `analizar_pendientes`
 
@@ -89,7 +89,7 @@ Como el id es `anio*100+mes`:
 
 ### Agregar un pendiente nuevo
 
-1. Una fila en `contenedor/catalogos/11_pendiente_tipo.json`, con su `grupo_id`.
+1. Una fila en `contenedor/catalogos/11_pendiente_tipo.json`, con su `aplicacion_id`.
 2. La función en `<app>/servicios/pendiente.py`.
 3. Su entrada en `DETECTORES`.
 
@@ -108,7 +108,7 @@ En el público, sin `X-Tenant`, con sesión. Sin paginar.
   `?cliente=<id>`, los de uno. Uno ajeno devuelve `[]`, igual que uno sin pendientes. Si
   `cliente` no es un número, 400.
 - Un pendiente se ve si la membresía del usuario **en ese contenedor** es superusuario o
-  tiene el grupo del tipo (herede o no permisos: ver `docs/permisos.md`).
+  tiene la aplicación del tipo (`SegUsuarioClienteAplicacion`).
 - No muestra pendientes de contenedores con la suscripción vencida: el análisis no los
   recorre, así que lo guardado quedó de la última corrida.
 - Ordenado por nombre del contenedor y tipo.
@@ -120,7 +120,7 @@ En el público, sin `X-Tenant`, con sesión. Sin paginar.
     "mensaje": "Hay 10 periodos anteriores abiertos", "cantidad": 10,
     "cliente_id": 4, "cliente_nombre": "Inteliseg SAS",
     "pendiente_tipo_id": 1, "pendiente_tipo_nombre": "Periodo anterior abierto",
-    "pendiente_tipo_grupo_id": 7, "pendiente_tipo_grupo_name": "Contabilidad"
+    "pendiente_tipo_aplicacion_id": 7, "pendiente_tipo_aplicacion_nombre": "Contabilidad"
   }
 ]
 ```

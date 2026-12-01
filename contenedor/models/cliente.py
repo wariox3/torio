@@ -82,7 +82,8 @@ class CtnCliente(TenantBase):
     @schema_required
     @transaction.atomic
     def add_user(
-        self, user_obj, *, grupos=None, propietario=False, soporte=False, is_staff=False,
+        self, user_obj, *, grupos=None, aplicaciones=None, propietario=False, soporte=False,
+        is_staff=False,
     ):
         """
         Vincula un usuario al contenedor.
@@ -91,7 +92,8 @@ class CtnCliente(TenantBase):
         autorización vive en la membresía (público), no en `UserTenantPermissions`:
         `SegUsuarioCliente` lleva `propietario` y `soporte`, y
         `SegUsuarioClienteGrupo` sus grupos. Es lo que lee `SegUsuario.has_perm()`
-        dentro del contenedor, sin entrar a su schema.
+        dentro del contenedor, sin entrar a su schema. `SegUsuarioClienteAplicacion`
+        lleva sus aplicaciones, que arman el menú y los pendientes.
 
         `UserTenantPermissions` se sigue creando, vacío (sin grupos ni
         superusuario), solo por compatibilidad con django-tenant-users: no decide
@@ -109,7 +111,11 @@ class CtnCliente(TenantBase):
         migraciones. Entre una cosa y la otra el contenedor está en `creando`, y
         el middleware no deja entrar a nadie.
         """
-        from seguridad.models import SegUsuarioCliente, SegUsuarioClienteGrupo
+        from seguridad.models import (
+            SegUsuarioCliente,
+            SegUsuarioClienteAplicacion,
+            SegUsuarioClienteGrupo,
+        )
 
         if SegUsuarioCliente.objects.filter(usuario=user_obj, cliente=self).exists():
             raise ExistsError(f'El usuario ya es miembro de {self.nombre}.')
@@ -125,6 +131,10 @@ class CtnCliente(TenantBase):
         SegUsuarioClienteGrupo.objects.bulk_create([
             SegUsuarioClienteGrupo(usuario_cliente=membresia, grupo=grupo)
             for grupo in set(grupos or [])
+        ])
+        SegUsuarioClienteAplicacion.objects.bulk_create([
+            SegUsuarioClienteAplicacion(usuario_cliente=membresia, aplicacion=aplicacion)
+            for aplicacion in set(aplicaciones or [])
         ])
 
         tenant_user_added.send(sender=self.__class__, user=user_obj, tenant=self)

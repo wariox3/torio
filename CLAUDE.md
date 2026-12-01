@@ -68,8 +68,7 @@ public schema the library behaviour is untouched (`EsStaff`, `createsuperuser`).
 the product's fixed ones (`seguridad/grupos.py`). Permissions **add up**, never subtract: a
 permission is granted if any of the member's groups with `heredar_permisos = true` contains it
 or it is one of the member's personalized permissions (any permission, in a group of theirs or
-not). A group with `heredar_permisos = false` grants nothing — it only puts the module in the
-member's menu and pending items. Being the container's owner (`propietario`), an
+not). A group with `heredar_permisos = false` grants nothing at all. Being the container's owner (`propietario`), an
 administrator (`administrador`) or a support membership (`soporte`) grants everything —
 there is no `is_superuser` column on the membership; the API's `is_superuser` is computed
 as `propietario OR administrador OR soporte`. `es_superusuario` (administer the container: edit it and its image, invite,
@@ -77,11 +76,14 @@ groups, permissions, administrators, remove members, retry creation) excludes su
 `es_propietario` (only the owner: transfer ownership at `POST .../transferir/` with the
 password, and delete the container) excludes administrators too.
 An invitation
-carries optional `grupo_ids` (inheriting); afterwards the owner or an administrator adds or removes, one at
+carries optional `aplicacion_ids` (`CtnAplicacion`): accepting it grants those
+applications and copies their models from `general/plantilla_seguridad/` into the tenant's
+`GenSeguridadUsuarioModelo`, but no group (not yet read by `has_perm`); afterwards the owner or an administrator adds or removes, one at
 a time, a member's groups (with `heredar_permisos`) at `/seguridad/usuario-cliente-grupo/`
 and personalized permissions at `/seguridad/usuario-cliente-permiso/` (never a support
 membership). The menu and
-pending-item visibility come from the groups (`CtnPendienteTipo.grupo`).
+pending-item visibility come from the member's applications (`SegUsuarioClienteAplicacion`,
+`/seguridad/usuario-cliente-aplicacion/`; `CtnPendienteTipo.aplicacion`), not from the groups.
 
 Full design and rationale: **`docs/permisos.md`**.
 

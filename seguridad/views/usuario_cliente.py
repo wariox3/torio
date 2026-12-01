@@ -39,7 +39,7 @@ class SegUsuarioClienteViewSet(
         propios = SegUsuarioCliente.objects.filter(usuario=self.request.user).values('cliente_id')
         return SegUsuarioCliente.objects.filter(cliente_id__in=propios).select_related(
             'usuario', 'cliente',
-        ).prefetch_related('grupos').order_by('usuario__nombre_corto')
+        ).prefetch_related('aplicaciones', 'grupos').order_by('usuario__nombre_corto')
 
     @extend_schema(
         summary='Listar usuarios de un cliente',
@@ -197,8 +197,8 @@ class SegUsuarioClienteViewSet(
         summary='Membresía del usuario autenticado en un contenedor',
         description=(
             'Devuelve la membresía de quien consulta en el contenedor `schema_name`, '
-            'para que el front revalide sus datos (`is_superuser`, `grupos`, '
-            '`propietario`, `soporte`). El usuario sale de la sesión, nunca de un '
+            'para que el front revalide sus datos (`is_superuser`, '
+            '`aplicaciones`, `grupos`, `propietario`, `soporte`). El usuario sale de la sesión, nunca de un '
             'parámetro. Sin `X-Tenant`.'
         ),
         parameters=[

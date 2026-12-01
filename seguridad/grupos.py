@@ -27,9 +27,9 @@ VER = ('view',)
 # {id del Group: (nombre, {objetivo: (acciones,)})}
 #
 # El id se fija a propósito, igual que en los catálogos JSON del proyecto: es lo
-# que el front manda en `grupo_ids` al invitar, y tiene que significar lo mismo
-# en desarrollo, en pruebas y en producción. Si se crearan solo por nombre, cada
-# entorno les asignaría un id distinto.
+# que el front manda al agregar un grupo a un miembro, y el mismo de su aplicación
+# (`CtnAplicacion`). Tiene que significar lo mismo en desarrollo, en pruebas y en
+# producción. Si se crearan solo por nombre, cada entorno les asignaría un id distinto.
 GRUPOS = {
     1: ('Venta', {
         'general.gendocumento': TODAS,

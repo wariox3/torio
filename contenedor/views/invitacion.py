@@ -15,7 +15,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from tenant_users.tenants.models import ExistsError
 
-from contenedor.models import CtnCliente, CtnInvitacion
+from contenedor.models import CtnAplicacion, CtnCliente, CtnInvitacion
 from contenedor.serializers import (
     CtnInvitacionClienteSerializer,
     CtnInvitacionCrearSerializer,
@@ -58,7 +58,7 @@ class CtnInvitacionViewSet(viewsets.GenericViewSet):
 
         cliente = serializador.validated_data['cliente']
         usuario_id = serializador.validated_data['usuario_id']
-        grupos = serializador.validated_data.get('grupos') or []
+        aplicaciones = serializador.validated_data.get('aplicaciones') or []
 
         if not cliente.es_superusuario(request.user):
             return Response(
@@ -114,9 +114,11 @@ class CtnInvitacionViewSet(viewsets.GenericViewSet):
                 estado=CtnInvitacion.ESTADO_PENDIENTE,
             )
 
-        # Los grupos se fijan en los dos caminos: al reinvitar hay que reemplazar
-        # los de la invitación anterior, no acumularlos.
-        invitacion.grupos.set(grupos)
+        # Las aplicaciones se fijan en los dos caminos: al reinvitar hay que
+        # reemplazar las de la invitación anterior, no acumularlas. Los grupos que
+        # trajera una anterior a las aplicaciones se descartan por lo mismo.
+        invitacion.aplicaciones.set(aplicaciones)
+        invitacion.grupos.clear()
 
         link = f'{settings.FRONTEND_CUENTA_URL}/invitaciones'
         html = (
@@ -142,7 +144,7 @@ class CtnInvitacionViewSet(viewsets.GenericViewSet):
     def pendiente_usuario(self, request):
         qs = self.get_queryset().filter(
             estado=CtnInvitacion.ESTADO_PENDIENTE
-        ).select_related('cliente', 'usuario').prefetch_related('grupos')
+        ).select_related('cliente', 'usuario').prefetch_related('aplicaciones', 'grupos')
         pagina = self.paginate_queryset(qs)
         return self.get_paginated_response(CtnInvitacionSerializer(pagina, many=True).data)
 
@@ -177,7 +179,7 @@ class CtnInvitacionViewSet(viewsets.GenericViewSet):
         qs = CtnInvitacion.objects.filter(
             cliente_id=cliente_id,
             estado=CtnInvitacion.ESTADO_PENDIENTE,
-        ).select_related('usuario_invitado').prefetch_related('grupos')
+        ).select_related('usuario_invitado').prefetch_related('aplicaciones', 'grupos')
         pagina = self.paginate_queryset(qs)
         return self.get_paginated_response(CtnInvitacionClienteSerializer(pagina, many=True).data)
 
@@ -205,19 +207,26 @@ class CtnInvitacionViewSet(viewsets.GenericViewSet):
         if invitacion.estado != CtnInvitacion.ESTADO_PENDIENTE:
             return Response({'detail': 'La invitación ya fue procesada.'}, status=status.HTTP_409_CONFLICT)
 
+        aplicaciones = list(invitacion.aplicaciones.all())
+        # Una invitación pendiente de antes de las aplicaciones solo trae grupos, que
+        # tienen los mismos ids.
+        if not aplicaciones:
+            aplicaciones = list(CtnAplicacion.objects.filter(
+                pk__in=invitacion.grupos.values('pk'),
+            ))
+
         # add_user vuelve a comprobar la membresía dentro de su transacción, así
         # que dos aceptaciones simultáneas terminan en 409 y no en un 500.
         try:
             # Sin `propietario`: el invitado nunca es dueño del contenedor, esa
             # marca solo la pone `CtnClienteViewSet.create` para quien lo crea.
-            grupos = list(invitacion.grupos.all())
-            invitacion.cliente.add_user(request.user, grupos=grupos)
+            invitacion.cliente.add_user(request.user, aplicaciones=aplicaciones)
         except ExistsError:
             return Response({'detail': 'Ya eres miembro de este contenedor.'}, status=status.HTTP_409_CONFLICT)
 
         # Solo al aceptar: de ahí en adelante los permisos los administra el propietario.
         with tenant_context(invitacion.cliente):
-            asignar_modelos_iniciales(request.user.pk, [grupo.pk for grupo in grupos])
+            asignar_modelos_iniciales(request.user.pk, [a.pk for a in aplicaciones])
 
         invitacion.estado = CtnInvitacion.ESTADO_ACEPTADA
         invitacion.save(update_fields=['estado'])

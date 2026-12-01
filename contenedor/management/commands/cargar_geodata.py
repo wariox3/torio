@@ -15,8 +15,8 @@ class Command(BaseCommand):
     help = 'Carga datos del schema público desde los catalogos/ de contenedor y seguridad (idempotente)'
 
     def handle(self, *_args, **_options):
-        # Los grupos primero: hay catálogos que apuntan a ellos por FK
-        # (`CtnPendienteTipo.grupo`), y el cargador guarda fila por fila.
+        # Los archivos se cargan por nombre: un catálogo que apunta a otro por FK lleva
+        # un número mayor (`11_pendiente_tipo` → `10_aplicacion`).
         self._cargar_grupos()
 
         archivos = sorted(

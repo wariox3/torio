@@ -1,6 +1,7 @@
 from rest_framework.routers import DefaultRouter
 
 from contenedor.views import (
+    CtnAplicacionViewSet,
     CtnArchivoViewSet,
     CtnCiudadViewSet,
     CtnClienteViewSet,
@@ -20,6 +21,7 @@ from contenedor.views import (
 )
 
 router = DefaultRouter()
+router.register(r'aplicacion', CtnAplicacionViewSet, basename='aplicacion')
 router.register(r'archivo', CtnArchivoViewSet, basename='archivo')
 router.register(r'ciudad', CtnCiudadViewSet, basename='ciudad')
 router.register(r'cliente', CtnClienteViewSet)

@@ -25,7 +25,8 @@ class SegUsuarioClienteGrupoViewSet(
     Grupos de un miembro en un contenedor, de a uno.
 
     Con `heredar_permisos` el miembro tiene todos los permisos del grupo; sin él,
-    el grupo solo pone el módulo en su menú y sus pendientes (`docs/permisos.md`).
+    el grupo no da ninguno (`docs/permisos.md`). El menú y los pendientes salen de
+    `usuario-cliente-aplicacion`.
     Vive en el público: sin `X-Tenant`. Cualquier miembro ve los de su
     contenedor; solo el owner o un administrador los agrega o quita, y nunca a una membresía de
     soporte. No hay PUT: para cambiar `heredar_permisos` se quita y se agrega.

@@ -56,9 +56,9 @@ usuario inactivo                         → ningún permiso
 ```
 
 - Los permisos **se suman, nunca se restan**. No hay permisos negativos.
-- Un grupo con `heredar_permisos = false` no da ningún permiso. Sigue sirviendo para el
-  menú y para los pendientes del módulo, y lo que el miembro puede hacer sale de sus
-  permisos personalizados.
+- Un grupo con `heredar_permisos = false` no da ningún permiso: lo que el miembro puede
+  hacer sale de sus permisos personalizados.
+- El menú y los pendientes no salen de los grupos, sino de las aplicaciones (sección 7).
 - **Modelos compartidos.** Los permisos de Django son por modelo, y 7 modelos están en
   varios grupos (`GenDocumento` en los 8; `GenContacto`, `GenItem`, `InvAlmacen`,
   `GenFormaPago`, `GenCuentaBanco`, `GenResolucion` en varios). Quitar un permiso de un
@@ -134,7 +134,7 @@ es lo que usa el front para mostrar u ocultar botones.
 | Marcar administrador (`POST /seguridad/usuario-cliente/<id>/administrador/`) | `administrador` |
 | Transferir (`POST /contenedor/cliente/<id>/transferir/`, con clave) | El nuevo: `propietario`; el anterior: `administrador`. Se borran sus invitaciones pendientes |
 | Soporte (`POST /contenedor/cliente/<id>/soporte/`) | `soporte` |
-| Aceptar invitación | Los `grupo_ids` de la invitación (opcional), con `heredar_permisos = true` |
+| Aceptar invitación | Las aplicaciones de la invitación (`aplicacion_ids`, opcional); y en el contenedor los `GenSeguridadUsuarioModelo` de `general/plantilla_seguridad/` |
 | `POST`/`DELETE /seguridad/usuario-cliente-grupo/` | Agrega o quita un grupo, con su `heredar_permisos` |
 | `POST`/`DELETE /seguridad/usuario-cliente-permiso/` | Agrega o quita un permiso personalizado |
 | Salir del contenedor (`DELETE /seguridad/usuario-cliente/<id>/`) | Se borra la membresía con sus grupos y permisos (CASCADE) |
@@ -175,10 +175,10 @@ y su `DELETE` da 404.
 ## 7. Menú y pendientes
 
 - `lista-usuario` y `usuario-cliente` devuelven, por membresía, `is_superuser` (calculado:
-  `true` para el propietario, el administrador y el soporte; no es una columna) y `grupos` (ids). El front muestra el módulo de cada grupo del producto, y todos si es
-  superusuario.
-- `CtnPendienteTipo.grupo` dice de qué módulo es cada pendiente. Un pendiente se ve si la
-  membresía es propietaria, administradora o de soporte, o tiene ese grupo, herede o no (`docs/pendientes.md`).
+  `true` para el propietario, el administrador y el soporte; no es una columna) `aplicaciones` (ids)
+  y `grupos` (ids). El front muestra el módulo de cada aplicación, y todos si es superusuario.
+- `CtnPendienteTipo.aplicacion` dice de qué módulo es cada pendiente. Un pendiente se ve si la
+  membresía es propietaria, administradora o de soporte, o tiene esa aplicación (`SegUsuarioClienteAplicacion`) (`docs/pendientes.md`).
 
 ## 8. Límites conocidos
 

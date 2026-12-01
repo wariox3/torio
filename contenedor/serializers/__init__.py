@@ -1,3 +1,4 @@
+from .aplicacion import CtnAplicacionSeleccionarSerializer, CtnAplicacionSerializer
 from .ciudad import CtnCiudadSeleccionarSerializer, CtnCiudadSerializer
 from .cliente import CtnClienteSerializer
 from .contacto import CtnContactoListaUsuarioSerializer, CtnContactoSerializer

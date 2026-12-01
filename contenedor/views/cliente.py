@@ -577,6 +577,7 @@ class CtnClienteViewSet(viewsets.ModelViewSet):
                 queryset=CtnDominio.objects.filter(is_primary=True),
                 to_attr='_dominio_primario',
             ),
+            'aplicaciones',
             'grupos',
         ).order_by('cliente__nombre')
 

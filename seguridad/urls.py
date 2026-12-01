@@ -13,6 +13,7 @@ from seguridad.views import (
     SegMfaViewSet,
     SegPermisoViewSet,
     SegRolViewSet,
+    SegUsuarioClienteAplicacionViewSet,
     SegUsuarioClienteGrupoViewSet,
     SegUsuarioClientePermisoViewSet,
     SegUsuarioClienteViewSet,
@@ -22,6 +23,10 @@ from seguridad.views import (
 router = DefaultRouter()
 router.register(r'usuario', SegUsuarioViewSet)
 router.register(r'usuario-cliente', SegUsuarioClienteViewSet, basename='usuario-cliente')
+router.register(
+    r'usuario-cliente-aplicacion', SegUsuarioClienteAplicacionViewSet,
+    basename='usuario-cliente-aplicacion',
+)
 router.register(
     r'usuario-cliente-grupo', SegUsuarioClienteGrupoViewSet, basename='usuario-cliente-grupo',
 )

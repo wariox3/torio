@@ -1,3 +1,4 @@
+from .aplicacion import CtnAplicacionViewSet
 from .archivo import CtnArchivoViewSet
 from .ciudad import CtnCiudadViewSet
 from .cliente import CtnClienteViewSet

@@ -10,8 +10,9 @@ class SegUsuarioClienteGrupo(models.Model):
     borran con ella.
 
     Con `heredar_permisos` el miembro tiene todos los permisos del grupo. Sin él,
-    el grupo no da ninguno: solo pone el módulo en su menú y sus pendientes, y lo
-    que pueda hacer sale de sus permisos personalizados.
+    el grupo no da ninguno, y lo que pueda hacer sale de sus permisos personalizados.
+
+    El menú y los pendientes no salen de acá, sino de `SegUsuarioClienteAplicacion`.
     """
 
     heredar_permisos = models.BooleanField(default=True, db_default=True)

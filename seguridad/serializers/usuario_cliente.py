@@ -14,8 +14,13 @@ class SegUsuarioClienteSerializer(serializers.ModelSerializer):
     cliente_imagen_thumbnail = serializers.SerializerMethodField()
     # Calculado: propietario, administrador y soporte tienen todos los permisos.
     is_superuser = serializers.SerializerMethodField()
+    # Ids de las aplicaciones (`CtnAplicacion`) de esta membresía: el menú. Con
+    # `is_superuser` tiene todas.
+    aplicaciones = serializers.SlugRelatedField(
+        slug_field='aplicacion_id', many=True, read_only=True,
+    )
     # Ids de los grupos (`auth.Group`) de esta membresía: sus permisos en el
-    # contenedor, y con ellos el menú. Con `is_superuser` tiene todos.
+    # contenedor. Con `is_superuser` tiene todos.
     grupos = serializers.SlugRelatedField(
         slug_field='grupo_id', many=True, read_only=True,
     )
@@ -35,6 +40,7 @@ class SegUsuarioClienteSerializer(serializers.ModelSerializer):
             'administrador',
             'soporte',
             'is_superuser',
+            'aplicaciones',
             'grupos',
         ]
         read_only_fields = ['id', 'administrador', 'soporte', 'is_superuser']
