@@ -32,7 +32,8 @@ class GenSeguridadGrupoViewSet(
 ):
     """
     Grupos de permisos de la empresa. Los lee cualquier miembro; solo el propietario
-    o un administrador los modifica. Al eliminar uno se van sus permisos.
+    o un administrador los modifica. Al eliminar uno se van sus permisos; si lo tiene
+    algún usuario no se puede eliminar.
     """
 
     serializer_class = GenSeguridadGrupoSerializer

@@ -48,6 +48,7 @@ from general.views import (
     GenSeguridadGrupoModeloViewSet,
     GenSeguridadGrupoPermisoViewSet,
     GenSeguridadPermisoViewSet,
+    GenSeguridadUsuarioGrupoViewSet,
     GenSeguridadUsuarioModeloViewSet,
     GenSeguridadUsuarioPermisoViewSet,
     GenTableroViewSet,
@@ -122,6 +123,9 @@ router.register(
     r'seguridad-grupo-permiso', GenSeguridadGrupoPermisoViewSet, basename='seguridad-grupo-permiso',
 )
 router.register(r'seguridad-permiso', GenSeguridadPermisoViewSet, basename='seguridad-permiso')
+router.register(
+    r'seguridad-usuario-grupo', GenSeguridadUsuarioGrupoViewSet, basename='seguridad-usuario-grupo',
+)
 router.register(
     r'seguridad-usuario-modelo', GenSeguridadUsuarioModeloViewSet,
     basename='seguridad-usuario-modelo',

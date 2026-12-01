@@ -20,6 +20,7 @@ from django.db import transaction
 
 from general.models import (
     GenModelo,
+    GenSeguridadUsuarioGrupo,
     GenSeguridadUsuarioModelo,
     GenSeguridadUsuarioPermiso,
 )
@@ -74,6 +75,7 @@ def asignar_modelos_iniciales(usuario_id, grupo_ids):
 
 
 def eliminar_permisos_usuario(usuario_id):
-    """Borra los permisos del usuario en el contenedor, al salir de él."""
+    """Borra los grupos y permisos del usuario en el contenedor, al salir de él."""
+    GenSeguridadUsuarioGrupo.objects.filter(usuario_id=usuario_id).delete()
     GenSeguridadUsuarioModelo.objects.filter(usuario_id=usuario_id).delete()
     GenSeguridadUsuarioPermiso.objects.filter(usuario_id=usuario_id).delete()
