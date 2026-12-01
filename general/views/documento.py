@@ -110,6 +110,10 @@ _SELECCIONAR_REFERENCIA_PARAMS = [
         'documento_clase_id', int, required=True,
         description='Clase de los documentos a referenciar (100 factura venta, 300 compra)',
     ),
+    OpenApiParameter(
+        'documento_tipo_id', int,
+        description='Solo los de este tipo (dentro de la clase 105: 24 POS electrónica, 27 POS)',
+    ),
     OpenApiParameter('search', str, description='Buscar por número'),
     OpenApiParameter('con_pendiente', bool, description='Solo los que tienen saldo pendiente'),
     OpenApiParameter('electronico', bool, description='Solo los validados por la DIAN'),
@@ -502,6 +506,12 @@ class GenDocumentoViewSet(
             estado_anulado=False,
         ).order_by('-fecha', '-numero', '-id')
 
+        documento_tipo_id = request.query_params.get('documento_tipo_id', '').strip()
+        if documento_tipo_id:
+            try:
+                qs = qs.filter(documento_tipo_id=int(documento_tipo_id))
+            except ValueError:
+                raise ValidationError({'detail': 'El parámetro documento_tipo_id debe ser un número entero.'})
         if request.query_params.get('con_pendiente', '').lower() == 'true':
             qs = qs.filter(pendiente__gt=0)
         if request.query_params.get('electronico', '').lower() == 'true':
