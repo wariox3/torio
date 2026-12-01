@@ -1,0 +1,13 @@
+{
+  "model": "general.GenSeguridadGrupo",
+  "data": [
+    { "id": 1, "nombre": "Venta" },
+    { "id": 2, "nombre": "Compra" },
+    { "id": 3, "nombre": "Tesorería" },
+    { "id": 4, "nombre": "Cartera" },
+    { "id": 5, "nombre": "Inventario" },
+    { "id": 6, "nombre": "Humano" },
+    { "id": 7, "nombre": "Contabilidad" },
+    { "id": 8, "nombre": "Turno" }
+  ]
+}

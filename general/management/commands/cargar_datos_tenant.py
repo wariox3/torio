@@ -124,7 +124,7 @@ class Command(BaseCommand):
         Semillas editables por el tenant (`datos_inicial/`): fila por fila con
         `get_or_create`, que nunca sobreescribe y sí dispara los signals de auditoría.
 
-        Son ocho filas en total, así que volcarlas en bloque no ahorraría nada y en
+        Son pocas filas (decenas), así que volcarlas en bloque no ahorraría nada y en
         cambio perdería las dos propiedades de arriba: `GenContacto` lleva
         `log_auditoria = True` y el contacto sembrado tiene que quedar en `gen_log`.
         """
