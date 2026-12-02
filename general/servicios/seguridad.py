@@ -1,11 +1,14 @@
 """
 Permisos de los usuarios dentro del contenedor (`GenSeguridadUsuario*`).
 
-Los modelos con los que arranca un invitado salen de
-`general/plantilla_seguridad/seguridad_usuario_modelo.json`, según las aplicaciones
-(`CtnAplicacion`) que traía su invitación. Es un punto de partida:
-se copian una sola vez, al aceptar, y desde ahí los administra el propietario.
-Cambiar el JSON no toca a quien ya es miembro.
+Los modelos y las tarjetas con los que arranca un invitado salen de
+`general/plantilla_seguridad/` (`seguridad_usuario_modelo.json` y
+`seguridad_usuario_permiso.json`), según las aplicaciones (`CtnAplicacion`) que traía
+su invitación. Es un punto de partida: se copian una sola vez, al aceptar, y desde ahí
+los administra el propietario. Cambiar el JSON no toca a quien ya es miembro.
+
+«Resumen negocio» no está en ninguna aplicación a propósito: muestra cifras de toda la
+empresa, así que solo lo ven quienes tienen todo y a quien se le dé directamente.
 
 Todo acá corre dentro del schema del contenedor.
 """
@@ -31,9 +34,9 @@ from general.models import (
 
 logger = logging.getLogger(__name__)
 
-RUTA_MODELOS = (
-    Path(settings.BASE_DIR) / 'general' / 'plantilla_seguridad' / 'seguridad_usuario_modelo.json'
-)
+RUTA_PLANTILLA = Path(settings.BASE_DIR) / 'general' / 'plantilla_seguridad'
+RUTA_MODELOS = RUTA_PLANTILLA / 'seguridad_usuario_modelo.json'
+RUTA_PERMISOS = RUTA_PLANTILLA / 'seguridad_usuario_permiso.json'
 
 # Acción del contenedor -> prefijo del permiso que pregunta `has_perm`.
 PREFIJOS = {'leer': 'view', 'crear': 'add', 'editar': 'change', 'eliminar': 'delete'}
@@ -142,8 +145,43 @@ def _modelos_por_aplicacion():
     return json.loads(RUTA_MODELOS.read_text(encoding='utf-8'))
 
 
+@lru_cache(maxsize=1)
+def _permisos_por_aplicacion():
+    return json.loads(RUTA_PERMISOS.read_text(encoding='utf-8'))
+
+
 @transaction.atomic
-def asignar_modelos_iniciales(usuario_id, aplicacion_ids):
+def asignar_permisos_iniciales(usuario_id, aplicacion_ids):
+    """Los modelos y las tarjetas con los que arranca un invitado, según sus aplicaciones."""
+    _asignar_modelos(usuario_id, aplicacion_ids)
+    _asignar_permisos(usuario_id, aplicacion_ids)
+
+
+def _asignar_permisos(usuario_id, aplicacion_ids):
+    """
+    Crea los `GenSeguridadUsuarioPermiso` del usuario, con `permitir`. Una tarjeta que
+    está en varias aplicaciones queda en una sola fila; una que no está en el catálogo
+    del contenedor se omite.
+    """
+    permiso_ids = {
+        fila['permiso_id'] for fila in _permisos_por_aplicacion()
+        if fila['aplicacion_id'] in aplicacion_ids
+    }
+    existentes = set(GenSeguridadPermiso.objects.filter(pk__in=permiso_ids).values_list('pk', flat=True))
+    faltantes = sorted(permiso_ids - existentes)
+    if faltantes:
+        logger.warning('Permisos iniciales: no existen en GenSeguridadPermiso los ids %s', faltantes)
+
+    GenSeguridadUsuarioPermiso.objects.bulk_create(
+        [
+            GenSeguridadUsuarioPermiso(usuario_id=usuario_id, permiso_id=permiso_id, permitir=True)
+            for permiso_id in sorted(existentes)
+        ],
+        ignore_conflicts=True,
+    )
+
+
+def _asignar_modelos(usuario_id, aplicacion_ids):
     """
     Crea los `GenSeguridadUsuarioModelo` del usuario según sus aplicaciones.
 

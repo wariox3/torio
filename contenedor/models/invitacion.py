@@ -28,7 +28,7 @@ class CtnInvitacion(models.Model):
     )
     # Aplicaciones que tendrá el invitado. Al aceptar se copian a su membresía
     # (`SegUsuarioClienteAplicacion`) y de ellas salen sus modelos iniciales en el
-    # contenedor (`general/plantilla_seguridad/`).
+    # contenedor, con sus tarjetas (`general/plantilla_seguridad/`).
     aplicaciones = models.ManyToManyField(
         'contenedor.CtnAplicacion',
         blank=True,

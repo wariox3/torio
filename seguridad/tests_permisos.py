@@ -598,9 +598,39 @@ class AceptarInvitacionTests(PermisosBase):
         return invitado
 
     @staticmethod
-    def _plantilla(aplicacion_id):
-        with open('general/plantilla_seguridad/seguridad_usuario_modelo.json') as fuente:
-            return {fila['modelo_id'] for fila in json.load(fuente) if fila['aplicacion_id'] == aplicacion_id}
+    def _plantilla(aplicacion_id, archivo='seguridad_usuario_modelo.json', campo='modelo_id'):
+        with open(f'general/plantilla_seguridad/{archivo}') as fuente:
+            return {fila[campo] for fila in json.load(fuente) if fila['aplicacion_id'] == aplicacion_id}
+
+    def _tarjetas(self, usuario):
+        with schema_context(ESQUEMA):
+            return list(
+                GenSeguridadUsuarioPermiso.objects.filter(usuario_id=usuario.pk).values_list('permiso_id', 'permitir')
+            )
+
+    def test_copia_las_tarjetas_de_sus_aplicaciones_permitidas(self):
+        invitado = self._aceptar([CONTABILIDAD])
+
+        tarjetas = self._tarjetas(invitado)
+        self.assertEqual(
+            {permiso for permiso, _ in tarjetas},
+            self._plantilla(CONTABILIDAD, 'seguridad_usuario_permiso.json', 'permiso_id'),
+        )
+        self.assertTrue(all(permitir for _, permitir in tarjetas))
+        # Ya puede ver la tarjeta de su módulo, y no la de otro.
+        self.assertEqual(self._get('/contabilidad/tarjeta/pendiente-contabilizar/', invitado).status_code, 200)
+        self.assertEqual(self._get('/venta/tarjeta/resumen/?periodo=mes', invitado).status_code, 403)
+
+    def test_resumen_negocio_no_viene_con_ninguna_aplicacion(self):
+        invitado = self._aceptar([VENTA, COMPRA, 3, 4, 5, 6, CONTABILIDAD, 8])
+
+        self.assertNotIn(self._permiso('general', 'resumen_negocio').pk, {p for p, _ in self._tarjetas(invitado)})
+        self.assertEqual(self._get(RUTA_RESUMEN_NEGOCIO, invitado).status_code, 403)
+
+    def test_sin_aplicaciones_no_trae_tarjetas(self):
+        invitado = self._aceptar([])
+
+        self.assertEqual(self._tarjetas(invitado), [])
 
     def test_copia_las_aplicaciones_y_los_modelos_de_la_plantilla(self):
         invitado = self._aceptar([CONTABILIDAD])
@@ -625,6 +655,39 @@ class AceptarInvitacionTests(PermisosBase):
             )
         self.assertEqual(len(modelos), len(set(modelos)))
         self.assertEqual(set(modelos), self._plantilla(VENTA) | self._plantilla(COMPRA))
+
+
+class PlantillaSeguridadTests(TestCase):
+    """
+    Las plantillas apuntan por id a catálogos que viven en otros archivos: un id que no
+    existe se omite en silencio al aceptar, así que acá se cuida que no pase.
+    """
+
+    @staticmethod
+    def _json(ruta):
+        with open(ruta) as fuente:
+            return json.load(fuente)
+
+    def test_los_ids_existen_en_sus_catalogos(self):
+        aplicaciones = {f['id'] for f in self._json('contenedor/catalogos/10_aplicacion.json')['data']}
+        modelos = {f['id']: f['tipo'] for f in self._json('general/catalogos/15_modelo.json')['data']}
+        permisos = {f['id'] for f in self._json('general/catalogos/23_seguridad_permiso.json')['data']}
+
+        for fila in self._json('general/plantilla_seguridad/seguridad_usuario_modelo.json'):
+            self.assertIn(fila['aplicacion_id'], aplicaciones, fila)
+            self.assertIn(modelos.get(fila['modelo_id']), GenModelo.TIPOS_CON_PERMISO, fila)
+        for fila in self._json('general/plantilla_seguridad/seguridad_usuario_permiso.json'):
+            self.assertIn(fila['aplicacion_id'], aplicaciones, fila)
+            self.assertIn(fila['permiso_id'], permisos, fila)
+
+    def test_sin_filas_repetidas_y_sin_resumen_negocio(self):
+        tarjetas = [
+            (f['aplicacion_id'], f['permiso_id'])
+            for f in self._json('general/plantilla_seguridad/seguridad_usuario_permiso.json')
+        ]
+
+        self.assertEqual(len(tarjetas), len(set(tarjetas)))
+        self.assertNotIn(12001, {permiso for _, permiso in tarjetas})
 
 
 # --------------------------------------------------------------------------- #

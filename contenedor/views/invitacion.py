@@ -21,7 +21,7 @@ from contenedor.serializers import (
     CtnInvitacionCrearSerializer,
     CtnInvitacionSerializer,
 )
-from general.servicios.seguridad import asignar_modelos_iniciales
+from general.servicios.seguridad import asignar_permisos_iniciales
 from seguridad.models import SegUsuario, SegUsuarioCliente
 from utilidades.zinc import Zinc
 
@@ -218,7 +218,7 @@ class CtnInvitacionViewSet(viewsets.GenericViewSet):
 
         # Solo al aceptar: de ahí en adelante los permisos los administra el propietario.
         with tenant_context(invitacion.cliente):
-            asignar_modelos_iniciales(request.user.pk, [a.pk for a in aplicaciones])
+            asignar_permisos_iniciales(request.user.pk, [a.pk for a in aplicaciones])
 
         invitacion.estado = CtnInvitacion.ESTADO_ACEPTADA
         invitacion.save(update_fields=['estado'])

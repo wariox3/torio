@@ -81,8 +81,9 @@ groups, permissions, administrators, remove members, retry creation) excludes su
 password, and delete the container) excludes administrators too.
 An invitation
 carries optional `aplicacion_ids` (`CtnAplicacion`): accepting it grants those
-applications and copies their models from `general/plantilla_seguridad/` into the tenant's
-`GenSeguridadUsuarioModelo`, but no group; afterwards the owner or an administrator manages
+applications and copies their models and cards from `general/plantilla_seguridad/` into the
+tenant's `GenSeguridadUsuarioModelo` and `GenSeguridadUsuarioPermiso` (`resumen_negocio` is in no
+application: only those with everything, or a direct grant), but no group; afterwards the owner or an administrator manages
 them at `/general/seguridad-*/` (`EscribeAdministrador`). The menu and
 pending-item visibility come from the member's applications (`SegUsuarioClienteAplicacion`,
 `/seguridad/usuario-cliente-aplicacion/`; `CtnPendienteTipo.aplicacion`).

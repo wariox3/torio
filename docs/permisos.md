@@ -143,7 +143,7 @@ es lo que usa el front para mostrar u ocultar botones.
 | Marcar administrador (`POST /seguridad/usuario-cliente/<id>/administrador/`) | `administrador` |
 | Transferir (`POST /contenedor/cliente/<id>/transferir/`, con clave) | El nuevo: `propietario`; el anterior: `administrador`. Se borran sus invitaciones pendientes |
 | Soporte (`POST /contenedor/cliente/<id>/soporte/`) | `soporte` |
-| Aceptar invitación | Las aplicaciones de la invitación (`aplicacion_ids`, opcional); y en el contenedor los `GenSeguridadUsuarioModelo` de `general/plantilla_seguridad/` |
+| Aceptar invitación | Las aplicaciones de la invitación (`aplicacion_ids`, opcional); y en el contenedor los `GenSeguridadUsuarioModelo` y `GenSeguridadUsuarioPermiso` (tarjetas, con `permitir`) de `general/plantilla_seguridad/`. «Resumen negocio» no está en ninguna aplicación: solo lo ven quienes tienen todo o a quien se le dé |
 | `/general/seguridad-usuario-modelo/`, `/general/seguridad-usuario-grupo/` | Los permisos y los grupos de un miembro |
 | `/general/seguridad-grupo/`, `/general/seguridad-grupo-modelo/` | Los grupos de la empresa y lo que permiten |
 | Salir del contenedor (`DELETE /seguridad/usuario-cliente/<id>/`) | Se borran la membresía (CASCADE) y sus `GenSeguridadUsuario*` del contenedor (`eliminar_permisos_usuario`) |
