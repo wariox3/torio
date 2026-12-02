@@ -43,6 +43,10 @@ class GenDocumento(models.Model):
     # la nómina electrónica crean sus detalles en bloque sin recalcular, y en esos
     # queda en cero.
     cantidad_detalles = models.IntegerField(default=0, db_default=0)
+    # Suma de `cantidad` de las líneas de ítem (`tipo_registro='I'`): las unidades del
+    # documento. Las de nómina usan `cantidad` para otra cosa y no entran. Lo llena
+    # `recalcular_totales`, con la misma salvedad que `cantidad_detalles`.
+    cantidad_total = models.DecimalField(max_digits=20, decimal_places=6, default=0, db_default=0)
     afectado =models.DecimalField(max_digits=20, decimal_places=6, default=0, db_default=0)
     pendiente = models.DecimalField(max_digits=20, decimal_places=6, default=0, db_default=0)
     pago = models.DecimalField(max_digits=20, decimal_places=6, default=0, db_default=0)
@@ -265,6 +269,7 @@ class GenDocumento(models.Model):
             horas_diurnas_programadas=Sum('horas_diurnas_programadas'),
             horas_nocturnas_programadas=Sum('horas_nocturnas_programadas'),
             cantidad_detalles=Count('id'),
+            cantidad_total=Sum('cantidad', filter=Q(tipo_registro='I')),
         )
         cero = Decimal('0')
         self.subtotal = agregados['subtotal'] or cero
@@ -281,6 +286,7 @@ class GenDocumento(models.Model):
         self.horas_diurnas_programadas = agregados['horas_diurnas_programadas'] or cero
         self.horas_nocturnas_programadas = agregados['horas_nocturnas_programadas'] or cero
         self.cantidad_detalles = agregados['cantidad_detalles']
+        self.cantidad_total = agregados['cantidad_total'] or cero
 
         # Débitos y créditos de las líneas de cuenta, en cualquier tipo de
         # documento. Su propia consulta por lo mismo que la del pago: los alias

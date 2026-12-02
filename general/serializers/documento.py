@@ -157,6 +157,7 @@ class GenDocumentoSerializer(serializers.ModelSerializer):
             'debito',
             'credito',
             'cantidad_detalles',
+            'cantidad_total',
             'afectado',
             'pago',
             'pendiente',
@@ -202,6 +203,7 @@ class GenDocumentoSerializer(serializers.ModelSerializer):
             'credito',
             # Lo cuenta `recalcular_totales`.
             'cantidad_detalles',
+            'cantidad_total',
             # Saldo de cartera: lo fija `aprobar` y lo mueven las afectaciones y
             # los pagos. Escribible sería dejar que el cliente se invente el saldo.
             'afectado',
