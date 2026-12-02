@@ -11,10 +11,11 @@ porque cada una falla distinto:
    header se opera en el público, y las rutas de tenant ni siquiera existen ahí.
 3. **La membresía** — `EsMiembroDelTenant` exige una fila en `SegUsuarioCliente`.
    Es lo único que impide que un usuario legítimo de A mande `X-Tenant: b`.
-4. **Los permisos** — viven en la membresía (`SegUsuarioCliente.is_superuser`,
-   `SegUsuarioClienteGrupo`, `SegUsuarioClientePermiso`), en el público, y
-   `SegUsuario.has_perm()` solo lee la del contenedor del header: los grupos que
-   autorizan en A no autorizan en B, ni siquiera al mismo usuario.
+4. **Los permisos** — las marcas de la membresía (`propietario`, `administrador`,
+   `soporte`) viven en el público; los de un miembro normal, en las tablas
+   `GenSeguridad*` de cada contenedor. `SegUsuario.has_perm()` solo lee los del
+   contenedor del header: lo que autoriza en A no autoriza en B, ni siquiera al
+   mismo usuario.
 
 Se montan dos contenedores reales (`aislamiento_a` y `aislamiento_b`), con schemas
 y migraciones de verdad. Eso cuesta unos 25 s, y por eso se crean una sola vez para
@@ -34,7 +35,6 @@ import uuid as uuid_lib
 from datetime import date, time, timedelta
 from unittest import mock
 
-from django.contrib.auth.models import Group, Permission
 from django.db import connection, transaction
 from django.db import models as campos_db
 from django.db.models.fields import NOT_PROVIDED
@@ -46,7 +46,7 @@ from rest_framework import mixins
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from contenedor.models import CtnCliente, CtnDominio, CtnSuscripcion, CtnSuscripcionTipo
-from general.models import GenArchivo, GenArchivoTipo, GenItem, GenModelo
+from general.models import GenArchivo, GenArchivoTipo, GenItem, GenModelo, GenSeguridadUsuarioModelo
 from seguridad.models import SegUsuario, SegUsuarioCliente
 from utilidades import backblaze
 
@@ -81,7 +81,11 @@ MONTAJES = [
     ('turno', 'turno.urls'),
     ('humano', 'humano.urls'),
     ('inventario', 'inventario.urls'),
-    ('seguridad', 'seguridad.urls_tenant'),
+    ('venta', 'venta.urls'),
+    ('compra', 'compra.urls'),
+    ('cartera', 'cartera.urls'),
+    ('tesoreria', 'tesoreria.urls'),
+    # `seguridad.urls_tenant` no va: no sirve ninguna ruta dentro del contenedor.
 ]
 
 # Id que no existe en ningún contenedor. Sirve para las rutas de detalle: los permisos
@@ -147,12 +151,12 @@ class Escenario:
 
     | Usuario    | Miembro de | Permisos de modelo             |
     |------------|------------|--------------------------------|
-    | `sol_a`    | A          | item, en A                     |
-    | `sol_b`    | B          | item, en B                     |
+    | `sol_a`    | A          | **todos**, propietario de A    |
+    | `sol_b`    | B          | **todos**, propietario de B    |
     | `ambos`    | A y B      | item, solo en A                |
     | `ajeno`    | ninguno    | —                              |
     | `fantasma` | ninguno    | **todos**, en B                |
-    | `pleno`    | A y B      | **todos**, en A y en B         |
+    | `pleno`    | A y B      | **todos**: administrador de los dos |
 
     `ambos` es el caso interesante para las fugas: como es miembro legítimo de los dos,
     cualquier mezcla se le manifiesta sin necesidad de forjar nada.
@@ -216,16 +220,24 @@ def _suscribir(cliente, usuario, tipo, dias=30):
     return suscripcion
 
 
-def _grupo_items(nombre):
-    """Grupo con los cuatro permisos de `GenItem`, el modelo que usan los tests."""
-    grupo = Group.objects.create(name=nombre)
-    grupo.permissions.set(
-        Permission.objects.filter(
-            content_type__app_label='general',
-            content_type__model='genitem',
-        )
-    )
-    return grupo
+def _dar_modelos(schema, usuario, clases):
+    """
+    Le da al usuario, en ese contenedor, las cuatro acciones sobre esos modelos
+    (`GenSeguridadUsuarioModelo`). El schema recién creado no tiene el catálogo de
+    `GenModelo`: se cargan del JSON solo esas filas, para no llenar las listas que
+    `ContenidoPorEndpointTests` recorre.
+    """
+    with open('general/catalogos/15_modelo.json') as archivo:
+        filas = [fila for fila in json.load(archivo)['data'] if fila['clase'] in clases]
+    with schema_context(schema):
+        modelos = [GenModelo.objects.get_or_create(id=fila['id'], defaults=fila)[0] for fila in filas]
+        GenSeguridadUsuarioModelo.objects.bulk_create([
+            GenSeguridadUsuarioModelo(
+                usuario_id=usuario.pk, modelo=modelo,
+                leer=True, crear=True, editar=True, eliminar=True,
+            )
+            for modelo in modelos
+        ])
 
 
 def setUpModule():
@@ -265,21 +277,18 @@ def setUpModule():
         _suscribir(Escenario.cliente_a, Escenario.sol_a, tipo)
         _suscribir(Escenario.cliente_b, Escenario.sol_b, tipo)
 
-        grupo_a = _grupo_items('items_a')
-        grupo_b = _grupo_items('items_b')
-
-        Escenario.cliente_a.add_user(Escenario.sol_a, grupos=[grupo_a], propietario=True)
-        Escenario.cliente_b.add_user(Escenario.sol_b, grupos=[grupo_b], propietario=True)
-        # Miembro de los dos, pero con permisos de item solo en A: si los grupos se
+        Escenario.cliente_a.add_user(Escenario.sol_a, propietario=True)
+        Escenario.cliente_b.add_user(Escenario.sol_b, propietario=True)
+        # Miembro de los dos, pero con permisos de item solo en A: si los permisos se
         # filtraran de un schema al otro, este usuario podría escribir en B.
-        Escenario.cliente_a.add_user(Escenario.ambos, grupos=[grupo_a])
+        Escenario.cliente_a.add_user(Escenario.ambos)
         Escenario.cliente_b.add_user(Escenario.ambos)
+        _dar_modelos(ESQUEMA_A, Escenario.ambos, clases=['GenItem'])
 
-        grupo_todo = Group.objects.create(name='todos_los_permisos')
-        grupo_todo.permissions.set(Permission.objects.all())
-
-        Escenario.cliente_a.add_user(Escenario.pleno, grupos=[grupo_todo])
-        Escenario.cliente_b.add_user(Escenario.pleno, grupos=[grupo_todo])
+        # Administrador en los dos: tiene todo sin filas de permisos.
+        for cliente in (Escenario.cliente_a, Escenario.cliente_b):
+            cliente.add_user(Escenario.pleno)
+            SegUsuarioCliente.objects.filter(usuario=Escenario.pleno, cliente=cliente).update(administrador=True)
 
 
 def tearDownModule():
@@ -614,11 +623,12 @@ class MembresiaTests(AislamientoBase):
 
 class PermisosPorContenedorTests(AislamientoBase):
     """
-    Los permisos cuelgan de la membresía, y el mismo usuario tiene una membresía
-    distinta por contenedor. Los grupos que lo autorizan en uno no cuentan en el otro.
+    Los permisos de un miembro viven en las tablas de cada contenedor, y las marcas en
+    su membresía, que es distinta por contenedor. Lo que lo autoriza en uno no cuenta
+    en el otro.
     """
 
-    def test_los_grupos_de_un_contenedor_no_autorizan_en_el_otro(self):
+    def test_los_permisos_de_un_contenedor_no_autorizan_en_el_otro(self):
         creado_en_a = self._post(
             RUTA_ITEM, {'nombre': 'Item legítimo'}, usuario=Escenario.ambos, tenant=ESQUEMA_A,
         )
@@ -633,7 +643,7 @@ class PermisosPorContenedorTests(AislamientoBase):
     def test_ser_superusuario_en_un_contenedor_no_lo_es_en_el_otro(self):
         SegUsuarioCliente.objects.filter(
             usuario=Escenario.ambos, cliente=Escenario.cliente_a,
-        ).update(is_superuser=True)
+        ).update(administrador=True)
 
         self.assertTrue(Escenario.cliente_a.es_superusuario(Escenario.ambos))
         self.assertFalse(Escenario.cliente_b.es_superusuario(Escenario.ambos))
@@ -935,6 +945,10 @@ class _Constructor:
         # que pone `_pk`, así que es el único modelo que no puede recibir su rango por
         # esa vía: hay que dárselo a través del año.
         'ConPeriodo': lambda constructor: constructor.periodo_en_rango(),
+        # Una caja tiene un solo turno abierto (`ven_turno_un_abierto_por_caja`), y el
+        # del endpoint y el que pide `VenTurnoDetalle` comparten caja. Cerrados, que es
+        # además el único turno que tiene arqueo.
+        'VenTurno': lambda constructor: {'estado_cerrado': True},
     }
 
     def __init__(self, schema, cliente):

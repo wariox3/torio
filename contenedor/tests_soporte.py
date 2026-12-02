@@ -1,7 +1,7 @@
 """
 Soporte del staff: `POST /contenedor/cliente/<id>/soporte/`.
 
-Abrir soporte escribe la membresía (con `is_superuser`) y un `UserTenantPermissions`
+Abrir soporte escribe la membresía (con `soporte`) y un `UserTenantPermissions`
 vacío dentro del schema del contenedor, y después se entra con `X-Tenant`, así que hace falta un contenedor real, con su
 schema migrado. Se crea una sola vez para el módulo (`setUpModule`), igual que en
 `tests_aislamiento.py`: cada `TestCase` revierte lo suyo y el escenario se comparte.
@@ -20,7 +20,8 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from tenant_users.permissions.models import UserTenantPermissions
 
 from contenedor.models import CtnCliente, CtnDominio, CtnSuscripcion, CtnSuscripcionTipo
-from seguridad.models import SegMfaUsuario, SegUsuario, SegUsuarioCliente, SegUsuarioClienteGrupo
+from general.models import GenModelo, GenSeguridadUsuarioModelo
+from seguridad.models import SegMfaUsuario, SegUsuario, SegUsuarioCliente
 
 ESQUEMA = 'soporte_staff'
 RUTA_ITEM = '/general/item/'
@@ -77,7 +78,7 @@ def setUpModule():
         )
         CtnCliente.objects.filter(pk=cliente.pk).update(suscripcion=suscripcion)
         cliente.refresh_from_db()
-        cliente.add_user(Escenario.owner, propietario=True, is_superuser=True)
+        cliente.add_user(Escenario.owner, propietario=True)
         Escenario.cliente = cliente
 
 
@@ -169,7 +170,7 @@ class SoporteTests(TestCase):
         membresia = self._membresia()
         self.assertEqual(datos['id'], membresia.id)
         self.assertTrue(membresia.soporte)
-        self.assertTrue(membresia.is_superuser)
+        self.assertFalse(membresia.propietario or membresia.administrador)
         # El de la librería se crea, pero vacío: no autoriza nada.
         with schema_context(ESQUEMA):
             permisos = UserTenantPermissions.objects.get(profile=Escenario.staff)
@@ -217,21 +218,23 @@ class SoporteTests(TestCase):
         self.assertEqual((editar.status_code, eliminar.status_code), (403, 403))
         self.assertTrue(CtnCliente.objects.filter(pk=self.cliente.pk, nombre='Contenedor soporte').exists())
 
-    def test_el_owner_no_le_edita_los_grupos_ni_los_permisos(self):
-        membresia_id = self._abrir().json()['id']
+    def test_el_owner_no_le_edita_los_permisos(self):
+        self._abrir()
+        with schema_context(ESQUEMA):
+            GenModelo.objects.get_or_create(
+                id=10004, defaults={'app': 'general', 'clase': 'GenItem', 'nombre': 'Item', 'tipo': 'A'},
+            )
 
-        grupos = self.client.put(
-            f'/seguridad/usuario-cliente/{membresia_id}/grupo/', {'grupos': []},
-            content_type='application/json', **self._headers(Escenario.owner),
-        )
-        permisos = self.client.put(
-            f'/seguridad/usuario-cliente/{membresia_id}/permiso/', {'permisos': []},
-            content_type='application/json', **self._headers(Escenario.owner),
+        respuesta = self.client.post(
+            '/general/seguridad-usuario-modelo/',
+            {'usuario_id': Escenario.staff.pk, 'modelo': 10004, 'leer': True},
+            content_type='application/json', **self._headers(Escenario.owner, ESQUEMA),
         )
 
-        self.assertEqual((grupos.status_code, permisos.status_code), (400, 400))
-        self.assertTrue(self._membresia().is_superuser)
-        self.assertFalse(SegUsuarioClienteGrupo.objects.filter(usuario_cliente_id=membresia_id).exists())
+        self.assertEqual(respuesta.status_code, 400, respuesta.content)
+        self.assertIn('soporte', respuesta.json()['detail'])
+        with schema_context(ESQUEMA):
+            self.assertFalse(GenSeguridadUsuarioModelo.objects.filter(usuario_id=Escenario.staff.pk).exists())
 
     # ---- cerrarlo ----
 

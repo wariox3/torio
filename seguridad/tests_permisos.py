@@ -1,10 +1,13 @@
 """
 Permisos dentro de un contenedor (`docs/permisos.md`).
 
-La autorización vive en la membresía, en el público: `SegUsuarioCliente.is_superuser`,
-`SegUsuarioClienteGrupo` (con `heredar_permisos`) y `SegUsuarioClientePermiso`.
-`SegUsuario.has_perm()` la lee para el contenedor del header y `TienePermisoModelo`
-la exige en cada petición.
+Quién tiene todo sale de la membresía, en el público (`SegUsuarioCliente.propietario`,
+`administrador`, `soporte`). Lo que puede un miembro normal sale de las tablas del
+contenedor: `GenSeguridadUsuarioModelo` y los `GenSeguridadGrupoModelo` de sus
+`GenSeguridadUsuarioGrupo` para los modelos (`TienePermisoModelo`), y
+`GenSeguridadUsuarioPermiso`/`GenSeguridadGrupoPermiso` para las tarjetas
+(`TienePermisoSeguridad`). El menú y los pendientes salen de sus aplicaciones
+(`SegUsuarioClienteAplicacion`).
 
 Hace falta un contenedor real, con su schema migrado, porque las peticiones entran
 con `X-Tenant`. Se crea una sola vez para el módulo (`setUpModule`), igual que en
@@ -18,31 +21,54 @@ Correr solo esto:
     python manage.py test seguridad.tests_permisos
 """
 
+import json
 from datetime import timedelta
 
-from django.contrib.auth.models import Group, Permission
 from django.core.cache import cache
 from django.db import connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from django_tenants.utils import get_public_schema_name, schema_context, tenant_context
 from rest_framework_simplejwt.tokens import RefreshToken
 from tenant_users.permissions.models import UserTenantPermissions
 
 from contenedor.models import (
-    CtnCliente, CtnDominio, CtnPendiente, CtnPendienteTipo, CtnSuscripcion, CtnSuscripcionTipo,
+    CtnAplicacion,
+    CtnCliente,
+    CtnDominio,
+    CtnInvitacion,
+    CtnPendiente,
+    CtnPendienteTipo,
+    CtnSuscripcion,
+    CtnSuscripcionTipo,
 )
-from seguridad.models import (
-    SegUsuario, SegUsuarioCliente, SegUsuarioClienteGrupo, SegUsuarioClientePermiso,
+from general.models import (
+    GenModelo,
+    GenSeguridadGrupo,
+    GenSeguridadGrupoModelo,
+    GenSeguridadGrupoPermiso,
+    GenSeguridadPermiso,
+    GenSeguridadUsuarioGrupo,
+    GenSeguridadUsuarioModelo,
+    GenSeguridadUsuarioPermiso,
 )
+from seguridad.models import SegUsuario, SegUsuarioCliente, SegUsuarioClienteAplicacion
 
 ESQUEMA = 'permisos_membresia'
 RUTA_ITEM = '/general/item/'
 RUTA_CONTACTO = '/general/contacto/'
+RUTA_RESUMEN_NEGOCIO = '/general/tarjeta/resumen-negocio/?periodo=mes'
+RUTA_PERMISOS_USUARIO = '/general/seguridad-permiso/usuario/'
+ACCIONES = ('leer', 'crear', 'editar', 'eliminar')
+TODO = dict.fromkeys(ACCIONES, True)
+
+# La migración 0066 siembra las aplicaciones: 1 Venta, 2 Compra… 7 Contabilidad.
+VENTA, COMPRA, CONTABILIDAD = 1, 2, 7
 
 
-def _permiso(codename):
-    return Permission.objects.get(codename=codename, content_type__app_label='general')
+def _sin_search_path(consultas):
+    return [c['sql'] for c in consultas.captured_queries if not c['sql'].startswith('SET search_path')]
 
 
 class Escenario:
@@ -57,6 +83,16 @@ def _usuario(email):
         email=email, defaults={'is_active': True, 'is_verified': True},
     )
     return usuario
+
+
+def _cargar_catalogo(schema, archivo):
+    """El schema recién creado no tiene catálogos: se cargan del JSON los que hacen falta."""
+    with open(archivo) as fuente:
+        contenido = json.load(fuente)
+    modelo = {'general.GenModelo': GenModelo, 'general.GenSeguridadPermiso': GenSeguridadPermiso}[contenido['model']]
+    with schema_context(schema):
+        for fila in contenido['data']:
+            modelo.objects.get_or_create(id=fila['id'], defaults=fila)
 
 
 def setUpModule():
@@ -82,8 +118,10 @@ def setUpModule():
         )
         CtnCliente.objects.filter(pk=cliente.pk).update(suscripcion=suscripcion)
         cliente.refresh_from_db()
-        cliente.add_user(Escenario.owner, propietario=True, is_superuser=True)
+        cliente.add_user(Escenario.owner, propietario=True)
         Escenario.cliente = cliente
+    _cargar_catalogo(ESQUEMA, 'general/catalogos/15_modelo.json')
+    _cargar_catalogo(ESQUEMA, 'general/catalogos/23_seguridad_permiso.json')
 
 
 def tearDownModule():
@@ -100,29 +138,67 @@ def tearDownModule():
 
 
 class PermisosBase(TestCase):
+    """
+    Las filas del schema del contenedor no las revierte el `TestCase` (va por la
+    conexión, pero en otro schema que la prueba no limpia): se borran a mano.
+    """
 
     def setUp(self):
         cache.clear()
         self.addCleanup(connection.set_schema_to_public)
+        self.addCleanup(self._limpiar_contenedor)
         self.cliente = Escenario.cliente
-        # Grupos propios de la prueba: los del producto los crea `sincronizar_grupos`,
-        # que acá no corre, y así cada prueba sabe exactamente qué da cada grupo.
-        self.grupo_item = Group.objects.create(name='prueba_item')
-        self.grupo_item.permissions.set([_permiso('view_genitem'), _permiso('add_genitem')])
-        self.grupo_contacto = Group.objects.create(name='prueba_contacto')
-        self.grupo_contacto.permissions.set([_permiso('view_gencontacto')])
+
+    @staticmethod
+    def _limpiar_contenedor():
+        with schema_context(ESQUEMA):
+            for modelo in (
+                GenSeguridadUsuarioModelo, GenSeguridadUsuarioPermiso, GenSeguridadUsuarioGrupo,
+                GenSeguridadGrupoModelo, GenSeguridadGrupoPermiso, GenSeguridadGrupo,
+            ):
+                modelo.objects.all().delete()
 
     # ---- armado ----
 
-    def _miembro(self, email='miembro.permisos@ejemplo.com', grupos=(), permisos=(), **membresia):
+    @staticmethod
+    def _modelo(clase):
+        with schema_context(ESQUEMA):
+            return GenModelo.objects.get(clase=clase)
+
+    @staticmethod
+    def _permiso(app, codigo):
+        with schema_context(ESQUEMA):
+            return GenSeguridadPermiso.objects.get(app=app, tipo='T', codigo=codigo)
+
+    def _miembro(self, email='miembro.permisos@ejemplo.com', modelos=None, permisos=(), grupos=(),
+                 aplicaciones=(), **membresia):
+        """
+        `modelos`: {clase: {acción: bool}} propios del usuario. `permisos`: [(app,
+        código, permitir)] propios. `grupos`: [{'modelos': …, 'permisos': …}], cada uno
+        un `GenSeguridadGrupo` nuevo con esas filas.
+        """
         usuario = _usuario(email)
         fila = SegUsuarioCliente.objects.create(usuario=usuario, cliente=self.cliente, **membresia)
-        for grupo, heredar in grupos:
-            SegUsuarioClienteGrupo.objects.create(
-                usuario_cliente=fila, grupo=grupo, heredar_permisos=heredar,
-            )
-        for codename in permisos:
-            SegUsuarioClientePermiso.objects.create(usuario_cliente=fila, permiso=_permiso(codename))
+        for aplicacion_id in aplicaciones:
+            SegUsuarioClienteAplicacion.objects.create(usuario_cliente=fila, aplicacion_id=aplicacion_id)
+        with schema_context(ESQUEMA):
+            for clase, acciones in (modelos or {}).items():
+                GenSeguridadUsuarioModelo.objects.create(
+                    usuario_id=usuario.pk, modelo=self._modelo(clase), **acciones,
+                )
+            for app, codigo, permitir in permisos:
+                GenSeguridadUsuarioPermiso.objects.create(
+                    usuario_id=usuario.pk, permiso=self._permiso(app, codigo), permitir=permitir,
+                )
+            for indice, grupo_datos in enumerate(grupos):
+                grupo = GenSeguridadGrupo.objects.create(nombre=f'{email} {indice}')
+                GenSeguridadUsuarioGrupo.objects.create(usuario_id=usuario.pk, grupo=grupo)
+                for clase, acciones in grupo_datos.get('modelos', {}).items():
+                    GenSeguridadGrupoModelo.objects.create(grupo=grupo, modelo=self._modelo(clase), **acciones)
+                for app, codigo, permitir in grupo_datos.get('permisos', ()):
+                    GenSeguridadGrupoPermiso.objects.create(
+                        grupo=grupo, permiso=self._permiso(app, codigo), permitir=permitir,
+                    )
         return usuario, fila
 
     @staticmethod
@@ -140,65 +216,65 @@ class PermisosBase(TestCase):
             ruta, datos, content_type='application/json', **self._headers(usuario, tenant),
         )
 
-    def _put(self, ruta, datos, usuario):
-        return self.client.put(ruta, datos, content_type='application/json', **self._headers(usuario))
+    def _delete(self, ruta, usuario, tenant=ESQUEMA):
+        return self.client.delete(ruta, **self._headers(usuario, tenant))
 
 
 # --------------------------------------------------------------------------- #
-# La regla: superusuario, grupos que heredan y permisos personalizados se suman
+# La regla de los modelos: lo propio y lo de los grupos se suma
 # --------------------------------------------------------------------------- #
 
 class ReglaDePermisosTests(PermisosBase):
 
-    def test_sin_grupos_ni_permisos_no_puede_nada(self):
+    def test_sin_filas_no_puede_nada(self):
         usuario, _ = self._miembro()
 
         self.assertEqual(self._get(RUTA_ITEM, usuario).status_code, 403)
 
-    def test_un_grupo_que_hereda_da_sus_permisos_y_solo_esos(self):
-        usuario, _ = self._miembro(grupos=[(self.grupo_item, True)])
+    def test_cada_accion_es_un_metodo(self):
+        """leer → GET, crear → POST, editar → PATCH, eliminar → DELETE."""
+        for accion, (metodo, esperado) in {
+            'leer': ('get', 200), 'crear': ('post', 400), 'editar': ('patch', 404), 'eliminar': ('delete', 404),
+        }.items():
+            with self.subTest(accion=accion):
+                usuario, fila = self._miembro(f'{accion}.permisos@ejemplo.com', modelos={'GenItem': {accion: True}})
+                for otro, (otro_metodo, _) in {
+                    'leer': ('get', 0), 'crear': ('post', 0), 'editar': ('patch', 0), 'eliminar': ('delete', 0),
+                }.items():
+                    ruta = RUTA_ITEM if otro_metodo in ('get', 'post') else f'{RUTA_ITEM}999999/'
+                    respuesta = getattr(self.client, otro_metodo)(
+                        ruta, {}, content_type='application/json', **self._headers(usuario, ESQUEMA),
+                    )
+                    self.assertEqual(respuesta.status_code, esperado if otro == accion else 403, otro)
+                fila.delete()
+
+    def test_un_grupo_da_sus_modelos_y_solo_esos(self):
+        usuario, _ = self._miembro(grupos=[{'modelos': {'GenItem': {'leer': True, 'crear': True}}}])
 
         self.assertEqual(self._get(RUTA_ITEM, usuario).status_code, 200)
         creado = self._post(RUTA_ITEM, {'nombre': 'Item permitido'}, usuario)
         self.assertEqual(creado.status_code, 201, creado.content)
-        # El grupo no tiene `delete_genitem`.
-        borrar = self.client.delete(f'{RUTA_ITEM}{creado.json()["id"]}/', **self._headers(usuario, ESQUEMA))
-        self.assertEqual(borrar.status_code, 403)
-        # Ni permisos de otros modelos.
+        self.assertEqual(self._delete(f'{RUTA_ITEM}{creado.json()["id"]}/', usuario).status_code, 403)
         self.assertEqual(self._get(RUTA_CONTACTO, usuario).status_code, 403)
 
-    def test_un_grupo_que_no_hereda_no_da_ningun_permiso(self):
-        usuario, _ = self._miembro(grupos=[(self.grupo_item, False)])
-
-        self.assertEqual(self._get(RUTA_ITEM, usuario).status_code, 403)
-
-    def test_sin_heredar_vale_lo_personalizado(self):
-        usuario, _ = self._miembro(grupos=[(self.grupo_item, False)], permisos=['view_genitem'])
-
-        self.assertEqual(self._get(RUTA_ITEM, usuario).status_code, 200)
-        # `add_genitem` está en el grupo, pero el grupo no hereda y no se personalizó.
-        self.assertEqual(self._post(RUTA_ITEM, {'nombre': 'No'}, usuario).status_code, 403)
-
-    def test_un_permiso_personalizado_fuera_de_sus_grupos_tambien_vale(self):
-        usuario, _ = self._miembro(grupos=[(self.grupo_item, True)], permisos=['view_gencontacto'])
-
-        self.assertEqual(self._get(RUTA_CONTACTO, usuario).status_code, 200)
-
-    def test_los_permisos_se_suman_entre_grupos(self):
-        """Un grupo sin heredar no le quita a otro que hereda el mismo permiso."""
-        otro = Group.objects.create(name='prueba_item_ver')
-        otro.permissions.set([_permiso('view_genitem')])
-        usuario, _ = self._miembro(grupos=[(self.grupo_item, False), (otro, True)])
+    def test_un_false_no_quita_lo_que_da_otra_fila(self):
+        usuario, _ = self._miembro(
+            modelos={'GenItem': dict.fromkeys(ACCIONES, False)},
+            grupos=[{'modelos': {'GenItem': {'leer': True}}}, {'modelos': {'GenItem': {'leer': False}}}],
+        )
 
         self.assertEqual(self._get(RUTA_ITEM, usuario).status_code, 200)
 
-    def test_el_superusuario_puede_todo_sin_grupos(self):
-        usuario, _ = self._miembro(is_superuser=True)
+    def test_propietario_administrador_y_soporte_pueden_todo_sin_filas(self):
+        for marca in ('administrador', 'soporte'):
+            with self.subTest(marca=marca):
+                usuario, fila = self._miembro(f'{marca}.todo@ejemplo.com', **{marca: True})
+                self.assertEqual(self._get(RUTA_ITEM, usuario).status_code, 200)
+                self.assertEqual(self._get(RUTA_CONTACTO, usuario).status_code, 200)
+                fila.delete()
+        self.assertEqual(self._get(RUTA_ITEM, Escenario.owner).status_code, 200)
 
-        self.assertEqual(self._get(RUTA_ITEM, usuario).status_code, 200)
-        self.assertEqual(self._get(RUTA_CONTACTO, usuario).status_code, 200)
-
-    def test_userTenantPermissions_ya_no_autoriza(self):
+    def test_userTenantPermissions_no_autoriza(self):
         """Lo de la librería, aunque diga superusuario, no cuenta dentro del contenedor."""
         usuario, _ = self._miembro()
         with schema_context(ESQUEMA):
@@ -206,26 +282,49 @@ class ReglaDePermisosTests(PermisosBase):
 
         self.assertEqual(self._get(RUTA_ITEM, usuario).status_code, 403)
 
-    def test_lista_y_excel_exigen_solo_ver(self):
-        usuario, _ = self._miembro(permisos=['view_genitem'])
+    def test_las_filas_de_quien_ya_no_es_miembro_no_cuentan(self):
+        """`usuario_id` va sin FK: pueden quedar filas de alguien que salió."""
+        usuario, fila = self._miembro(modelos={'GenItem': TODO})
+        fila.delete()
+
+        self.assertEqual(self._get(RUTA_ITEM, usuario).status_code, 403)
+
+    def test_lista_y_excel_exigen_solo_leer(self):
+        usuario, _ = self._miembro(modelos={'GenItem': {'leer': True}})
 
         self.assertEqual(self._post(f'{RUTA_ITEM}lista/', {}, usuario).status_code, 200)
         self.assertEqual(self._post(f'{RUTA_ITEM}excel/', {}, usuario).status_code, 200)
-        # Crear sigue exigiendo `add_`.
         self.assertEqual(self._post(RUTA_ITEM, {'nombre': 'No'}, usuario).status_code, 403)
+
+    def test_seleccionar_no_exige_permiso(self):
+        usuario, _ = self._miembro()
+
+        self.assertEqual(self._get(f'{RUTA_ITEM}seleccionar/', usuario).status_code, 200)
+
+    def test_documento_no_valida_permisos(self):
+        """`GenModelo.CLASES_SIN_VALIDACION`: basta con ser miembro."""
+        usuario, _ = self._miembro()
+
+        self.assertEqual(self._post('/general/documento/lista/', {}, usuario).status_code, 200)
+        self.assertEqual(
+            self._post('/general/documento/lista/', {}, _usuario('ajeno.doc@ejemplo.com')).status_code, 403,
+        )
 
 
 class HasPermTests(PermisosBase):
     """`SegUsuario.has_perm` y compañía, sin pasar por una vista."""
 
     def test_calcula_una_vez_por_peticion(self):
-        usuario, _ = self._miembro(grupos=[(self.grupo_item, True)])
-        usuario = SegUsuario.objects.get(pk=usuario.pk)
+        self._miembro(modelos={'GenItem': {'leer': True, 'crear': True}})
+        usuario = SegUsuario.objects.get(email='miembro.permisos@ejemplo.com')
 
         with tenant_context(self.cliente):
-            with self.assertNumQueries(2):  # la membresía + los permisos
+            with CaptureQueriesContext(connection) as consultas:
                 self.assertTrue(usuario.has_perm('general.view_genitem'))
-            with self.assertNumQueries(0):
+            # La membresía + los permisos del contenedor. El `SET search_path` que
+            # django-tenants pone antes de cada una no es una consulta de datos.
+            self.assertEqual(len(_sin_search_path(consultas)), 2)
+            with CaptureQueriesContext(connection) as consultas:
                 self.assertTrue(usuario.has_perm('general.add_genitem'))
                 self.assertFalse(usuario.has_perm('general.delete_genitem'))
                 self.assertTrue(usuario.has_perms(['general.view_genitem', 'general.add_genitem']))
@@ -235,6 +334,7 @@ class HasPermTests(PermisosBase):
                     usuario.get_all_permissions(), {'general.view_genitem', 'general.add_genitem'},
                 )
                 self.assertFalse(usuario.is_superuser)
+            self.assertEqual(_sin_search_path(consultas), [])
 
     def test_sin_membresia_no_tiene_nada(self):
         usuario = SegUsuario.objects.get(pk=_usuario('ajeno.permisos@ejemplo.com').pk)
@@ -245,7 +345,7 @@ class HasPermTests(PermisosBase):
             self.assertEqual(usuario.get_all_permissions(), set())
 
     def test_inactivo_no_tiene_nada(self):
-        usuario, _ = self._miembro(is_superuser=True)
+        usuario, _ = self._miembro(administrador=True)
         SegUsuario.objects.filter(pk=usuario.pk).update(is_active=False)
         usuario = SegUsuario.objects.get(pk=usuario.pk)
 
@@ -253,8 +353,8 @@ class HasPermTests(PermisosBase):
             self.assertFalse(usuario.has_perm('general.view_genitem'))
             self.assertFalse(usuario.has_module_perms('general'))
 
-    def test_superusuario_tiene_todos_los_permisos(self):
-        usuario, _ = self._miembro(is_superuser=True)
+    def test_administrador_tiene_todos_los_permisos(self):
+        usuario, _ = self._miembro(administrador=True)
         usuario = SegUsuario.objects.get(pk=usuario.pk)
 
         with tenant_context(self.cliente):
@@ -264,265 +364,177 @@ class HasPermTests(PermisosBase):
 
     def test_en_el_publico_se_comporta_como_la_libreria(self):
         """Ahí `is_staff`/`is_superuser` son de la plataforma, no de un contenedor."""
-        usuario, _ = self._miembro(is_superuser=True)
+        usuario, _ = self._miembro(administrador=True)
         UserTenantPermissions.objects.create(profile=usuario, is_staff=True)
         usuario = SegUsuario.objects.get(pk=usuario.pk)
 
         self.assertTrue(usuario.is_staff)
-        # Ser superusuario de un contenedor no lo hace superusuario de la plataforma.
+        # Administrar un contenedor no lo hace superusuario de la plataforma.
         self.assertFalse(usuario.is_superuser)
 
 
 # --------------------------------------------------------------------------- #
-# GET/PUT /seguridad/usuario-cliente/<id>/grupo/ y /permiso/
+# Tarjetas: `TienePermisoSeguridad`
 # --------------------------------------------------------------------------- #
 
-class EditarGruposTests(PermisosBase):
+class PermisoDeTarjetaTests(PermisosBase):
 
-    def _ruta(self, fila):
-        return f'/seguridad/usuario-cliente/{fila.id}/grupo/'
+    def test_sin_el_permiso_403_sin_permisos(self):
+        usuario, _ = self._miembro()
 
-    def test_el_owner_los_reemplaza_con_ids_y_con_objetos(self):
-        _, fila = self._miembro(grupos=[(self.grupo_contacto, True)])
-
-        respuesta = self._put(self._ruta(fila), {'grupos': [
-            self.grupo_item.id, {'grupo': self.grupo_contacto.id, 'heredar_permisos': False},
-        ]}, Escenario.owner)
-
-        self.assertEqual(respuesta.status_code, 200, respuesta.content)
-        por_grupo = {g['grupo_id']: g for g in respuesta.json()}
-        self.assertEqual(
-            (por_grupo[self.grupo_item.id]['activo'], por_grupo[self.grupo_item.id]['heredar_permisos']),
-            (True, True),
-        )
-        self.assertEqual(por_grupo[self.grupo_contacto.id]['heredar_permisos'], False)
-        self.assertEqual(
-            dict(fila.grupos.values_list('grupo_id', 'heredar_permisos')),
-            {self.grupo_item.id: True, self.grupo_contacto.id: False},
-        )
-
-    def test_una_lista_vacia_los_quita_y_el_get_muestra_los_inactivos(self):
-        _, fila = self._miembro(grupos=[(self.grupo_item, True)])
-
-        self.assertEqual(self._put(self._ruta(fila), {'grupos': []}, Escenario.owner).status_code, 200)
-
-        self.assertFalse(fila.grupos.exists())
-        [del_item] = [g for g in self._get(self._ruta(fila), Escenario.owner, tenant=None).json()
-                      if g['grupo_id'] == self.grupo_item.id]
-        self.assertEqual((del_item['activo'], del_item['heredar_permisos']), (False, None))
-
-    def test_otro_miembro_no_los_edita(self):
-        usuario, fila = self._miembro()
-
-        respuesta = self._put(self._ruta(fila), {'grupos': [self.grupo_item.id]}, usuario)
+        respuesta = self._get(RUTA_RESUMEN_NEGOCIO, usuario)
 
         self.assertEqual(respuesta.status_code, 403)
-        self.assertFalse(fila.grupos.exists())
+        self.assertEqual(respuesta.json()['detail'], 'Sin permisos.')
 
-    def test_a_soporte_no_se_le_editan(self):
-        _, fila = self._miembro(soporte=True, is_superuser=True)
-
-        self.assertEqual(self._put(self._ruta(fila), {'grupos': []}, Escenario.owner).status_code, 400)
-
-    def test_datos_invalidos_400_con_detail(self):
-        _, fila = self._miembro()
+    def test_lo_da_la_fila_propia_o_la_del_grupo_con_permitir(self):
         casos = {
-            'no es lista': {'grupos': 5},
-            'falta': {},
-            'bool': {'grupos': [True]},
-            'heredar no bool': {'grupos': [{'grupo': self.grupo_item.id, 'heredar_permisos': 'si'}]},
-            'repetido': {'grupos': [self.grupo_item.id, {'grupo': self.grupo_item.id}]},
-            'inexistente': {'grupos': [999999]},
+            'propia': {'permisos': [('general', 'resumen_negocio', True)]},
+            'grupo': {'grupos': [{'permisos': [('general', 'resumen_negocio', True)]}]},
         }
-        for caso, datos in casos.items():
-            with self.subTest(caso):
-                respuesta = self._put(self._ruta(fila), datos, Escenario.owner)
-                self.assertEqual(respuesta.status_code, 400, respuesta.content)
-                self.assertIsInstance(respuesta.json()['detail'], str)
-        self.assertFalse(fila.grupos.exists())
+        for caso, filas in casos.items():
+            with self.subTest(caso=caso):
+                usuario, fila = self._miembro(f'{caso}.tarjeta@ejemplo.com', **filas)
+                self.assertEqual(self._get(RUTA_RESUMEN_NEGOCIO, usuario).status_code, 200)
+                fila.delete()
 
-    def test_una_membresia_de_otro_contenedor_no_se_encuentra(self):
-        _, fila = self._miembro()
-        ajeno = _usuario('ajeno.grupos@ejemplo.com')
+    def test_permitir_false_no_lo_da(self):
+        usuario, _ = self._miembro(
+            permisos=[('general', 'resumen_negocio', False)],
+            grupos=[{'permisos': [('general', 'resumen_negocio', False)]}],
+        )
 
-        self.assertEqual(self._get(self._ruta(fila), ajeno, tenant=None).status_code, 404)
-        self.assertEqual(self._put(self._ruta(fila), {'grupos': []}, ajeno).status_code, 404)
+        self.assertEqual(self._get(RUTA_RESUMEN_NEGOCIO, usuario).status_code, 403)
 
-    def test_un_cambio_se_ve_en_la_peticion_siguiente(self):
-        usuario, fila = self._miembro()
-        self.assertEqual(self._get(RUTA_ITEM, usuario).status_code, 403)
+    def test_el_permiso_de_una_tarjeta_no_abre_otra(self):
+        usuario, _ = self._miembro(permisos=[('cartera', 'resumen', True)])
 
-        self._put(self._ruta(fila), {'grupos': [self.grupo_item.id]}, Escenario.owner)
+        self.assertEqual(self._get('/cartera/tarjeta/resumen/', usuario).status_code, 200)
+        self.assertEqual(self._get('/tesoreria/tarjeta/resumen/', usuario).status_code, 403)
+        self.assertEqual(self._get(RUTA_RESUMEN_NEGOCIO, usuario).status_code, 403)
 
-        self.assertEqual(self._get(RUTA_ITEM, usuario).status_code, 200)
+    def test_quien_tiene_todo_las_ve_sin_filas(self):
+        self.assertEqual(self._get(RUTA_RESUMEN_NEGOCIO, Escenario.owner).status_code, 200)
 
 
-class EditarPermisosTests(PermisosBase):
+class PermisosDelUsuarioTests(PermisosBase):
+    """`GET /general/seguridad-permiso/usuario/`."""
 
-    def _ruta(self, fila):
-        return f'/seguridad/usuario-cliente/{fila.id}/permiso/'
+    def test_suma_lo_propio_y_lo_de_los_grupos(self):
+        usuario, _ = self._miembro(
+            modelos={'GenItem': {'leer': True}, 'GenContacto': dict.fromkeys(ACCIONES, False)},
+            permisos=[('general', 'resumen_negocio', True), ('venta', 'resumen', False)],
+            grupos=[{
+                'modelos': {'GenItem': {'eliminar': True}},
+                'permisos': [('cartera', 'resumen', True), ('general', 'resumen_negocio', True)],
+            }],
+        )
 
-    def test_el_owner_los_reemplaza(self):
-        _, fila = self._miembro(permisos=['view_gencontacto'])
-        ver_item = _permiso('view_genitem')
+        datos = self._get(RUTA_PERMISOS_USUARIO, usuario).json()
 
-        respuesta = self._put(self._ruta(fila), {'permisos': [ver_item.id]}, Escenario.owner)
-
-        self.assertEqual(respuesta.status_code, 200, respuesta.content)
-        [unico] = respuesta.json()
+        self.assertIs(datos['todo'], False)
+        por_clase = {fila['modelo_clase']: fila for fila in datos['modelos']}
+        # Un modelo con todo en false no sale; los documentos salen con todo porque no validan.
+        self.assertEqual(set(por_clase), {'GenItem', 'GenDocumento'})
         self.assertEqual(
-            (unico['permiso_id'], unico['codename'], unico['app_label'], unico['modelo']),
-            (ver_item.id, 'view_genitem', 'general', 'genitem'),
+            {accion: por_clase['GenItem'][accion] for accion in ACCIONES},
+            {'leer': True, 'crear': False, 'editar': False, 'eliminar': True},
         )
-        self.assertEqual(list(fila.permisos.values_list('permiso_id', flat=True)), [ver_item.id])
+        self.assertEqual(
+            sorted((p['app'], p['codigo']) for p in datos['permisos']),
+            [('cartera', 'resumen'), ('general', 'resumen_negocio')],
+        )
 
-    def test_una_lista_vacia_los_quita(self):
-        _, fila = self._miembro(permisos=['view_genitem'])
+    def test_quien_tiene_todo_recibe_todo(self):
+        datos = self._get(RUTA_PERMISOS_USUARIO, Escenario.owner).json()
 
-        self.assertEqual(self._put(self._ruta(fila), {'permisos': []}, Escenario.owner).json(), [])
-        self.assertFalse(fila.permisos.exists())
+        with schema_context(ESQUEMA):
+            modelos = GenModelo.objects.filter(tipo__in=GenModelo.TIPOS_CON_PERMISO).count()
+            permisos = GenSeguridadPermiso.objects.count()
+        self.assertIs(datos['todo'], True)
+        self.assertEqual(len(datos['modelos']), modelos)
+        self.assertTrue(all(fila[accion] for fila in datos['modelos'] for accion in ACCIONES))
+        self.assertEqual(len(datos['permisos']), permisos)
 
-    def test_otro_miembro_no_los_edita_pero_si_los_ve(self):
-        usuario, fila = self._miembro(permisos=['view_genitem'])
-
-        self.assertEqual(self._put(self._ruta(fila), {'permisos': []}, usuario).status_code, 403)
-        self.assertEqual(len(self._get(self._ruta(fila), usuario, tenant=None).json()), 1)
-
-    def test_a_soporte_no_se_le_editan(self):
-        _, fila = self._miembro(soporte=True, is_superuser=True)
-
-        self.assertEqual(self._put(self._ruta(fila), {'permisos': []}, Escenario.owner).status_code, 400)
-
-    def test_datos_invalidos_400_con_detail(self):
-        _, fila = self._miembro()
-        for caso, datos in {
-            'no es lista': {'permisos': 'view_genitem'},
-            'bool': {'permisos': [False]},
-            'inexistente': {'permisos': [999999]},
-        }.items():
-            with self.subTest(caso):
-                respuesta = self._put(self._ruta(fila), datos, Escenario.owner)
-                self.assertEqual(respuesta.status_code, 400, respuesta.content)
-                self.assertIsInstance(respuesta.json()['detail'], str)
+    def test_sin_x_tenant_no_existe(self):
+        self.assertEqual(self._get(RUTA_PERMISOS_USUARIO, Escenario.owner, tenant=None).status_code, 404)
 
 
 # --------------------------------------------------------------------------- #
-# /seguridad/usuario-cliente-permiso/
+# /general/seguridad-usuario-modelo/: quién administra los permisos
 # --------------------------------------------------------------------------- #
 
-RUTA_USUARIO_CLIENTE_PERMISO = '/seguridad/usuario-cliente-permiso/'
+class AdministrarPermisosTests(PermisosBase):
 
+    RUTA = '/general/seguridad-usuario-modelo/'
 
-class UsuarioClientePermisoTests(PermisosBase):
+    def _crear(self, usuario_destino, quien):
+        return self._post(self.RUTA, {
+            'usuario_id': usuario_destino.pk, 'modelo': self._modelo('GenItem').pk, 'leer': True,
+        }, quien)
 
-    def _crear(self, fila, codename, usuario):
-        return self._post(RUTA_USUARIO_CLIENTE_PERMISO, {
-            'usuario_cliente_id': fila.id, 'permiso_id': _permiso(codename).id,
-        }, usuario, tenant=None)
-
-    def _borrar(self, fila_permiso_id, usuario):
-        return self.client.delete(
-            f'{RUTA_USUARIO_CLIENTE_PERMISO}{fila_permiso_id}/', **self._headers(usuario),
-        )
-
-    def test_el_owner_agrega_uno_y_vale_en_la_peticion_siguiente(self):
-        usuario, fila = self._miembro()
+    def test_el_administrador_lo_da_y_vale_en_la_peticion_siguiente(self):
+        usuario, _ = self._miembro()
+        admin, _ = self._miembro('admin.permisos@ejemplo.com', administrador=True)
         self.assertEqual(self._get(RUTA_ITEM, usuario).status_code, 403)
 
-        respuesta = self._crear(fila, 'view_genitem', Escenario.owner)
+        respuesta = self._crear(usuario, admin)
 
         self.assertEqual(respuesta.status_code, 201, respuesta.content)
-        datos = respuesta.json()
-        self.assertEqual(
-            (datos['usuario_cliente_id'], datos['permiso_codename'],
-             datos['permiso_content_type_app_label'], datos['permiso_content_type_model']),
-            (fila.id, 'view_genitem', 'general', 'genitem'),
-        )
         self.assertEqual(self._get(RUTA_ITEM, usuario).status_code, 200)
 
-    def test_lista_los_del_miembro_y_exige_usuario_cliente_id(self):
-        usuario, fila = self._miembro(permisos=['view_genitem', 'view_gencontacto'])
+    def test_un_miembro_lo_lee_pero_no_lo_escribe(self):
+        usuario, _ = self._miembro(modelos={'GenItem': TODO})
 
-        respuesta = self._get(
-            RUTA_USUARIO_CLIENTE_PERMISO, usuario, tenant=None, data={'usuario_cliente_id': fila.id},
-        )
-        sin_id = self._get(RUTA_USUARIO_CLIENTE_PERMISO, usuario, tenant=None)
+        self.assertEqual(self._get(self.RUTA, usuario).status_code, 200)
+        self.assertEqual(self._crear(usuario, usuario).status_code, 403)
 
-        self.assertEqual(respuesta.status_code, 200, respuesta.content)
-        self.assertEqual(
-            sorted(p['permiso_codename'] for p in respuesta.json()['results']),
-            ['view_gencontacto', 'view_genitem'],
-        )
-        self.assertEqual(sin_id.status_code, 400)
-        self.assertIsInstance(sin_id.json()['detail'], str)
+    def test_soporte_no_lo_escribe_ni_se_le_escribe(self):
+        staff, _ = self._miembro('soporte.permisos@ejemplo.com', soporte=True)
+        usuario, _ = self._miembro()
 
-    def test_el_owner_quita_uno(self):
-        usuario, fila = self._miembro(permisos=['view_genitem'])
-        fila_permiso = fila.permisos.get()
-
-        self.assertEqual(self._borrar(fila_permiso.id, Escenario.owner).status_code, 204)
-
-        self.assertFalse(fila.permisos.exists())
-        self.assertEqual(self._get(RUTA_ITEM, usuario).status_code, 403)
-
-    def test_otro_miembro_no_agrega_ni_quita(self):
-        usuario, fila = self._miembro(permisos=['view_genitem'])
-
-        self.assertEqual(self._crear(fila, 'view_gencontacto', usuario).status_code, 403)
-        self.assertEqual(self._borrar(fila.permisos.get().id, usuario).status_code, 403)
-        self.assertEqual(fila.permisos.count(), 1)
-
-    def test_a_soporte_no_se_le_tocan(self):
-        _, fila = self._miembro(soporte=True, is_superuser=True)
-        SegUsuarioClientePermiso.objects.create(usuario_cliente=fila, permiso=_permiso('view_genitem'))
-
-        self.assertEqual(self._crear(fila, 'view_gencontacto', Escenario.owner).status_code, 400)
-        self.assertEqual(self._borrar(fila.permisos.get().id, Escenario.owner).status_code, 400)
-
-    def test_un_contenedor_ajeno_no_se_encuentra(self):
-        _, fila = self._miembro(permisos=['view_genitem'])
-        ajeno = _usuario('ajeno.ucpermiso@ejemplo.com')
-
-        listado = self._get(
-            RUTA_USUARIO_CLIENTE_PERMISO, ajeno, tenant=None, data={'usuario_cliente_id': fila.id},
-        )
-        self.assertEqual(listado.json()['results'], [])
-        self.assertEqual(self._crear(fila, 'view_gencontacto', ajeno).status_code, 404)
-        self.assertEqual(self._borrar(fila.permisos.get().id, ajeno).status_code, 404)
+        self.assertEqual(self._crear(usuario, staff).status_code, 403)
+        respuesta = self._crear(staff, Escenario.owner)
+        self.assertEqual(respuesta.status_code, 400)
+        self.assertIn('soporte', respuesta.json()['detail'])
 
     def test_datos_invalidos_400_con_detail(self):
-        _, fila = self._miembro(permisos=['view_genitem'])
-        de_seguridad = Permission.objects.filter(content_type__app_label='seguridad').first()
+        usuario, _ = self._miembro(modelos={'GenItem': {'leer': True}})
         casos = {
-            'falta permiso': {'usuario_cliente_id': fila.id},
-            'bool': {'usuario_cliente_id': fila.id, 'permiso_id': True},
-            'inexistente': {'usuario_cliente_id': fila.id, 'permiso_id': 999999},
-            'no asignable': {'usuario_cliente_id': fila.id, 'permiso_id': de_seguridad.id},
-            'repetido': {'usuario_cliente_id': fila.id, 'permiso_id': _permiso('view_genitem').id},
+            'no es miembro': {'usuario_id': _usuario('ajeno.admin@ejemplo.com').pk, 'modelo': 10004},
+            'repetido': {'usuario_id': usuario.pk, 'modelo': 10004},
+            'catálogo': {'usuario_id': usuario.pk, 'modelo': self._modelo('GenPais').pk},
         }
         for caso, datos in casos.items():
             with self.subTest(caso):
-                respuesta = self._post(RUTA_USUARIO_CLIENTE_PERMISO, datos, Escenario.owner, tenant=None)
+                respuesta = self._post(self.RUTA, datos, Escenario.owner)
                 self.assertEqual(respuesta.status_code, 400, respuesta.content)
                 self.assertIsInstance(respuesta.json()['detail'], str)
-        self.assertEqual(fila.permisos.count(), 1)
 
+
+# --------------------------------------------------------------------------- #
+# La membresía: entrar, salir, menú
+# --------------------------------------------------------------------------- #
 
 class MembresiaTests(PermisosBase):
 
-    def test_salir_del_contenedor_borra_sus_grupos_y_permisos(self):
-        _, fila = self._miembro(grupos=[(self.grupo_item, True)], permisos=['view_gencontacto'])
-
-        respuesta = self.client.delete(
-            f'/seguridad/usuario-cliente/{fila.id}/', **self._headers(Escenario.owner),
+    def test_salir_del_contenedor_borra_sus_permisos_del_contenedor(self):
+        usuario, fila = self._miembro(
+            modelos={'GenItem': TODO}, permisos=[('general', 'resumen_negocio', True)],
+            grupos=[{'modelos': {'GenContacto': TODO}}],
         )
 
+        respuesta = self._delete(f'/seguridad/usuario-cliente/{fila.id}/', Escenario.owner, tenant=None)
+
         self.assertEqual(respuesta.status_code, 204, respuesta.content)
-        self.assertFalse(SegUsuarioClienteGrupo.objects.filter(usuario_cliente_id=fila.id).exists())
-        self.assertFalse(SegUsuarioClientePermiso.objects.filter(usuario_cliente_id=fila.id).exists())
+        with schema_context(ESQUEMA):
+            for modelo in (GenSeguridadUsuarioModelo, GenSeguridadUsuarioPermiso, GenSeguridadUsuarioGrupo):
+                self.assertFalse(modelo.objects.filter(usuario_id=usuario.pk).exists(), modelo.__name__)
+            # El grupo es de la empresa: queda.
+            self.assertTrue(GenSeguridadGrupo.objects.exists())
 
     def test_eliminar_la_cuenta_la_saca_del_contenedor(self):
-        usuario, fila = self._miembro('eliminar.permisos@ejemplo.com', grupos=[(self.grupo_item, True)])
+        usuario, fila = self._miembro('eliminar.permisos@ejemplo.com', modelos={'GenItem': TODO})
         usuario.set_password('clave-de-prueba-123')
         usuario.save()
         with schema_context(ESQUEMA):
@@ -536,30 +548,26 @@ class MembresiaTests(PermisosBase):
         self.assertEqual(respuesta.status_code, 204, respuesta.content)
         self.assertFalse(SegUsuario.objects.filter(pk=usuario.pk).exists())
         self.assertFalse(SegUsuarioCliente.objects.filter(pk=fila.pk).exists())
-        self.assertFalse(SegUsuarioClienteGrupo.objects.filter(usuario_cliente_id=fila.pk).exists())
         with schema_context(ESQUEMA):
             self.assertFalse(UserTenantPermissions.objects.filter(profile_id=usuario.pk).exists())
 
-    def test_lista_usuario_trae_superusuario_y_grupos(self):
-        usuario, _ = self._miembro(grupos=[(self.grupo_item, False)])
+    def test_lista_usuario_trae_superusuario_y_aplicaciones(self):
+        usuario, _ = self._miembro(aplicaciones=[VENTA, CONTABILIDAD])
 
-        respuesta = self._get('/contenedor/cliente/lista-usuario/', usuario, tenant=None)
-        del_owner = self._get('/contenedor/cliente/lista-usuario/', Escenario.owner, tenant=None)
+        [propia] = self._get('/contenedor/cliente/lista-usuario/', usuario, tenant=None).json()['results']
+        [la_del_owner] = self._get('/contenedor/cliente/lista-usuario/', Escenario.owner, tenant=None).json()['results']
 
-        [propia] = respuesta.json()['results']
-        self.assertEqual((propia['is_superuser'], propia['grupos']), (False, [self.grupo_item.id]))
-        [la_del_owner] = del_owner.json()['results']
+        self.assertEqual((propia['is_superuser'], sorted(propia['aplicaciones'])), (False, [VENTA, CONTABILIDAD]))
+        self.assertNotIn('grupos', propia)
         self.assertIs(la_del_owner['is_superuser'], True)
 
-    def test_add_user_guarda_superusuario_y_grupos_en_la_membresia(self):
+    def test_add_user_guarda_las_aplicaciones_en_la_membresia(self):
         usuario = _usuario('nuevo.permisos@ejemplo.com')
 
-        fila = self.cliente.add_user(usuario, grupos=[self.grupo_item])
+        fila = self.cliente.add_user(usuario, aplicaciones=[CtnAplicacion.objects.get(pk=VENTA)])
 
-        self.assertFalse(fila.is_superuser)
-        self.assertEqual(
-            list(fila.grupos.values_list('grupo_id', 'heredar_permisos')), [(self.grupo_item.id, True)],
-        )
+        self.assertFalse(self.cliente.es_superusuario(usuario))
+        self.assertEqual(list(fila.aplicaciones.values_list('aplicacion_id', flat=True)), [VENTA])
         with schema_context(ESQUEMA):
             permisos = UserTenantPermissions.objects.get(profile=usuario)
             self.assertFalse(permisos.is_superuser)
@@ -567,11 +575,56 @@ class MembresiaTests(PermisosBase):
 
     def test_es_superusuario_lee_la_membresia_y_excluye_soporte(self):
         normal, _ = self._miembro('normal.permisos@ejemplo.com')
-        soporte, _ = self._miembro('soporte.permisos@ejemplo.com', soporte=True, is_superuser=True)
+        admin, _ = self._miembro('admin.super@ejemplo.com', administrador=True)
+        soporte, _ = self._miembro('soporte.super@ejemplo.com', soporte=True)
 
         self.assertTrue(self.cliente.es_superusuario(Escenario.owner))
+        self.assertTrue(self.cliente.es_superusuario(admin))
         self.assertFalse(self.cliente.es_superusuario(normal))
         self.assertFalse(self.cliente.es_superusuario(soporte))
+
+
+class AceptarInvitacionTests(PermisosBase):
+    """Al aceptar, las aplicaciones pasan a la membresía y sus modelos al contenedor."""
+
+    def _aceptar(self, aplicaciones):
+        invitado = _usuario('invitado.permisos@ejemplo.com')
+        invitacion = CtnInvitacion.objects.create(
+            cliente=self.cliente, usuario=Escenario.owner, usuario_invitado=invitado,
+        )
+        invitacion.aplicaciones.set(aplicaciones)
+        respuesta = self._post(f'/contenedor/invitacion/{invitacion.pk}/aceptar/', {}, invitado, tenant=None)
+        self.assertEqual(respuesta.status_code, 200, respuesta.content)
+        return invitado
+
+    @staticmethod
+    def _plantilla(aplicacion_id):
+        with open('general/plantilla_seguridad/seguridad_usuario_modelo.json') as fuente:
+            return {fila['modelo_id'] for fila in json.load(fuente) if fila['aplicacion_id'] == aplicacion_id}
+
+    def test_copia_las_aplicaciones_y_los_modelos_de_la_plantilla(self):
+        invitado = self._aceptar([CONTABILIDAD])
+
+        membresia = SegUsuarioCliente.objects.get(usuario=invitado, cliente=self.cliente)
+        self.assertEqual(list(membresia.aplicaciones.values_list('aplicacion_id', flat=True)), [CONTABILIDAD])
+        with schema_context(ESQUEMA):
+            modelos = set(
+                GenSeguridadUsuarioModelo.objects.filter(usuario_id=invitado.pk).values_list('modelo_id', flat=True)
+            )
+        self.assertEqual(modelos, self._plantilla(CONTABILIDAD))
+        # Ningún grupo: los permisos son solo los suyos.
+        with schema_context(ESQUEMA):
+            self.assertFalse(GenSeguridadUsuarioGrupo.objects.filter(usuario_id=invitado.pk).exists())
+
+    def test_un_modelo_en_varias_aplicaciones_queda_en_una_fila(self):
+        invitado = self._aceptar([VENTA, COMPRA])
+
+        with schema_context(ESQUEMA):
+            modelos = list(
+                GenSeguridadUsuarioModelo.objects.filter(usuario_id=invitado.pk).values_list('modelo_id', flat=True)
+            )
+        self.assertEqual(len(modelos), len(set(modelos)))
+        self.assertEqual(set(modelos), self._plantilla(VENTA) | self._plantilla(COMPRA))
 
 
 # --------------------------------------------------------------------------- #
@@ -582,7 +635,7 @@ class PendientesVisiblesTests(PermisosBase):
 
     def setUp(self):
         super().setUp()
-        self.tipo = CtnPendienteTipo.objects.create(id=901, nombre='Prueba', grupo=self.grupo_item)
+        self.tipo = CtnPendienteTipo.objects.create(id=901, nombre='Prueba', aplicacion_id=CONTABILIDAD)
         CtnPendiente.objects.create(
             cliente=self.cliente, pendiente_tipo=self.tipo, mensaje='Hay 2 cosas', cantidad=2,
         )
@@ -590,20 +643,21 @@ class PendientesVisiblesTests(PermisosBase):
     def _pendientes(self, usuario, **params):
         return self.client.get('/contenedor/pendiente/', params, **self._headers(usuario))
 
-    def test_lo_ve_quien_tiene_el_grupo_herede_o_no(self):
-        for heredar in (True, False):
-            with self.subTest(heredar=heredar):
-                usuario, _ = self._miembro(f'grupo{heredar}.pend@ejemplo.com', grupos=[(self.grupo_item, heredar)])
-                [pendiente] = self._pendientes(usuario).json()
-                self.assertEqual(
-                    (pendiente['cantidad'], pendiente['pendiente_tipo_grupo_id']), (2, self.grupo_item.id),
-                )
+    def test_lo_ve_quien_tiene_la_aplicacion(self):
+        usuario, _ = self._miembro(aplicaciones=[CONTABILIDAD])
 
-    def test_lo_ve_el_superusuario(self):
+        [pendiente] = self._pendientes(usuario).json()
+
+        self.assertEqual(
+            (pendiente['cantidad'], pendiente['pendiente_tipo_aplicacion_id']), (2, CONTABILIDAD),
+        )
+
+    def test_lo_ve_quien_tiene_todo(self):
         self.assertEqual(len(self._pendientes(Escenario.owner).json()), 1)
 
-    def test_no_lo_ve_quien_no_tiene_el_grupo(self):
-        usuario, _ = self._miembro(grupos=[(self.grupo_contacto, True)], permisos=['view_genitem'])
+    def test_no_lo_ve_quien_no_tiene_la_aplicacion(self):
+        """Los permisos de modelo no cuentan: los pendientes van por aplicación."""
+        usuario, _ = self._miembro(aplicaciones=[VENTA], modelos={'ConPeriodo': TODO})
 
         self.assertEqual(self._pendientes(usuario).json(), [])
 

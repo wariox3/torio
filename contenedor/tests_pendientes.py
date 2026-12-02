@@ -11,7 +11,6 @@ import io
 from datetime import date, timedelta
 from unittest import mock
 
-from django.contrib.auth.models import Group
 from django.core.management import call_command
 from django.utils import timezone
 from django_tenants.test.cases import TenantTestCase
@@ -75,8 +74,10 @@ class AnalizarPendientesTests(TenantTestCase):
         # comando siempre usa la de hoy.
         self.anterior = hoy.replace(day=1) - timedelta(days=1)
         with schema_context(get_public_schema_name()):
-            grupo = Group.objects.create(name='prueba_contabilidad')
-            self.tipo = CtnPendienteTipo.objects.create(id=1, nombre='Periodo anterior abierto', grupo=grupo)
+            # La migración 0066 siembra las aplicaciones; 7 es Contabilidad.
+            self.tipo = CtnPendienteTipo.objects.create(
+                id=1, nombre='Periodo anterior abierto', aplicacion_id=7,
+            )
             plan = CtnSuscripcionTipo.objects.create(
                 id=94, nombre='Plan pendientes', precio=0, suscripcion_categoria_id=94,
             )

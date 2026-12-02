@@ -26,15 +26,17 @@ from contabilidad.models import (
 )
 from contabilidad.serializers import ConActivoImportarSerializer, ConActivoSerializer
 from contabilidad.servicios import balance, depreciacion
-from contabilidad.servicios import tablero as tablero_servicio
+from contabilidad.servicios import tarjeta as tarjeta_servicio
 from contabilidad.servicios import movimiento as movimiento_servicio
 from contabilidad.servicios.movimiento import analizar_inconsistencias
 from contabilidad.views.comprobante import ConComprobanteViewSet
 from contabilidad.views.cuenta import ConCuentaViewSet
 from contabilidad.views.inconsistencia import ConInconsistenciaViewSet
 from contabilidad.views.periodo import ConPeriodoViewSet
-from contabilidad.views.movimiento_informe_especial import ConMovimientoInformeEspecialViewSet
-from contabilidad.views.tablero import ConTableroViewSet
+from contabilidad.views.movimiento_informe_base import ConMovimientoInformeBaseViewSet
+from contabilidad.views.movimiento_informe_resultado import ConMovimientoInformeResultadoViewSet
+from contabilidad.views.movimiento_informe_situacion import ConMovimientoInformeSituacionViewSet
+from contabilidad.views.tarjeta import ConTarjetaViewSet
 from general.models import (
     GenCiudad,
     GenConfiguracion,
@@ -302,11 +304,23 @@ class SeleccionarComprobanteTests(TenantTestCase):
         self.assertEqual(self._seleccionar({'permite_asiento': 'true', 'search': 'VEN'}), [])
 
 
-class _MovimientoInformeViewSinPermisos(ConMovimientoInformeEspecialViewSet):
+def _sin_permisos(viewset):
     """Variante de la vista sin auth/permiso/throttle para probar los actions aislados."""
-    authentication_classes = []
-    permission_classes = [permissions.AllowAny]
-    throttle_classes = []
+    return type(f'{viewset.__name__}SinPermisos', (viewset,), {
+        'authentication_classes': [],
+        'permission_classes': [permissions.AllowAny],
+        'throttle_classes': [],
+    })
+
+
+# Dónde se sirve cada informe desde que se repartió `movimiento-informe-especial`
+# (2026-11-09): el estado de resultados y el de situación financiera tienen su vista,
+# con `informe` base o formal; los demás van por `movimiento-informe-base`.
+_VISTAS_INFORME = {
+    'estado_resultados': (ConMovimientoInformeResultadoViewSet, 'movimiento-informe-resultado', 'base'),
+    'estado_resultados_formal': (ConMovimientoInformeResultadoViewSet, 'movimiento-informe-resultado', 'formal'),
+    'estado_situacion_financiera': (ConMovimientoInformeSituacionViewSet, 'movimiento-informe-situacion', 'base'),
+}
 
 
 class _InformeBase(TenantTestCase):
@@ -387,18 +401,20 @@ class _InformeBase(TenantTestCase):
         )
 
     def _post(self, accion, **payload):
-        payload.setdefault('informe', self.informe)
+        viewset, ruta, clave = _VISTAS_INFORME.get(
+            self.informe, (ConMovimientoInformeBaseViewSet, 'movimiento-informe-base', self.informe),
+        )
+        payload.setdefault('informe', clave)
         payload.setdefault('fecha_desde', '2026-01-01')
         payload.setdefault('fecha_hasta', '2026-01-31')
-        request = APIRequestFactory().post(
-            f'/contabilidad/movimiento-informe-especial/{accion}/', payload, format='json',
-        )
-        return _MovimientoInformeViewSinPermisos.as_view({'post': accion})(request)
+        request = APIRequestFactory().post(f'/contabilidad/{ruta}/{accion}/', payload, format='json')
+        return _sin_permisos(viewset).as_view({'post': accion})(request)
 
     def _lista(self, **payload):
         response = self._post('lista', **payload)
         self.assertEqual(response.status_code, 200)
-        return response.data['results']
+        # Los estados (resultado y situación) no paginan: responden la lista directa.
+        return response.data['results'] if isinstance(response.data, dict) else response.data
 
     def _auxiliares(self, **payload):
         return [fila for fila in self._lista(**payload) if fila['tipo'] == 'AUXILIAR']
@@ -1468,7 +1484,7 @@ class EstadoResultadosFormalTests(_InformeBase):
     """
     El estado de resultados formal es solo Excel: secciones con sus cuentas de 4
     dígitos y su total, las utilidades entre secciones y el mismo rango un año
-    antes. Sus rubros son los del tablero, así que la utilidad neta coincide.
+    antes. Sus rubros son los de la tarjeta, así que la utilidad neta coincide.
     """
 
     informe = 'estado_resultados_formal'
@@ -1542,14 +1558,14 @@ class EstadoResultadosFormalTests(_InformeBase):
         # Sin año anterior no hay porcentaje.
         self.assertIsNone(filas['Gastos de personal'][3])
 
-    def test_la_utilidad_neta_coincide_con_el_tablero(self):
+    def test_la_utilidad_neta_coincide_con_la_tarjeta(self):
         self._poblar()
 
         filas, _ = self._estado()
-        tablero = tablero_servicio.estado_resultados(date(2026, 1, 1), date(2026, 1, 31))
+        tarjeta = tarjeta_servicio.estado_resultados(date(2026, 1, 1), date(2026, 1, 31))
 
-        self.assertEqual(filas['UTILIDAD NETA DEL PERIODO'][0], tablero['tarjetas']['nos_quedo'])
-        self.assertEqual(filas['UTILIDAD NETA DEL PERIODO'][1], tablero['comparativo']['nos_quedo'])
+        self.assertEqual(filas['UTILIDAD NETA DEL PERIODO'][0], tarjeta['tarjetas']['nos_quedo'])
+        self.assertEqual(filas['UTILIDAD NETA DEL PERIODO'][1], tarjeta['comparativo']['nos_quedo'])
 
     def test_los_filtros_acotan_los_dos_periodos(self):
         self._movimiento(self.venta, date(2026, 1, 5), credito=1000, centro_costo=self.centro)
@@ -1566,7 +1582,7 @@ class EstadoResultadosFormalTests(_InformeBase):
     def test_sin_cierre_y_con_cuentas_sin_clase(self):
         """
         El cierre cancela el resultado contra el ejercicio y no entra. Una cuenta
-        creada a mano sin clase ni grupo se ubica por su código, como en el tablero.
+        creada a mano sin clase ni grupo se ubica por su código, como en la tarjeta.
         """
         self._movimiento(self.venta, date(2026, 1, 5), credito=1000)
         self._movimiento(self.venta, date(2026, 1, 31), debito=1000, cierre=True)
@@ -1579,20 +1595,25 @@ class EstadoResultadosFormalTests(_InformeBase):
 
         self.assertEqual(filas['Comercio'][0], 1005)
 
-    def test_lista_y_totales_lo_rechazan(self):
-        self.assertEqual(self._post('lista').status_code, 400)
-        self.assertEqual(self._post('totales').status_code, 400)
+    def test_la_lista_trae_las_mismas_filas_del_excel(self):
+        """Desde que tiene su vista, el formal también se lee por `lista`: encabezado y filas."""
+        respuesta = self._post('lista')
+
+        self.assertEqual(respuesta.status_code, 200, respuesta.data)
+        self.assertEqual(set(respuesta.data), {'encabezado', 'filas'})
+        filas = {fila['nombre']: fila for fila in respuesta.data['filas']}
+        self.assertIn('Utilidad neta del periodo', filas)
 
 
-class _TableroViewSinPermisos(ConTableroViewSet):
+class _TarjetaViewSinPermisos(ConTarjetaViewSet):
     """Variante de la vista sin auth/permiso/throttle para probar el action aislado."""
     authentication_classes = []
     permission_classes = [permissions.AllowAny]
 
 
-class TableroEstadoResultadosTests(_InformeBase):
+class TarjetaEstadoResultadosTests(_InformeBase):
     """
-    El estado de resultados del tablero: los rubros del PUC sumados en la base,
+    El estado de resultados de la tarjeta: los rubros del PUC sumados en la base,
     sin asientos de cierre, y las filas de la cascada que tienen que cuadrar.
     """
 
@@ -1626,8 +1647,8 @@ class TableroEstadoResultadosTests(_InformeBase):
 
     def _get(self, params=None, esperado=200):
         params = {'fecha_desde': '2026-01-01', 'fecha_hasta': '2026-01-31'} if params is None else params
-        request = APIRequestFactory().get('/contabilidad/tablero/estado-resultados/', params)
-        response = _TableroViewSinPermisos.as_view({'get': 'estado_resultados'})(request)
+        request = APIRequestFactory().get('/contabilidad/tarjeta/estado-resultados/', params)
+        response = _TarjetaViewSinPermisos.as_view({'get': 'estado_resultados'})(request)
         self.assertEqual(response.status_code, esperado)
         return response.data
 
@@ -1706,7 +1727,7 @@ class TableroEstadoResultadosTests(_InformeBase):
         self.assertEqual(comparativo['vendimos'], Decimal(700))
 
     def test_sin_fechas_va_del_primero_de_enero_a_hoy(self):
-        datos = tablero_servicio.estado_resultados(hoy=date(2026, 5, 20))
+        datos = tarjeta_servicio.estado_resultados(hoy=date(2026, 5, 20))
 
         self.assertEqual(datos['fecha_desde'], date(2026, 1, 1))
         self.assertEqual(datos['fecha_hasta'], date(2026, 5, 20))
@@ -1723,7 +1744,7 @@ class TableroEstadoResultadosTests(_InformeBase):
         self.assertIn('detail', datos)
 
 
-class TableroPendienteContabilizarTests(TenantTestCase):
+class TarjetaPendienteContabilizarTests(TenantTestCase):
     """Cuántos documentos del periodo faltan por contabilizar, por `fecha_contable`."""
 
     def setUp(self):
@@ -1742,8 +1763,8 @@ class TableroPendienteContabilizarTests(TenantTestCase):
         return GenDocumento.objects.create(**datos)
 
     def _get(self, params=None, esperado=200):
-        request = APIRequestFactory().get('/contabilidad/tablero/pendiente-contabilizar/', params or {})
-        response = _TableroViewSinPermisos.as_view({'get': 'pendiente_contabilizar'})(request)
+        request = APIRequestFactory().get('/contabilidad/tarjeta/pendiente-contabilizar/', params or {})
+        response = _TarjetaViewSinPermisos.as_view({'get': 'pendiente_contabilizar'})(request)
         self.assertEqual(response.status_code, esperado)
         return response.data
 
@@ -1775,7 +1796,7 @@ class TableroPendienteContabilizarTests(TenantTestCase):
     def test_sin_periodo_usa_el_mes_de_hoy(self):
         self._documento(fecha_contable=date(2026, 10, 5))
 
-        datos = tablero_servicio.pendiente_contabilizar(hoy=date(2026, 10, 29))
+        datos = tarjeta_servicio.pendiente_contabilizar(hoy=date(2026, 10, 29))
 
         self.assertEqual(datos, {'periodo_id': 202610, 'cantidad': 1})
 

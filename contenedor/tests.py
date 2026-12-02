@@ -6,7 +6,6 @@ dueño del contenedor, así que se cubren los dos caminos que crean membresías:
 crear un contenedor (marca al dueño) y aceptar una invitación (no lo marca).
 """
 
-from django.contrib.auth.models import Group
 from django_tenants.test.cases import TenantTestCase
 from django_tenants.utils import get_public_schema_name, schema_context
 from rest_framework import permissions
@@ -24,7 +23,7 @@ from contenedor.views.cliente import (
     CtnClienteViewSet,
 )
 from contenedor.views.invitacion import CtnInvitacionViewSet
-from seguridad.models import SegUsuario, SegUsuarioCliente, SegUsuarioClienteGrupo
+from seguridad.models import SegUsuario, SegUsuarioCliente, SegUsuarioClienteAplicacion
 
 
 class _ClienteViewSinPermisos(CtnClienteViewSet):
@@ -96,7 +95,7 @@ class PropietarioTests(TenantTestCase):
     # ── Crear contenedor ────────────────────────────────────────────────────
 
     def test_crear_contenedor_marca_propietario(self):
-        """Quien crea el contenedor queda con propietario=True e is_superuser."""
+        """Quien crea el contenedor queda como propietario, con todos los permisos."""
         peticion = self.factory.post('/contenedor/cliente/', {
             'schema_name': 'nuevo',
             'nombre': 'Contenedor nuevo',
@@ -116,10 +115,9 @@ class PropietarioTests(TenantTestCase):
         membresia = SegUsuarioCliente.objects.get(usuario=self.duenio, cliente=cliente)
 
         self.assertTrue(membresia.propietario)
-        # El dueño no necesita grupos: `is_superuser` de su membresía le da todo.
-        # Si quedara en su default (False) entraría a su contenedor sin permisos.
-        self.assertTrue(membresia.is_superuser)
-        self.assertFalse(SegUsuarioClienteGrupo.objects.filter(usuario_cliente=membresia).exists())
+        # El dueño no necesita aplicaciones ni permisos: `propietario` le da todo.
+        self.assertTrue(cliente.es_superusuario(self.duenio))
+        self.assertFalse(SegUsuarioClienteAplicacion.objects.filter(usuario_cliente=membresia).exists())
 
     def test_el_contenedor_nuevo_arranca_en_la_suscripcion_de_prueba(self):
         """
@@ -153,15 +151,15 @@ class PropietarioTests(TenantTestCase):
     # ── Aceptar invitación ──────────────────────────────────────────────────
 
     def test_aceptar_invitacion_no_marca_propietario(self):
-        """El invitado nunca es dueño, y sus grupos son los de la invitación."""
-        grupo = Group.objects.create(name='Grupo de prueba')
+        """El invitado nunca es dueño, y sus aplicaciones son las de la invitación."""
         invitacion = CtnInvitacion.objects.create(
             cliente=self.tenant,
             usuario=self.duenio,
             usuario_invitado=self.invitado,
             estado=CtnInvitacion.ESTADO_PENDIENTE,
         )
-        invitacion.grupos.set([grupo])
+        # La migración 0066 siembra las aplicaciones; 7 es Contabilidad.
+        invitacion.aplicaciones.set([7])
 
         peticion = self.factory.post(f'/contenedor/invitacion/{invitacion.pk}/aceptar/')
         force_authenticate(peticion, user=self.invitado)
@@ -174,14 +172,13 @@ class PropietarioTests(TenantTestCase):
         membresia = SegUsuarioCliente.objects.get(usuario=self.invitado, cliente=self.tenant)
 
         self.assertFalse(membresia.propietario)
-        self.assertFalse(membresia.is_superuser)
-        # Los grupos se copian a la membresía, heredando sus permisos.
-        filas = list(SegUsuarioClienteGrupo.objects.filter(usuario_cliente=membresia))
-        self.assertEqual([f.grupo_id for f in filas], [grupo.id])
-        self.assertTrue(filas[0].heredar_permisos)
+        self.assertFalse(self.tenant.es_superusuario(self.invitado))
+        # Las aplicaciones se copian a la membresía: de ellas salen el menú y los pendientes.
+        aplicaciones = SegUsuarioClienteAplicacion.objects.filter(usuario_cliente=membresia)
+        self.assertEqual([fila.aplicacion_id for fila in aplicaciones], [7])
 
-    def test_aceptar_invitacion_sin_grupos_entra_sin_permisos(self):
-        """Invitar sin grupos deja la membresía sin grupos ni superusuario."""
+    def test_aceptar_invitacion_sin_aplicaciones_entra_sin_permisos(self):
+        """Invitar sin aplicaciones deja la membresía sin aplicaciones ni superusuario."""
         invitacion = CtnInvitacion.objects.create(
             cliente=self.tenant,
             usuario=self.duenio,
@@ -200,5 +197,5 @@ class PropietarioTests(TenantTestCase):
         membresia = SegUsuarioCliente.objects.get(usuario=self.invitado, cliente=self.tenant)
 
         self.assertFalse(membresia.propietario)
-        self.assertFalse(membresia.is_superuser)
-        self.assertFalse(SegUsuarioClienteGrupo.objects.filter(usuario_cliente=membresia).exists())
+        self.assertFalse(self.tenant.es_superusuario(self.invitado))
+        self.assertFalse(SegUsuarioClienteAplicacion.objects.filter(usuario_cliente=membresia).exists())

@@ -25,7 +25,7 @@ from general.servicios import documento as documento_servicio
 from general.servicios.factura_electronica import CAJERO_POS, _cajero_pos
 from seguridad.models import SegUsuario
 from venta.models import VenCaja, VenTurno
-from venta.views import VenCajaViewSet, VenTurnoViewSet
+from venta.views import VenCajaViewSet, VenTurnoDetalleViewSet, VenTurnoViewSet
 
 
 class _CajaViewSinPermisos(VenCajaViewSet):
@@ -206,6 +206,12 @@ class _TurnoViewSinPermisos(VenTurnoViewSet):
     throttle_classes = []
 
 
+class _TurnoDetalleViewSinPermisos(VenTurnoDetalleViewSet):
+    authentication_classes = []
+    permission_classes = [permissions.AllowAny]
+    throttle_classes = []
+
+
 class VenTurnoTests(TenantTestCase):
     """Abrir, facturar en el turno, resumen y cierre con arqueo."""
 
@@ -227,12 +233,13 @@ class VenTurnoTests(TenantTestCase):
         tipo_cuenta = GenCuentaBancoTipo.objects.create(nombre='Caja')
         self.efectivo = GenCuentaBanco.objects.create(nombre='Efectivo', cuenta_banco_tipo=tipo_cuenta)
         self.datafono = GenCuentaBanco.objects.create(nombre='Datáfono', cuenta_banco_tipo=tipo_cuenta)
+        # `operacion` como en el catálogo: el resumen y el arqueo suman con el signo del tipo.
         self.tipo_pos = GenDocumentoTipo.objects.create(
-            id=27, nombre='POS',
+            id=27, nombre='POS', operacion=1,
             documento_clase=GenDocumentoClase.objects.create(id=105, nombre='Factura POS'),
         )
         self.tipo_factura = GenDocumentoTipo.objects.create(
-            id=1, nombre='FACTURA VENTA',
+            id=1, nombre='FACTURA VENTA', operacion=1,
             documento_clase=GenDocumentoClase.objects.create(id=100, nombre='Factura venta'),
         )
 
@@ -355,7 +362,7 @@ class VenTurnoTests(TenantTestCase):
 
         errores = self._crear_documento({'documento_tipo': self.tipo_factura.id, 'turno': turno.id})
 
-        self.assertIn('Solo la factura POS', str(errores['turno']))
+        self.assertIn('Solo los documentos POS', str(errores['turno']))
 
     # ---- resumen y cierre ----
 
@@ -401,6 +408,42 @@ class VenTurnoTests(TenantTestCase):
              for d in respuesta.data['detalles']},
             {'Efectivo': (Decimal('150000'), Decimal('-1000')), 'Datáfono': (Decimal('30000'), Decimal('0'))},
         )
+
+    def test_el_arqueo_se_lee_por_turno_y_por_id(self):
+        turno = self._escenario()
+        self._llamar('post', 'cerrar', '/venta/turno/cerrar/', {
+            'id': turno.id,
+            'contados': [
+                {'cuenta_banco': self.efectivo.id, 'valor': '149000'},
+                {'cuenta_banco': self.datafono.id, 'valor': '30000'},
+            ],
+        })
+        otro = self._turno(base=0)
+        self._llamar('post', 'cerrar', '/venta/turno/cerrar/', {'id': otro.id, 'contados': []})
+
+        peticion = self.factory.get('/venta/turno-detalle/', {'turno_id': turno.id})
+        lista = _TurnoDetalleViewSinPermisos.as_view({'get': 'list'})(peticion)
+
+        self.assertEqual(lista.status_code, 200)
+        filas = {f['cuenta_banco_nombre']: f for f in lista.data['results']}
+        self.assertEqual(set(filas), {'Efectivo', 'Datáfono'})
+        self.assertEqual({f['turno'] for f in filas.values()}, {turno.id})
+        self.assertEqual(Decimal(filas['Efectivo']['diferencia']), Decimal('-1000'))
+
+        efectivo_id = filas['Efectivo']['id']
+        detalle = _TurnoDetalleViewSinPermisos.as_view({'get': 'retrieve'})(
+            self.factory.get(f'/venta/turno-detalle/{efectivo_id}/'), pk=efectivo_id,
+        )
+        self.assertEqual(detalle.status_code, 200)
+        self.assertEqual(Decimal(detalle.data['contado']), Decimal('149000'))
+
+    def test_el_arqueo_es_de_solo_lectura(self):
+        from django.urls import resolve
+
+        for ruta in ('/venta/turno-detalle/', '/venta/turno-detalle/1/'):
+            with self.subTest(ruta=ruta):
+                metodos = set(resolve(ruta, urlconf='torioapp.urls_tenant').func.actions)
+                self.assertFalse(metodos & {'post', 'put', 'patch', 'delete'})
 
     def test_cerrar_pide_toda_cuenta_con_algo_esperado(self):
         turno = self._escenario()

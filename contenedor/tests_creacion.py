@@ -144,9 +144,9 @@ class CrearTests(CreacionBase):
             usuario=self.duenio, cliente__schema_name='nuevo',
         )
         self.assertTrue(membresia.propietario)
-        # Los permisos del owner van en la membresía, así que ya los tiene aunque
-        # el schema todavía no tenga tablas.
-        self.assertTrue(membresia.is_superuser)
+        # Los permisos del owner salen de `propietario`, en la membresía, así que ya
+        # los tiene aunque el schema todavía no tenga tablas.
+        self.assertTrue(membresia.cliente.es_superusuario(self.duenio))
 
     def test_la_tarea_se_encola_al_commit(self):
         """Antes del COMMIT el worker no vería ni el contenedor ni su schema."""

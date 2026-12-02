@@ -27,6 +27,8 @@ from rest_framework import permissions
 from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.test import APIRequestFactory, force_authenticate
 
+from cartera.views.tarjeta import CarTarjetaViewSet
+from compra.views.tarjeta import ComTarjetaViewSet
 from contabilidad.models import ConCentroCosto, ConComprobante, ConCuenta
 from general import tasks as tareas
 from general.formatos import (
@@ -112,15 +114,16 @@ from general.views.modelo import GenModeloViewSet
 from general.views.parametro import GenParametroViewSet
 from general.views.precio_detalle import GenPrecioDetalleViewSet
 from general.views.resolucion import GenResolucionViewSet
-from general.views.tablero import (
-    CarteraRespuestaSerializer,
-    GenTableroViewSet,
-    ResultadoRespuestaSerializer,
+from general.views.tarjeta import (
+    CarteraResumenSerializer,
+    GenTarjetaViewSet,
+    ResumenNegocioRespuestaSerializer,
     ResumenRespuestaSerializer,
 )
 from inventario.models import InvAlmacen, InvExistencia
 from seguridad.models import SegUsuario
-from seguridad.permissions import EsMiembroDelTenant, SuscripcionVigente
+from seguridad.permissions import EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad
+from tesoreria.views.tarjeta import TesTarjetaViewSet
 from utilidades import backblaze, mime
 from utilidades.formatos import EncabezadoEmpresa, datos_empresa
 from utilidades.formatos.empresa import LADO_LOGO, SEPARACION_LOGO
@@ -128,6 +131,7 @@ from utilidades.formatos.pagina import ANCHO_CONTENIDO
 from utilidades.mixins import ImportarExcelMixin
 from utilidades.zinc import Zinc
 from venta.models import VenCaja
+from venta.views.tarjeta import VenTarjetaViewSet
 
 
 class _ModeloViewSinPermisos(GenModeloViewSet):
@@ -892,18 +896,22 @@ class PermisoDeModeloCoherenteTests(SimpleTestCase):
     Ambos casos son silenciosos en producción.
     """
 
-    MONTAJES = ['general.urls', 'contabilidad.urls', 'turno.urls',
-                'humano.urls', 'inventario.urls', 'seguridad.urls_tenant']
+    # `seguridad.urls_tenant` no va: no sirve rutas dentro del contenedor.
+    MONTAJES = ['general.urls', 'contabilidad.urls', 'turno.urls', 'humano.urls',
+                'inventario.urls', 'venta.urls', 'compra.urls', 'cartera.urls', 'tesoreria.urls']
 
     @staticmethod
     def _modelo_de(viewset):
+        # Un detalle que se decide con el permiso de su padre lo declara en `modelo_permiso`.
+        if getattr(viewset, 'modelo_permiso', None) is not None:
+            return viewset.modelo_permiso
         qs = getattr(viewset, 'queryset', None)
         if qs is not None:
             return qs.model
         return getattr(getattr(getattr(viewset, 'serializer_class', None), 'Meta', None), 'model', None)
 
     def _viewsets_con_tipo(self):
-        """(etiqueta, tipo declarado en el catálogo, ¿declara TienePermisoModelo?)"""
+        """(etiqueta, tipo, ¿debe exigir permiso?, ¿declara TienePermisoModelo?)"""
         import importlib
         import json
 
@@ -915,19 +923,25 @@ class PermisoDeModeloCoherenteTests(SimpleTestCase):
                 modelo = self._modelo_de(viewset)
                 if modelo is None or modelo.__name__ not in tipos:
                     continue
+                tipo = tipos[modelo.__name__]
+                # `CLASES_SIN_VALIDACION`: de un tipo con permiso, pero todavía sin exigirlo.
+                debe = (
+                    tipo in GenModelo.TIPOS_CON_PERMISO
+                    and modelo.__name__ not in GenModelo.CLASES_SIN_VALIDACION
+                )
                 exige = 'TienePermisoModelo' in [c.__name__ for c in viewset.permission_classes]
-                yield f'{modulo.split(".")[0]}/{prefijo}', tipos[modelo.__name__], exige
+                yield f'{modulo.split(".")[0]}/{prefijo}', tipo, debe, exige
 
     def test_los_tipos_restringidos_declaran_la_permission_class(self):
-        for etiqueta, tipo, exige in self._viewsets_con_tipo():
-            if tipo not in GenModelo.TIPOS_CON_PERMISO:
+        for etiqueta, tipo, debe, exige in self._viewsets_con_tipo():
+            if not debe:
                 continue
             with self.subTest(endpoint=etiqueta, tipo=tipo):
                 self.assertTrue(exige, f'{etiqueta} es tipo {tipo}: le falta TienePermisoModelo')
 
     def test_los_tipos_no_restringidos_no_la_declaran(self):
-        for etiqueta, tipo, exige in self._viewsets_con_tipo():
-            if tipo in GenModelo.TIPOS_CON_PERMISO:
+        for etiqueta, tipo, debe, exige in self._viewsets_con_tipo():
+            if debe:
                 continue
             with self.subTest(endpoint=etiqueta, tipo=tipo):
                 self.assertFalse(exige, f'{etiqueta} es tipo {tipo}: le sobra TienePermisoModelo')
@@ -2352,10 +2366,10 @@ class FacturaElectronicaEmisorConsultarActualizarTests(TenantTestCase):
         self.assertEqual(caso.exception.status, 502)
         self.cliente.actualizar_software.assert_not_called()
 
-    def _recepcion(self, filtros, hoy=date(2026, 10, 8)):
-        return factura_electronica.recepcion_documento(filtros, hoy=hoy, cliente=self.cliente)
+    def _recepcion(self, filtros):
+        return factura_electronica.recepcion_documento(filtros, cliente=self.cliente)
 
-    def test_recepcion_manda_el_emisor_guardado_y_el_mes_en_curso_por_defecto(self):
+    def test_recepcion_manda_el_emisor_guardado_y_sin_fechas_no_filtra_por_fecha(self):
         self.cliente.consultar_documentos_recibidos.return_value = {
             'error': False, 'status': 200,
             'datos': {
@@ -2366,21 +2380,21 @@ class FacturaElectronicaEmisorConsultarActualizarTests(TenantTestCase):
 
         datos = self._recepcion({})
 
+        # Sin rango por defecto: un documento emitido hace meses y recibido hoy se ve igual.
         self.cliente.consultar_documentos_recibidos.assert_called_once_with({
-            'emisor': 77, 'desde': '2026-10-01', 'hasta': '2026-10-31', 'page': 1, 'page_size': 25,
+            'emisor': 77, 'page': 1, 'page_size': 25,
         })
         # Ni `next` ni `previous`: son URL de la API de rededoc.
         self.assertEqual(datos, {
             'count': 47, 'page': 1, 'page_size': 25,
-            'desde': date(2026, 10, 1), 'hasta': date(2026, 10, 31), 'results': [{'id': 'abc'}],
+            'desde': None, 'hasta': None, 'results': [{'id': 'abc'}],
         })
 
-    def test_recepcion_el_mes_por_defecto_respeta_febrero_bisiesto(self):
+    def test_recepcion_sin_datos_responde_vacio(self):
         self.cliente.consultar_documentos_recibidos.return_value = {'error': False, 'status': 200, 'datos': {}}
 
-        datos = self._recepcion({}, hoy=date(2028, 2, 10))
+        datos = self._recepcion({})
 
-        self.assertEqual((datos['desde'], datos['hasta']), (date(2028, 2, 1), date(2028, 2, 29)))
         self.assertEqual((datos['count'], datos['results']), (0, []))
 
     def test_recepcion_pasa_los_filtros_y_con_una_sola_fecha_deja_el_rango_abierto(self):
@@ -2415,10 +2429,10 @@ class FacturaElectronicaEmisorConsultarActualizarTests(TenantTestCase):
 
                 self.assertEqual(caso.exception.status, esperado)
 
-    def _correos(self, filtros, hoy=date(2026, 10, 8)):
-        return factura_electronica.recepcion_correo(filtros, hoy=hoy, cliente=self.cliente)
+    def _correos(self, filtros):
+        return factura_electronica.recepcion_correo(filtros, cliente=self.cliente)
 
-    def test_recepcion_correo_manda_el_emisor_guardado_y_el_mes_en_curso_por_defecto(self):
+    def test_recepcion_correo_manda_el_emisor_guardado_y_sin_fechas_no_filtra_por_fecha(self):
         self.cliente.consultar_correos_recibidos.return_value = {
             'error': False, 'status': 200,
             'datos': {'count': 3, 'next': 'https://api.rededoc.uk/x?page=2', 'previous': None, 'results': []},
@@ -2427,11 +2441,11 @@ class FacturaElectronicaEmisorConsultarActualizarTests(TenantTestCase):
         datos = self._correos({'emisor': 88})
 
         self.cliente.consultar_correos_recibidos.assert_called_once_with({
-            'emisor': 77, 'desde': '2026-10-01', 'hasta': '2026-10-31', 'page': 1, 'page_size': 25,
+            'emisor': 77, 'page': 1, 'page_size': 25,
         })
         self.assertEqual(datos, {
             'count': 3, 'page': 1, 'page_size': 25,
-            'desde': date(2026, 10, 1), 'hasta': date(2026, 10, 31), 'results': [],
+            'desde': None, 'hasta': None, 'results': [],
         })
 
     def test_recepcion_correo_pasa_los_filtros(self):
@@ -5560,10 +5574,13 @@ class _DocumentoViewSinPermisos(GenDocumentoViewSet):
     throttle_classes = []
 
 
-class _TableroViewSinPermisos(GenTableroViewSet):
-    authentication_classes = []
-    permission_classes = [permissions.AllowAny]
-    throttle_classes = []
+def _tarjeta_sin_permisos(viewset):
+    """La vista de una tarjeta sin auth/permiso/throttle, para probar la acción aislada."""
+    return type(f'{viewset.__name__}SinPermisos', (viewset,), {
+        'authentication_classes': [],
+        'permission_classes': [permissions.AllowAny],
+        'throttle_classes': [],
+    })
 
 
 class _DocumentoElectronicoErrorViewSinPermisos(GenDocumentoElectronicoErrorViewSet):
@@ -6337,11 +6354,8 @@ class ValidarAprobacionTests(TenantTestCase):
     # ---- nota crédito ----
 
     def test_una_nota_credito_no_devuelve_mas_de_lo_pendiente(self):
-        factura = self._documento()
-        self._detalle(factura, cantidad=1, precio=Decimal('100'))
-        for detalle in factura.documentos_detalles_documento_rel.all():
-            detalle.calcular()
-            detalle.save()
+        """Una factura de 1000 con 100 pendiente: una nota de 500 cabe en el total, no en el pendiente."""
+        factura = self._documento(total=Decimal('1000'), pendiente=Decimal('100'), estado_aprobado=True)
 
         tipo_nota = GenDocumentoTipo.objects.create(
             id=2, nombre='NOTA CRÉDITO DE VENTA',
@@ -6355,7 +6369,16 @@ class ValidarAprobacionTests(TenantTestCase):
         with self.assertRaises(ValidationError) as caso:
             documento_servicio.aprobar(nota.id)
 
-        self.assertIn('pendiente', str(caso.exception))
+        self.assertIn('pendiente y la nota intenta afectar', str(caso.exception))
+
+    def test_una_referencia_sin_aprobar_no_se_afecta(self):
+        factura = self._documento(total=Decimal('1000'), pendiente=Decimal('1000'))
+        nota = self._nota_contra(factura)
+
+        with self.assertRaises(ValidationError) as caso:
+            documento_servicio.aprobar(nota.id)
+
+        self.assertIn('no está aprobado o está anulado', str(caso.exception))
 
     def _tipo_nota_venta(self):
         return GenDocumentoTipo.objects.create(
@@ -6378,7 +6401,7 @@ class ValidarAprobacionTests(TenantTestCase):
 
     def test_una_nota_credito_contra_otro_contacto_no_se_aprueba(self):
         contacto = self._contacto()
-        factura = self._documento(contacto=contacto, pendiente=Decimal('1000'))
+        factura = self._documento(contacto=contacto, pendiente=Decimal('1000'), total=Decimal('1000'), estado_aprobado=True)
         otro = GenContacto.objects.create(
             numero_identificacion='900999888', nombre_corto='Otro', ciudad=contacto.ciudad,
             direccion='x', telefono='1', correo='o@b.com',
@@ -6396,7 +6419,7 @@ class ValidarAprobacionTests(TenantTestCase):
             id=5, nombre='COMPRA', compra=True,
             documento_clase=GenDocumentoClase.objects.create(id=300, nombre='Compra'),
         )
-        compra = self._documento(tipo=tipo_compra, pendiente=Decimal('1000'))
+        compra = self._documento(tipo=tipo_compra, pendiente=Decimal('1000'), total=Decimal('1000'), estado_aprobado=True)
         nota = self._nota_contra(compra)
 
         with self.assertRaises(ValidationError) as caso:
@@ -6406,7 +6429,7 @@ class ValidarAprobacionTests(TenantTestCase):
 
     def test_una_nota_credito_del_mismo_contacto_contra_una_factura_se_aprueba(self):
         contacto = self._contacto()
-        factura = self._documento(contacto=contacto, pendiente=Decimal('1000'))
+        factura = self._documento(contacto=contacto, pendiente=Decimal('1000'), total=Decimal('1000'), estado_aprobado=True)
         nota = self._nota_contra(factura, contacto=contacto)
 
         self.assertTrue(documento_servicio.aprobar(nota.id).estado_aprobado)
@@ -6605,7 +6628,7 @@ class CarteraTests(TenantTestCase):
 
 class CarteraResumenTests(TenantTestCase):
     """
-    `cartera.resumen`: los totales del tablero. Se fija `hoy` para que lo vencido
+    `cartera.resumen`: los totales de la tarjeta. Se fija `hoy` para que lo vencido
     no dependa del día en que corre la prueba.
     """
 
@@ -6680,32 +6703,50 @@ class CarteraResumenTests(TenantTestCase):
         self.assertEqual(self._resumen()['total_pendiente'], Decimal('100'))
         self.assertEqual(self._resumen('pagar')['total_pendiente'], Decimal('100'))
 
-    def test_la_vista_lee_el_tipo_de_la_url(self):
+    def test_cada_ruta_aplica_su_lado(self):
+        """Cartera responde lo por cobrar y tesorería lo por pagar: el lado sale de la ruta."""
         self._factura('100', dias_vencido=5)
-        vista = _TableroViewSinPermisos.as_view({'get': 'cartera'})
-        peticion = APIRequestFactory().get('/general/tablero/cartera/', {'tipo': 'cobrar'})
+        self._factura('40', dias_vencido=5, tipo=self.tipo_compra)
 
-        respuesta = vista(peticion)
+        for viewset, ruta, total in (
+            (CarTarjetaViewSet, '/cartera/tarjeta/resumen/', Decimal('100')),
+            (TesTarjetaViewSet, '/tesoreria/tarjeta/resumen/', Decimal('40')),
+        ):
+            with self.subTest(ruta=ruta):
+                vista = _tarjeta_sin_permisos(viewset).as_view({'get': 'resumen'})
+                respuesta = vista(APIRequestFactory().get(ruta))
+
+                self.assertEqual(respuesta.status_code, 200)
+                self.assertEqual(respuesta.data['total_pendiente'], total)
+
+    def test_resumen_negocio_trae_las_mismas_cifras(self):
+        self._factura('100', dias_vencido=5)
+        self._factura('40', dias_vencido=5, tipo=self.tipo_compra)
+        vista = _tarjeta_sin_permisos(GenTarjetaViewSet).as_view({'get': 'resumen_negocio'})
+
+        respuesta = vista(APIRequestFactory().get('/general/tarjeta/resumen-negocio/', {'periodo': 'mes'}))
 
         self.assertEqual(respuesta.status_code, 200)
-        self.assertEqual(respuesta.data['total_pendiente'], Decimal('100'))
+        self.assertEqual(respuesta.data['cartera'], cartera_servicio.resumen('cobrar'))
+        self.assertEqual(respuesta.data['tesoreria'], cartera_servicio.resumen('pagar'))
 
-    def test_un_tipo_que_no_es_cobrar_ni_pagar_se_rechaza(self):
-        vista = _TableroViewSinPermisos.as_view({'get': 'cartera'})
-        peticion = APIRequestFactory().get('/general/tablero/cartera/', {'tipo': 'todo'})
-
-        respuesta = vista(peticion)
-
-        self.assertEqual(respuesta.status_code, 400)
-        self.assertIn('cobrar', respuesta.data['detail'])
-
-    def test_el_tablero_no_exige_el_permiso_del_modelo(self):
-        """Es el tablero de inicio: lo ve cualquier miembro con suscripción."""
-        self.assertEqual(GenTableroViewSet.permission_classes, [EsMiembroDelTenant, SuscripcionVigente])
+    def test_las_tarjetas_exigen_su_permiso_y_no_el_del_modelo(self):
+        """Miembro con suscripción y el permiso de la tarjeta (`GenSeguridadPermiso`)."""
+        clases = [EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad]
+        for viewset, permiso in (
+            (CarTarjetaViewSet, {'resumen': ('cartera', 'T', 'resumen')}),
+            (TesTarjetaViewSet, {'resumen': ('tesoreria', 'T', 'resumen')}),
+            (GenTarjetaViewSet, {'resumen_negocio': ('general', 'T', 'resumen_negocio')}),
+            (VenTarjetaViewSet, {'resumen': ('venta', 'T', 'resumen')}),
+            (ComTarjetaViewSet, {'resumen': ('compra', 'T', 'resumen')}),
+        ):
+            with self.subTest(viewset=viewset.__name__):
+                self.assertEqual(viewset.permission_classes, clases)
+                self.assertEqual(viewset.permisos_seguridad, permiso)
 
     def test_la_respuesta_es_la_que_documenta_swagger(self):
         """Si el servicio cambia sus claves, el serializer de respuesta también."""
-        self.assertEqual(set(self._resumen()), set(CarteraRespuestaSerializer().fields))
+        self.assertEqual(set(self._resumen()), set(CarteraResumenSerializer().fields))
 
 
 class VentaResumenTests(TenantTestCase):
@@ -6802,8 +6843,8 @@ class VentaResumenTests(TenantTestCase):
         self.assertEqual(resumen['totales']['documentos'], 1)
 
     def test_la_vista_lee_el_periodo_de_la_url(self):
-        vista = _TableroViewSinPermisos.as_view({'get': 'venta'})
-        peticion = APIRequestFactory().get('/general/tablero/venta/', {'periodo': 'anio'})
+        vista = _tarjeta_sin_permisos(VenTarjetaViewSet).as_view({'get': 'resumen'})
+        peticion = APIRequestFactory().get('/venta/tarjeta/resumen/', {'periodo': 'anio'})
 
         respuesta = vista(peticion)
 
@@ -6812,15 +6853,15 @@ class VentaResumenTests(TenantTestCase):
         self.assertEqual(len(respuesta.data['serie']), 12)
 
     def test_un_periodo_que_no_es_mes_ni_anio_se_rechaza(self):
-        vista = _TableroViewSinPermisos.as_view({'get': 'venta'})
+        vista = _tarjeta_sin_permisos(VenTarjetaViewSet).as_view({'get': 'resumen'})
         for query in ({'periodo': 'semana'}, {}):
             with self.subTest(query=query):
-                respuesta = vista(APIRequestFactory().get('/general/tablero/venta/', query))
+                respuesta = vista(APIRequestFactory().get('/venta/tarjeta/resumen/', query))
 
                 self.assertEqual(respuesta.status_code, 400)
                 self.assertEqual(list(respuesta.data), ['detail'])
 
-    # --- tablero/compra ---
+    # --- /compra/tarjeta/resumen/ ---
 
     def _tipos_nota_compra(self):
         nota_credito = GenDocumentoTipo.objects.create(
@@ -6874,19 +6915,19 @@ class VentaResumenTests(TenantTestCase):
         self.assertEqual(resumen['totales']['documentos'], 1)
 
     def test_compra_vista(self):
-        vista = _TableroViewSinPermisos.as_view({'get': 'compra'})
+        vista = _tarjeta_sin_permisos(ComTarjetaViewSet).as_view({'get': 'resumen'})
 
-        respuesta = vista(APIRequestFactory().get('/general/tablero/compra/', {'periodo': 'mes'}))
+        respuesta = vista(APIRequestFactory().get('/compra/tarjeta/resumen/', {'periodo': 'mes'}))
         self.assertEqual(respuesta.status_code, 200)
         self.assertEqual(respuesta.data['periodo'], 'mes')
 
         for query in ({'periodo': 'semana'}, {}):
             with self.subTest(query=query):
-                respuesta = vista(APIRequestFactory().get('/general/tablero/compra/', query))
+                respuesta = vista(APIRequestFactory().get('/compra/tarjeta/resumen/', query))
                 self.assertEqual(respuesta.status_code, 400)
                 self.assertEqual(list(respuesta.data), ['detail'])
 
-    # --- tablero/resultado ---
+    # --- /general/tarjeta/resumen-negocio/ ---
 
     def test_resultado_usa_el_subtotal_neto_alineado_por_fecha(self):
         nota_credito, _ = self._tipos_nota_compra()
@@ -6919,16 +6960,16 @@ class VentaResumenTests(TenantTestCase):
         self.assertEqual(resultado['totales']['diferencia'], Decimal('-729'))
 
     def test_resultado_vista(self):
-        vista = _TableroViewSinPermisos.as_view({'get': 'resultado'})
+        vista = _tarjeta_sin_permisos(GenTarjetaViewSet).as_view({'get': 'resumen_negocio'})
 
-        respuesta = vista(APIRequestFactory().get('/general/tablero/resultado/', {'periodo': 'anio'}))
+        respuesta = vista(APIRequestFactory().get('/general/tarjeta/resumen-negocio/', {'periodo': 'anio'}))
         self.assertEqual(respuesta.status_code, 200)
         self.assertEqual(len(respuesta.data['serie']), 12)
         self.assertEqual(set(respuesta.data['totales']), {'ingreso', 'egreso', 'diferencia'})
 
         for query in ({'periodo': 'semana'}, {}):
             with self.subTest(query=query):
-                respuesta = vista(APIRequestFactory().get('/general/tablero/resultado/', query))
+                respuesta = vista(APIRequestFactory().get('/general/tarjeta/resumen-negocio/', query))
                 self.assertEqual(respuesta.status_code, 400)
                 self.assertEqual(list(respuesta.data), ['detail'])
 
@@ -6950,8 +6991,9 @@ class VentaResumenTests(TenantTestCase):
             with self.subTest(tipo=tipo):
                 dato = resumen_servicio.resumen(tipo, 'mes', hoy=self.HOY)
                 self.assertEqual(claves_dato(dato), claves(ResumenRespuestaSerializer))
-        dato = resumen_servicio.resultado('mes', hoy=self.HOY)
-        self.assertEqual(claves_dato(dato), claves(ResultadoRespuestaSerializer))
+        vista = _tarjeta_sin_permisos(GenTarjetaViewSet).as_view({'get': 'resumen_negocio'})
+        dato = vista(APIRequestFactory().get('/general/tarjeta/resumen-negocio/', {'periodo': 'mes'})).data
+        self.assertEqual(claves_dato(dato), claves(ResumenNegocioRespuestaSerializer))
 
 
 class DocumentoListaTests(TenantTestCase):
@@ -7095,7 +7137,10 @@ class DocumentoExcelFormatoTests(TenantTestCase):
         respuesta = self._excel(body)
         self.assertEqual(respuesta.status_code, 200)
         ws = load_workbook(io.BytesIO(respuesta.content)).active
-        return [c.value for c in next(ws.iter_rows())], respuesta
+        # Arriba va el título del informe (una celda); los encabezados son la primera
+        # fila con más de un valor.
+        fila = next(f for f in ws.iter_rows(values_only=True) if sum(v is not None for v in f) > 1)
+        return list(fila), respuesta
 
     def test_sin_formato_sale_el_estandar(self):
         from general.serializers.documento_exportar import GenDocumentoExportarSerializer
@@ -7527,13 +7572,13 @@ class EfectosAprobarTests(TenantTestCase):
         self.assertEqual((soporte.afectado, soporte.pendiente), (Decimal('400'), Decimal('600')))
         self.assertEqual((aprobada.afectado, aprobada.pendiente), (Decimal('400'), Decimal('0')))
 
-    def test_una_nota_de_ajuste_no_devuelve_mas_de_lo_pendiente(self):
+    def test_una_nota_de_ajuste_no_devuelve_mas_del_total(self):
         _, nota = self._documento_soporte_y_nota_ajuste('1000', '1500')
 
         with self.assertRaises(ValidationError) as caso:
             documento_servicio.aprobar(nota.id)
 
-        self.assertIn('pendiente', str(caso.exception))
+        self.assertIn('ya tiene notas por 0.00 y esta es por 1,500.00', str(caso.exception))
 
     def test_desaprobar_la_nota_de_ajuste_devuelve_el_saldo_al_soporte(self):
         soporte, nota = self._documento_soporte_y_nota_ajuste('1000', '400')
@@ -7621,14 +7666,15 @@ class EfectosAprobarTests(TenantTestCase):
         documento.refresh_from_db()
         self.assertTrue(documento.estado_aprobado)
 
-    def test_una_nota_credito_mayor_al_pendiente_no_se_aprueba(self):
+    def test_una_nota_credito_mayor_al_total_no_se_aprueba(self):
+        """Las notas juntas no pueden superar el total del referenciado."""
         factura = self._factura_aprobada('1000')
         nota = self._nota_credito(factura, '1500')
 
         with self.assertRaises(ValidationError) as caso:
             documento_servicio.aprobar(nota.id)
 
-        self.assertIn('pendiente', str(caso.exception))
+        self.assertIn('ya tiene notas por 0.00 y esta es por 1,500.00', str(caso.exception))
         factura.refresh_from_db()
         self.assertEqual(factura.pendiente, Decimal('1000'))
 
@@ -11713,7 +11759,7 @@ class ActualizarContabilidadTests(_CorregirAprobadoBase):
         self.assertEqual(respuesta.status_code, 400)
         self.assertEqual(respuesta.data['errores'], [
             {'indice': 0, 'id': item.id,
-             'mensaje': 'El contacto y la base solo se corrigen en una línea de cuenta.'},
+             'mensaje': 'El contacto y la base solo se corrigen en una línea de cuenta o de nómina.'},
         ])
 
     def test_un_detalle_sin_nada_que_corregir_es_400(self):
@@ -11896,6 +11942,7 @@ class DocumentoConceptoCorreccionTests(TenantTestCase):
             101: ['1', '2', '3', '4', '5'],  # nota crédito de venta
             102: ['1', '2', '3', '4'],       # nota débito de venta
             304: ['1', '2', '3', '4', '5'],  # nota de ajuste
+            111: ['1', '2', '3', '4', '5'],  # nota de ajuste POS
         })
         ids = [fila['id'] for fila in catalogo['data']]
         self.assertEqual(len(ids), len(set(ids)))

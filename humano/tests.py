@@ -29,8 +29,8 @@ from humano.serializers import HumProgramacionSerializer
 from humano.servicios import ProgramacionError, cargar_contratos, eliminar_detalles
 from humano.servicios import contrato as contrato_servicio
 from humano.views.contrato import HumContratoViewSet
-from humano.views.tablero import ContratoRespuestaSerializer, HumTableroViewSet
-from seguridad.permissions import EsMiembroDelTenant, SuscripcionVigente
+from humano.views.tarjeta import ContratoRespuestaSerializer, HumTarjetaViewSet
+from seguridad.permissions import EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad
 from utilidades.fechas import dias_prestacionales
 
 
@@ -41,7 +41,7 @@ class _ContratoViewSinPermisos(HumContratoViewSet):
     throttle_classes = []
 
 
-class _TableroViewSinPermisos(HumTableroViewSet):
+class _TarjetaViewSinPermisos(HumTarjetaViewSet):
     authentication_classes = []
     permission_classes = [permissions.AllowAny]
     throttle_classes = []
@@ -186,8 +186,8 @@ class ValidacionContratoTests(TenantTestCase):
         self._crear_contrato(contacto=self.contacto2, estado_terminado=False)
         self._crear_contrato(fecha_desde=date(2026, 7, 1), fecha_hasta=date(2026, 12, 31), estado_terminado=False)
 
-        respuesta = _TableroViewSinPermisos.as_view({'get': 'contrato'})(
-            self.factory.get('/humano/tablero/contrato/'),
+        respuesta = _TarjetaViewSinPermisos.as_view({'get': 'contrato'})(
+            self.factory.get('/humano/tarjeta/contrato/'),
         )
 
         self.assertEqual(respuesta.status_code, 200)
@@ -225,9 +225,13 @@ class ValidacionContratoTests(TenantTestCase):
         self.assertEqual(datos['retiros_mes'], 2)
         self.assertEqual(datos['contratos'], 6)
 
-    def test_resumen_no_exige_el_permiso_del_modelo(self):
-        """Es el tablero de inicio: lo ve cualquier miembro con suscripción, como `tablero/cartera`."""
-        self.assertEqual(HumTableroViewSet.permission_classes, [EsMiembroDelTenant, SuscripcionVigente])
+    def test_resumen_exige_el_permiso_de_la_tarjeta_y_no_el_del_modelo(self):
+        """Es una tarjeta de inicio: miembro con suscripción y el permiso `humano.T.contrato`."""
+        self.assertEqual(
+            HumTarjetaViewSet.permission_classes,
+            [EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad],
+        )
+        self.assertEqual(HumTarjetaViewSet.permisos_seguridad, {'contrato': ('humano', 'T', 'contrato')})
 
     def test_resumen_es_el_que_documenta_swagger(self):
         """Si el servicio cambia sus claves, el serializer de respuesta también."""

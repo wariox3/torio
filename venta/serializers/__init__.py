@@ -10,3 +10,4 @@ from .turno import (
     VenTurnoResumenSerializer,
     VenTurnoSerializer,
 )
+from .turno_detalle import VenTurnoDetalleListaSerializer
