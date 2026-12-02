@@ -12,9 +12,9 @@ from general.serializers.documento_detalle import GenDocumentoDetalleSerializer
 from general.servicios import crear_detalle
 from general.servicios.documento import (
     CONCEPTO_CORRECCION_OBLIGATORIO,
-    DOCUMENTO_CLASE_DEVOLUCION_POS,
     DOCUMENTO_CLASES_CON_RESOLUCION,
     DOCUMENTO_CLASES_CON_TURNO,
+    DOCUMENTO_CLASES_TURNO_OPCIONAL,
     validar_referencia_nota_ajuste,
 )
 from venta.models import VenTurno
@@ -239,10 +239,10 @@ class GenDocumentoSerializer(serializers.ModelSerializer):
 
     def _validar_turno(self, datos):
         """
-        La factura POS y la nota de ajuste POS van siempre en un turno abierto, del
-        cajero que las hace, y toman de él la caja. En la devolución POS el turno es
-        opcional: sin él no tiene caja ni entra en ningún arqueo, y con él cumple las
-        mismas reglas. Ningún otro documento lleva turno. La nota no tiene que ir en el turno ni en la caja de
+        La factura POS va siempre en un turno abierto, del cajero que la hace, y toma
+        de él la caja. En la nota de ajuste POS y la devolución POS el turno es
+        opcional: sin él no tienen caja ni entran en ningún arqueo, y con él cumplen
+        las mismas reglas. Ningún otro documento lleva turno. La nota no tiene que ir en el turno ni en la caja de
         la factura que corrige: la plata sale del turno de quien la hace.
 
         El turno se fija al crear el documento y no se cambia: mientras él siga
@@ -260,7 +260,7 @@ class GenDocumentoSerializer(serializers.ModelSerializer):
         if turno is None:
             if anterior is not None:
                 raise serializers.ValidationError({'turno': 'El turno de un documento no se cambia.'})
-            if tipo.documento_clase_id == DOCUMENTO_CLASE_DEVOLUCION_POS:
+            if tipo.documento_clase_id in DOCUMENTO_CLASES_TURNO_OPCIONAL:
                 return
             raise serializers.ValidationError({'turno': 'El documento POS necesita un turno abierto.'})
         if anterior is not None:

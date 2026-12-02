@@ -8,8 +8,8 @@ Reglas:
   cierra el turno y se abre otro.
 - Solo la factura POS y sus notas (devolución POS y nota de ajuste POS) llevan
   turno, y no se crean sin uno abierto del mismo cajero
-  (`GenDocumentoSerializer._validar_turno`). La devolución POS puede ir sin turno:
-  entonces no entra en ningún arqueo.
+  (`GenDocumentoSerializer._validar_turno`). Las notas (devolución POS y nota de
+  ajuste POS) pueden ir sin turno: entonces no entran en ningún arqueo.
 - Lo esperado de cada cuenta bancaria es la suma de los pagos no anulados de los
   documentos no anulados del turno, con el signo de su tipo (la factura suma, la
   nota resta), más la base en la cuenta donde quedó. No hay otra forma de

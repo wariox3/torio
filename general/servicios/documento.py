@@ -82,9 +82,13 @@ DOCUMENTO_TIPO_DEVOLUCION_POS = 37
 
 # Las clases del punto de venta, las únicas que llevan turno: uno abierto de quien
 # las hace. Su plata entra en el arqueo, la factura sumando y las notas restando. En
-# la devolución es opcional; sin turno no entra en ningún arqueo.
+# las notas es opcional; sin turno no entran en ningún arqueo.
 DOCUMENTO_CLASES_CON_TURNO = (
     DOCUMENTO_CLASE_FACTURA_POS,
+    DOCUMENTO_CLASE_NOTA_AJUSTE_POS,
+    DOCUMENTO_CLASE_DEVOLUCION_POS,
+)
+DOCUMENTO_CLASES_TURNO_OPCIONAL = (
     DOCUMENTO_CLASE_NOTA_AJUSTE_POS,
     DOCUMENTO_CLASE_DEVOLUCION_POS,
 )
@@ -966,7 +970,7 @@ def validar_turno_abierto(documento_id):
     if datos['documento_tipo__documento_clase_id'] == DOCUMENTO_CLASE_FACTURA_POS:
         raise ValidationError(
             'La factura es de un turno cerrado: corríjala con una devolución POS, o con una '
-            'nota de ajuste POS en un turno abierto si ya fue enviada electrónicamente.'
+            'nota de ajuste POS si ya fue enviada electrónicamente.'
         )
     raise ValidationError('La nota es de un turno cerrado.')
 
