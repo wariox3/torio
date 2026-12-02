@@ -2,16 +2,17 @@
 Datos de las tarjetas del inicio de humano: un endpoint por tarjeta, bajo
 `/humano/tarjeta/<tarjeta>/`, con la lógica en `humano/servicios/`.
 
-Son las tarjetas de inicio: las ve cualquier miembro con suscripción, sin el permiso
-de modelo.
+Son las tarjetas de inicio: miembro con suscripción y el permiso de cada tarjeta
+(`GenSeguridadPermiso`), sin permiso de modelo.
 """
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
+from general.views.tarjeta import RESPUESTA_403
 from humano.servicios import contrato as contrato_servicio
-from seguridad.permissions import EsMiembroDelTenant, SuscripcionVigente
+from seguridad.permissions import EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad
 
 
 # De solo documentación: la vista responde el dict del servicio tal cual.
@@ -26,7 +27,8 @@ class ContratoRespuestaSerializer(serializers.Serializer):
 
 @extend_schema(tags=['Tarjeta'])
 class HumTarjetaViewSet(viewsets.ViewSet):
-    permission_classes = [EsMiembroDelTenant, SuscripcionVigente]
+    permission_classes = [EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad]
+    permisos_seguridad = {'contrato': ('humano', 'T', 'contrato')}
 
     @extend_schema(
         summary='Resumen de los contratos',
@@ -39,7 +41,7 @@ class HumTarjetaViewSet(viewsets.ViewSet):
             '- `retiros_mes`: contratos terminados cuya `fecha_hasta` cae en ese mes.\n\n'
             'Activos y terminados suman `contratos`.'
         ),
-        responses=ContratoRespuestaSerializer,
+        responses={200: ContratoRespuestaSerializer, 403: RESPUESTA_403},
     )
     @action(detail=False, methods=['get'], url_path='contrato')
     def contrato(self, request):

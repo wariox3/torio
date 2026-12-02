@@ -2,8 +2,8 @@
 Datos de las tarjetas del inicio de general: un endpoint por tarjeta, bajo
 `/general/tarjeta/<tarjeta>/`, con la lógica en `general/servicios/`.
 
-Acá también viven `PARAMETRO_PERIODO`, `RESPUESTA_400` y `ResumenRespuestaSerializer`,
-que usan las tarjetas de venta y compra.
+Acá también viven `PARAMETRO_PERIODO`, `RESPUESTA_400`, `RESPUESTA_403` y
+`ResumenRespuestaSerializer`, que usan las tarjetas de las demás apps.
 
 Son las tarjetas de inicio: miembro con suscripción, sin permiso de modelo, y cada una
 con su permiso de tarjeta (`GenSeguridadPermiso`, tipo `T`) si lo declara en
@@ -88,6 +88,10 @@ RESPUESTA_400 = OpenApiResponse(
     TarjetaErrorRespuestaSerializer, description='Parámetro ausente o fuera de los valores aceptados',
 )
 
+RESPUESTA_403 = OpenApiResponse(
+    TarjetaErrorRespuestaSerializer, description='Sin el permiso de la tarjeta (`detail: "Sin permisos."`)',
+)
+
 PARAMETRO_PERIODO = OpenApiParameter(
     'periodo', OpenApiTypes.STR, required=True, enum=list(resumen_servicio.PERIODOS),
     description='Rango de `fecha` a resumir.',
@@ -123,7 +127,7 @@ class GenTarjetaViewSet(viewsets.ViewSet):
         responses={
             200: ResumenNegocioRespuestaSerializer,
             400: RESPUESTA_400,
-            403: OpenApiResponse(TarjetaErrorRespuestaSerializer, description='Sin el permiso de la tarjeta'),
+            403: RESPUESTA_403,
         },
     )
     @action(detail=False, methods=['get'], url_path='resumen-negocio')

@@ -12,6 +12,8 @@ urlpatterns = [
     path('inventario/', include('inventario.urls')),
     path('venta/', include('venta.urls')),
     path('compra/', include('compra.urls')),
+    path('cartera/', include('cartera.urls')),
+    path('tesoreria/', include('tesoreria.urls')),
     path('seguridad/', include('seguridad.urls_tenant')),
 ]
 

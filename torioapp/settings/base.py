@@ -49,6 +49,8 @@ TENANT_APPS = [
     'inventario',
     'venta',
     'compra',
+    'cartera',
+    'tesoreria',
 ]
 
 INSTALLED_APPS = list(SHARED_APPS) + [

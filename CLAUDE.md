@@ -33,14 +33,14 @@ This is a **Django 5.2.13** multi-tenant SaaS project using **PostgreSQL schema-
 - **`seguridad/`** — Shared (public schema). Authentication and user management.
 - **`general/`** — Tenant app. Core reference models (contacts, cities, banks, etc.) isolated per tenant.
 - **`contabilidad/`** — Tenant app. Accounting models (chart of accounts, etc.) isolated per tenant.
-- **`compra/`** — Tenant app without models: only the home-page cards (`views/tarjeta.py`), computed from general's documents.
+- **`compra/`**, **`cartera/`**, **`tesoreria/`** — Tenant apps without models: only the home-page cards (`views/tarjeta.py`), computed from general's documents.
 
 ### Multi-tenancy model
 
 Each `CtnCliente` owns a separate PostgreSQL schema. `seguridad.middleware.TenantHeaderMiddleware` resolves the tenant from the **`X-Tenant` request header** (the schema name) — not from the `Host`, and not via `CtnDominio`.
 
 - **No `X-Tenant` header** (or the public schema name) → public schema → `torioapp/urls_public.py` → `contenedor/`, `seguridad/`
-- **`X-Tenant: <schema>`** → that tenant's schema → `torioapp/urls_tenant.py` → `general/`, `contabilidad/`, `turno/`, `humano/`, `inventario/`, `venta/`, `compra/`
+- **`X-Tenant: <schema>`** → that tenant's schema → `torioapp/urls_tenant.py` → `general/`, `contabilidad/`, `turno/`, `humano/`, `inventario/`, `venta/`, `compra/`, `cartera/`, `tesoreria/`
 - An unknown schema name gets a 404 from the middleware.
 - A container whose `CtnCliente.estado` is not `listo` (still being created, or creation failed) gets a 409 — see *Container creation* below.
 
@@ -70,7 +70,7 @@ leer/crear/editar/eliminar per `GenModelo`. **Not** django-tenant-users'
 `auth.Group`/`auth.Permission` (the product groups were removed on 2026-12-02). A viewset whose model isn't in `GenModelo`
 can declare `modelo_permiso`. Reports, cards, utilities and processes use the catalog
 `GenSeguridadPermiso` (yes/no) through `TienePermisoSeguridad` and the view's
-`permisos_seguridad = {action: (app, tipo, codigo)}`; today only `resumen_negocio`. In the
+`permisos_seguridad = {action: (app, tipo, codigo)}`; today every home card. In the
 public schema the library behaviour is untouched (`EsStaff`, `createsuperuser`). Permissions **add up**, never
 subtract: a `False` row removes nothing. Being the container's owner (`propietario`), an
 administrator (`administrador`) or a support membership (`soporte`) grants everything —
@@ -265,14 +265,17 @@ viewset whose records have images calls `eliminar_imagenes_de` in `perform_destr
 The cards and charts on each module's home page get their data from
 `<app>/views/tarjeta.py`: a model-less `ViewSet` registered as `tarjeta`, one `@action` per
 card at `GET /<app>/tarjeta/<tarjeta>/` (`/general/tarjeta/resumen-negocio/`,
-`/venta/tarjeta/resumen/`, `/compra/tarjeta/resumen/`, `/contabilidad/tarjeta/estado-resultados/`,
+`/venta/tarjeta/resumen/`, `/compra/tarjeta/resumen/`, `/cartera/tarjeta/resumen/`,
+`/tesoreria/tarjeta/resumen/`, `/contabilidad/tarjeta/estado-resultados/`,
 `/humano/tarjeta/contrato/`…). They were called *tablero* until 2026-12. The filter comes
 from the route, not from a parameter (`venta`/`compra` instead of `?tipo=`). The computation
 lives in `<app>/servicios/`, aggregated in the database, and takes an optional `hoy` so tests
 can pin the date. Permissions are `EsMiembroDelTenant` + `SuscripcionVigente` on the class —
 no model permission, it's the home page — plus `TienePermisoSeguridad` for a card that
-declares its `GenSeguridadPermiso` in `permisos_seguridad` (`resumen_negocio` today).
-`resumen-negocio` also carries the receivables (`cartera`) and payables (`tesoreria`). Don't
+declares its `GenSeguridadPermiso` in `permisos_seguridad` (every card today; a new card
+needs its row in `general/catalogos/23_seguridad_permiso.json`).
+`resumen-negocio` also carries the receivables (`cartera`) and payables (`tesoreria`), the
+same figures as `/cartera/tarjeta/resumen/` and `/tesoreria/tarjeta/resumen/`. Don't
 hang new summaries off a model viewset as `xxx-resumen`.
 
 ### Development notes

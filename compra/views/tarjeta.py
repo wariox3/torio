@@ -1,6 +1,6 @@
 """
-Tarjetas del inicio de compra, bajo `/compra/tarjeta/<tarjeta>/`. Las ve cualquier
-miembro con suscripción, sin permiso de modelo.
+Tarjetas del inicio de compra, bajo `/compra/tarjeta/<tarjeta>/`. Exige el permiso de
+la tarjeta (`GenSeguridadPermiso`), sin permiso de modelo.
 
 Compra no tiene modelos propios: las compras son documentos de general, el cálculo
 está en `general/servicios/resumen.py` y la forma de la respuesta es la misma de las
@@ -13,13 +13,19 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
 from general.servicios import resumen as resumen_servicio
-from general.views.tarjeta import PARAMETRO_PERIODO, RESPUESTA_400, ResumenRespuestaSerializer
-from seguridad.permissions import EsMiembroDelTenant, SuscripcionVigente
+from general.views.tarjeta import (
+    PARAMETRO_PERIODO,
+    RESPUESTA_400,
+    RESPUESTA_403,
+    ResumenRespuestaSerializer,
+)
+from seguridad.permissions import EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad
 
 
 @extend_schema(tags=['Compra tarjeta'])
 class ComTarjetaViewSet(viewsets.ViewSet):
-    permission_classes = [EsMiembroDelTenant, SuscripcionVigente]
+    permission_classes = [EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad]
+    permisos_seguridad = {'resumen': ('compra', 'T', 'resumen')}
 
     @extend_schema(
         summary='Resumen de compras',
@@ -31,7 +37,7 @@ class ComTarjetaViewSet(viewsets.ViewSet):
             'Los días o meses sin compras salen en cero. `totales` suma la serie.'
         ),
         parameters=[PARAMETRO_PERIODO],
-        responses={200: ResumenRespuestaSerializer, 400: RESPUESTA_400},
+        responses={200: ResumenRespuestaSerializer, 400: RESPUESTA_400, 403: RESPUESTA_403},
     )
     @action(detail=False, methods=['get'], url_path='resumen')
     def resumen(self, request):

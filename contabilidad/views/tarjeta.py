@@ -2,8 +2,8 @@
 Datos de las tarjetas del inicio de contabilidad: un endpoint por tarjeta, bajo
 `/contabilidad/tarjeta/<tarjeta>/`, con la lógica en `contabilidad/servicios/tarjeta.py`.
 
-Son las tarjetas de inicio: las ve cualquier miembro con suscripción, sin el permiso
-de modelo.
+Son las tarjetas de inicio: miembro con suscripción y el permiso de cada tarjeta
+(`GenSeguridadPermiso`), sin permiso de modelo.
 """
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
@@ -13,8 +13,8 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
 from contabilidad.servicios import tarjeta as tarjeta_servicio
-from general.views.tarjeta import TarjetaErrorRespuestaSerializer
-from seguridad.permissions import EsMiembroDelTenant, SuscripcionVigente
+from general.views.tarjeta import RESPUESTA_403, TarjetaErrorRespuestaSerializer
+from seguridad.permissions import EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad
 
 # Serializers de solo documentación: la vista responde el dict del servicio tal cual.
 # Los montos salen como número en el JSON, de ahí `coerce_to_string=False`.
@@ -86,7 +86,11 @@ RESPUESTA_400 = OpenApiResponse(
 
 @extend_schema(tags=['Tarjeta'])
 class ConTarjetaViewSet(viewsets.ViewSet):
-    permission_classes = [EsMiembroDelTenant, SuscripcionVigente]
+    permission_classes = [EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad]
+    permisos_seguridad = {
+        'estado_resultados': ('contabilidad', 'T', 'estado_resultados'),
+        'pendiente_contabilizar': ('contabilidad', 'T', 'pendiente_contabilizar'),
+    }
 
     @extend_schema(
         summary='Estado de resultados para la gráfica de cascada',
@@ -101,7 +105,7 @@ class ConTarjetaViewSet(viewsets.ViewSet):
             OpenApiParameter('fecha_desde', OpenApiTypes.DATE, description='Por defecto, 1 de enero del año en curso.'),
             OpenApiParameter('fecha_hasta', OpenApiTypes.DATE, description='Por defecto, hoy.'),
         ],
-        responses={200: EstadoResultadosRespuestaSerializer, 400: RESPUESTA_400},
+        responses={200: EstadoResultadosRespuestaSerializer, 400: RESPUESTA_400, 403: RESPUESTA_403},
     )
     @action(detail=False, methods=['get'], url_path='estado-resultados')
     def estado_resultados(self, request):
@@ -133,6 +137,7 @@ class ConTarjetaViewSet(viewsets.ViewSet):
         responses={
             200: PendienteContabilizarRespuestaSerializer,
             400: OpenApiResponse(TarjetaErrorRespuestaSerializer, description='Periodo inválido'),
+            403: RESPUESTA_403,
         },
     )
     @action(detail=False, methods=['get'], url_path='pendiente-contabilizar')

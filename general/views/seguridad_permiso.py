@@ -1,13 +1,15 @@
 from django.db.models import Q
 from drf_spectacular.utils import OpenApiParameter, extend_schema
-from rest_framework import mixins, viewsets
+from rest_framework import mixins, serializers, viewsets
 from rest_framework.decorators import action
+from rest_framework.response import Response
 
 from general.models import GenSeguridadPermiso
 from general.serializers import (
     GenSeguridadPermisoSeleccionarSerializer,
     GenSeguridadPermisoSerializer,
 )
+from general.servicios.seguridad import permisos_del_usuario
 from utilidades.mixins import FiltrosDinamicosMixin
 from utilidades.paginacion import SeleccionarPaginacion
 
@@ -22,6 +24,28 @@ _SELECCIONAR_PARAMS = [
 ]
 
 
+class _ModeloUsuarioSerializer(serializers.Serializer):
+    modelo_id = serializers.IntegerField()
+    modelo_clase = serializers.CharField()
+    leer = serializers.BooleanField()
+    crear = serializers.BooleanField()
+    editar = serializers.BooleanField()
+    eliminar = serializers.BooleanField()
+
+
+class _PermisoUsuarioSerializer(serializers.Serializer):
+    permiso_id = serializers.IntegerField()
+    app = serializers.CharField()
+    tipo = serializers.CharField()
+    codigo = serializers.CharField()
+
+
+class _PermisosUsuarioRespuestaSerializer(serializers.Serializer):
+    todo = serializers.BooleanField()
+    modelos = _ModeloUsuarioSerializer(many=True)
+    permisos = _PermisoUsuarioSerializer(many=True)
+
+
 @extend_schema(tags=['SeguridadPermiso'])
 class GenSeguridadPermisoViewSet(
     FiltrosDinamicosMixin,
@@ -33,6 +57,24 @@ class GenSeguridadPermisoViewSet(
 
     serializer_class = GenSeguridadPermisoSerializer
     queryset = GenSeguridadPermiso.objects.order_by('app', 'tipo', 'orden', 'id')
+
+    @extend_schema(
+        summary='Permisos del usuario autenticado',
+        description=(
+            'Todo lo que puede hacer quien consulta en este contenedor, sumados sus '
+            'permisos y los de sus grupos:\n\n'
+            '- `todo`: propietario, administrador o soporte. Entonces `modelos` trae '
+            'todos los modelos A y M con todo, y `permisos` todo el catálogo.\n'
+            '- `modelos`: los modelos con al menos una acción, con `leer`, `crear`, '
+            '`editar` y `eliminar`. Los que todavía no validan permisos (documentos) '
+            'salen con todo.\n'
+            '- `permisos`: los informes, tarjetas, utilidades y procesos permitidos.'
+        ),
+        responses=_PermisosUsuarioRespuestaSerializer,
+    )
+    @action(detail=False, methods=['get'], pagination_class=None)
+    def usuario(self, request):
+        return Response(permisos_del_usuario(request.user.pk, todo=request.user.is_superuser))
 
     @extend_schema(
         parameters=_SELECCIONAR_PARAMS,

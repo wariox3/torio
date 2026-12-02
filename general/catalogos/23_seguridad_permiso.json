@@ -1,6 +1,13 @@
 {
   "model": "general.GenSeguridadPermiso",
   "data": [
-    {"id": 12001, "app": "general", "tipo": "T", "codigo": "resumen_negocio", "nombre": "Resumen negocio", "orden": 1}
+    {"id": 12001, "app": "general",      "tipo": "T", "codigo": "resumen_negocio",        "nombre": "Resumen negocio",            "orden": 1},
+    {"id": 22001, "app": "contabilidad", "tipo": "T", "codigo": "estado_resultados",      "nombre": "Estado de resultados",       "orden": 1},
+    {"id": 22002, "app": "contabilidad", "tipo": "T", "codigo": "pendiente_contabilizar", "nombre": "Pendiente por contabilizar", "orden": 2},
+    {"id": 42001, "app": "humano",       "tipo": "T", "codigo": "contrato",               "nombre": "Contratos",                  "orden": 1},
+    {"id": 62001, "app": "venta",        "tipo": "T", "codigo": "resumen",                "nombre": "Resumen venta",              "orden": 1},
+    {"id": 72001, "app": "compra",       "tipo": "T", "codigo": "resumen",                "nombre": "Resumen compra",             "orden": 1},
+    {"id": 82001, "app": "cartera",      "tipo": "T", "codigo": "resumen",                "nombre": "Resumen cartera",            "orden": 1},
+    {"id": 92001, "app": "tesoreria",    "tipo": "T", "codigo": "resumen",                "nombre": "Resumen tesorería",          "orden": 1}
   ]
 }

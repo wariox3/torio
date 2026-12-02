@@ -17,11 +17,13 @@ from pathlib import Path
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Q
 
 from general.models import (
     GenModelo,
     GenSeguridadGrupoModelo,
     GenSeguridadGrupoPermiso,
+    GenSeguridadPermiso,
     GenSeguridadUsuarioGrupo,
     GenSeguridadUsuarioModelo,
     GenSeguridadUsuarioPermiso,
@@ -75,6 +77,64 @@ def tiene_permiso(usuario_id, app, tipo, codigo):
             grupo__usuarios__usuario_id=usuario_id, **filtro,
         ).exists()
     )
+
+
+def permisos_del_usuario(usuario_id, todo=False):
+    """
+    Todo lo que el usuario puede hacer en el contenedor, para que el front pinte menú,
+    botones y tarjetas con una sola consulta.
+
+    - `modelos`: cada modelo A o M con sus cuatro acciones, sumadas las filas del
+      usuario y de sus grupos. Un modelo sin ninguna acción no sale. Los de
+      `GenModelo.CLASES_SIN_VALIDACION` salen con todo, porque su vista no lo exige.
+    - `permisos`: los informes, tarjetas, utilidades y procesos permitidos.
+
+    Con `todo` (propietario, administrador, soporte) salen todos los modelos con todo y
+    todo el catálogo.
+    """
+    con_permiso = GenModelo.objects.filter(tipo__in=GenModelo.TIPOS_CON_PERMISO)
+    todas = dict.fromkeys(ACCIONES, True)
+
+    if todo:
+        modelos = {modelo_id: dict(todas) for modelo_id in con_permiso.values_list('pk', flat=True)}
+        permisos = GenSeguridadPermiso.objects.all()
+    else:
+        modelos = {}
+        campos = ('modelo_id', *ACCIONES)
+        filas = [
+            *GenSeguridadUsuarioModelo.objects.filter(usuario_id=usuario_id).values_list(*campos),
+            *GenSeguridadGrupoModelo.objects.filter(
+                grupo__usuarios__usuario_id=usuario_id,
+            ).values_list(*campos),
+        ]
+        for modelo_id, *valores in filas:
+            acciones = modelos.setdefault(modelo_id, dict.fromkeys(ACCIONES, False))
+            for accion, permitido in zip(ACCIONES, valores):
+                acciones[accion] = acciones[accion] or permitido
+        modelos = {pk: acciones for pk, acciones in modelos.items() if any(acciones.values())}
+        for modelo_id in con_permiso.filter(
+            clase__in=GenModelo.CLASES_SIN_VALIDACION,
+        ).values_list('pk', flat=True):
+            modelos[modelo_id] = dict(todas)
+        permisos = GenSeguridadPermiso.objects.filter(
+            Q(genseguridadusuariopermiso__usuario_id=usuario_id,
+              genseguridadusuariopermiso__permitir=True)
+            | Q(genseguridadgrupopermiso__grupo__usuarios__usuario_id=usuario_id,
+                genseguridadgrupopermiso__permitir=True),
+        ).distinct()
+
+    clases = dict(GenModelo.objects.filter(pk__in=modelos).values_list('pk', 'clase'))
+    return {
+        'todo': todo,
+        'modelos': [
+            {'modelo_id': pk, 'modelo_clase': clases[pk], **acciones}
+            for pk, acciones in sorted(modelos.items())
+        ],
+        'permisos': [
+            {'permiso_id': p.pk, 'app': p.app, 'tipo': p.tipo, 'codigo': p.codigo}
+            for p in permisos.order_by('app', 'tipo', 'orden', 'id')
+        ],
+    }
 
 
 @lru_cache(maxsize=1)
