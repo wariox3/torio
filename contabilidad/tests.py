@@ -1745,7 +1745,7 @@ class TarjetaEstadoResultadosTests(_InformeBase):
 
 
 class TarjetaPendienteContabilizarTests(TenantTestCase):
-    """Cuántos documentos del periodo faltan por contabilizar, por `fecha_contable`."""
+    """Cuántos documentos faltan por contabilizar, de toda la vida: sin periodo."""
 
     def setUp(self):
         super().setUp()
@@ -1762,49 +1762,33 @@ class TarjetaPendienteContabilizarTests(TenantTestCase):
         datos.update(extra)
         return GenDocumento.objects.create(**datos)
 
-    def _get(self, params=None, esperado=200):
+    def _get(self, params=None):
         request = APIRequestFactory().get('/contabilidad/tarjeta/pendiente-contabilizar/', params or {})
         response = _TarjetaViewSinPermisos.as_view({'get': 'pendiente_contabilizar'})(request)
-        self.assertEqual(response.status_code, esperado)
+        self.assertEqual(response.status_code, 200)
         return response.data
 
-    def test_cuenta_solo_los_pendientes_del_periodo(self):
+    def test_cuenta_los_pendientes_de_cualquier_fecha(self):
         self._documento()
-        self._documento()
+        self._documento(fecha_contable=date(2019, 3, 1))
+        self._documento(fecha_contable=date(2027, 1, 1))
+        # Sin `fecha_contable` no se puede contabilizar, pero sigue pendiente.
+        self._documento(fecha_contable=None)
         self._documento(estado_aprobado=False)
         self._documento(estado_anulado=True)
         self._documento(estado_contabilizado=True)
         self._documento(documento_tipo=self.tipo_sin_contabilidad)
-        self._documento(fecha_contable=date(2026, 11, 1))
-        self._documento(fecha_contable=date(2026, 9, 30))
-        self._documento(fecha_contable=None)
 
-        self.assertEqual(self._get({'periodo_id': 202610}), {'periodo_id': 202610, 'cantidad': 2})
+        self.assertEqual(self._get(), {'cantidad': 4})
 
-    def test_el_periodo_sale_de_fecha_contable_y_no_de_fecha(self):
-        self._documento(fecha=date(2026, 9, 30), fecha_contable=date(2026, 10, 1))
+    def test_un_periodo_en_la_consulta_no_cambia_nada(self):
+        """El front lo mandaba: ahora se ignora."""
+        self._documento(fecha_contable=date(2019, 3, 1))
 
-        self.assertEqual(self._get({'periodo_id': 202610})['cantidad'], 1)
-        self.assertEqual(self._get({'periodo_id': 202609})['cantidad'], 0)
+        self.assertEqual(self._get({'periodo_id': 202610}), {'cantidad': 1})
 
-    def test_diciembre_no_incluye_enero(self):
-        self._documento(fecha_contable=date(2026, 12, 31))
-        self._documento(fecha_contable=date(2027, 1, 1))
-
-        self.assertEqual(self._get({'periodo_id': 202612})['cantidad'], 1)
-
-    def test_sin_periodo_usa_el_mes_de_hoy(self):
-        self._documento(fecha_contable=date(2026, 10, 5))
-
-        datos = tarjeta_servicio.pendiente_contabilizar(hoy=date(2026, 10, 29))
-
-        self.assertEqual(datos, {'periodo_id': 202610, 'cantidad': 1})
-
-    def test_periodo_invalido_responde_400(self):
-        for periodo_id in ('202613', '202600', '12', 'abc'):
-            with self.subTest(periodo_id=periodo_id):
-                datos = self._get({'periodo_id': periodo_id}, esperado=400)
-                self.assertIn('detail', datos)
+    def test_la_respuesta_es_la_que_documenta_swagger(self):
+        self.assertEqual(set(tarjeta_servicio.pendiente_contabilizar()), {'cantidad'})
 
 
 class _ContabilizarBase(TenantTestCase):

@@ -71,7 +71,9 @@ class EstadoResultadosRequestSerializer(serializers.Serializer):
 
 
 class PendienteContabilizarRespuestaSerializer(serializers.Serializer):
-    periodo_id = serializers.IntegerField(help_text='Periodo consultado, `AAAAMM`.')
+    periodo_id = serializers.IntegerField(
+        allow_null=True, help_text='Periodo consultado, `AAAAMM`; `null` si se contaron los de toda la vida.',
+    )
     cantidad = serializers.IntegerField(help_text='Documentos pendientes por contabilizar.')
 
 
@@ -122,16 +124,17 @@ class ConTarjetaViewSet(viewsets.ViewSet):
         )
 
     @extend_schema(
-        summary='Documentos pendientes por contabilizar del periodo',
+        summary='Documentos pendientes por contabilizar',
         description=(
             'Cuenta los documentos cuyo tipo lleva contabilidad, aprobados, no anulados '
-            'y sin contabilizar, con `fecha_contable` dentro del periodo. Sin '
-            '`periodo_id`, el periodo del mes en curso.'
+            'y sin contabilizar. Con `periodo_id`, los de ese mes por `fecha_contable`. '
+            'Sin él, los de toda la vida, también los que no tienen `fecha_contable` '
+            '(no se pueden contabilizar hasta tenerla), y `periodo_id` sale en `null`.'
         ),
         parameters=[
             OpenApiParameter(
                 'periodo_id', OpenApiTypes.INT,
-                description='`AAAAMM` con mes de 01 a 12 (202610). Por defecto, el mes en curso.',
+                description='`AAAAMM` con mes de 01 a 12 (202610). Sin él, toda la vida.',
             ),
         ],
         responses={
