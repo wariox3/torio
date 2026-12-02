@@ -6,7 +6,7 @@ from humano.models import HumContrato
 
 def resumen(hoy=None):
     """
-    Cantidades del tablero de inicio de humano, en un solo `aggregate`.
+    Cantidades de la tarjeta de inicio de humano, en un solo `aggregate`.
 
     Activo es lo que no está terminado (`estado_terminado`), no lo que tiene
     `fecha_hasta` futura: en un indefinido esa fecha no marca el fin del contrato.

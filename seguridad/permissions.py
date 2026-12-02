@@ -220,3 +220,27 @@ class TienePermisoModelo(EsMiembroDelTenant):
             return True
 
         return _DjangoModelPermissionsConVer().has_permission(request, view)
+
+
+class TienePermisoSeguridad(permissions.BasePermission):
+    """
+    Exige el informe, tarjeta, utilidad o proceso (`GenSeguridadPermiso`) que la vista
+    declare para la acción en `permisos_seguridad`::
+
+        permisos_seguridad = {'resumen_negocio': ('general', 'T', 'resumen_negocio')}
+
+    Una acción que no está en el dict no exige nada acá. Va después de la membresía y
+    la suscripción en `permission_classes`. Propietario, administrador y soporte lo
+    tienen todo.
+    """
+
+    message = 'Sin permisos.'
+
+    def has_permission(self, request, view):
+        permiso = getattr(view, 'permisos_seguridad', {}).get(getattr(view, 'action', None))
+        if permiso is None or request.user.is_superuser:
+            return True
+
+        from general.servicios.seguridad import tiene_permiso
+
+        return tiene_permiso(request.user.pk, *permiso)

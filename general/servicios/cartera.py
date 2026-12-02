@@ -163,7 +163,7 @@ def validar(tipo):
 
 def resumen(tipo, hoy=None):
     """
-    Totales del tablero de cartera de un lado (`cobrar` o `pagar`), en un solo
+    Totales de la tarjeta de cartera de un lado (`cobrar` o `pagar`), en un solo
     `aggregate`.
 
     Los documentos son los mismos que listan los informes `cobrar_pendiente` y

@@ -5,13 +5,13 @@ utilidades, y la columna del mismo rango un año antes para comparar.
 Convive con el informe `estado_resultados` del registro, que es una fila por
 auxiliar sin estructura: ese es la materia prima, este la presentación.
 
-Las secciones son los mismos rubros del tablero (`tablero._cifras`), así que la
+Las secciones son los mismos rubros de la tarjeta (`tarjeta._cifras`), así que la
 utilidad neta de los dos coincide: ingresos operacionales (41), costo de ventas
 (clases 6 y 7), gastos de administración (51) y de ventas (52), no operacionales
 (42 y 53) e impuesto de renta (54). Lo que no esté en ninguna sección —47 o 59,
-que en la práctica no se mueven fuera del cierre— tampoco entra al tablero.
+que en la práctica no se mueven fuera del cierre— tampoco entra a la tarjeta.
 
-El detalle va a nivel de cuenta (4 dígitos). Igual que el tablero, cuando a la
+El detalle va a nivel de cuenta (4 dígitos). Igual que la tarjeta, cuando a la
 cuenta auxiliar le faltan los FK de clase, grupo o cuenta se sacan del prefijo
 del código, que es lo que el catálogo usa como id: una cuenta creada a mano no
 se pierde del informe.
@@ -28,7 +28,7 @@ from django.db.models import DecimalField, Q, Sum, Value
 from django.db.models.functions import Coalesce
 
 from contabilidad.models import ConCuentaCuenta, ConMovimiento
-from contabilidad.servicios.tablero import (
+from contabilidad.servicios.tarjeta import (
     CLASES_COSTO,
     GRUPO_IMPUESTOS,
     GRUPO_OTROS_GASTOS,

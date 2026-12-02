@@ -1,8 +1,8 @@
 """
-Datos de las tarjetas y gráficos del inicio de humano: un endpoint por indicador,
-bajo `/humano/tablero/<indicador>/`, con la lógica en `humano/servicios/`.
+Datos de las tarjetas del inicio de humano: un endpoint por tarjeta, bajo
+`/humano/tarjeta/<tarjeta>/`, con la lógica en `humano/servicios/`.
 
-Es el tablero de inicio: lo ve cualquier miembro con suscripción, sin el permiso
+Son las tarjetas de inicio: las ve cualquier miembro con suscripción, sin el permiso
 de modelo.
 """
 from drf_spectacular.utils import extend_schema
@@ -24,14 +24,14 @@ class ContratoRespuestaSerializer(serializers.Serializer):
     retiros_mes = serializers.IntegerField()
 
 
-@extend_schema(tags=['Tablero'])
-class HumTableroViewSet(viewsets.ViewSet):
+@extend_schema(tags=['Tarjeta'])
+class HumTarjetaViewSet(viewsets.ViewSet):
     permission_classes = [EsMiembroDelTenant, SuscripcionVigente]
 
     @extend_schema(
         summary='Resumen de los contratos',
         description=(
-            'Cantidades del tablero de inicio de humano:\n\n'
+            'Cantidades de la tarjeta de inicio de humano:\n\n'
             '- `contratos`: todos los contratos.\n'
             '- `contratos_activos`: los que no están terminados.\n'
             '- `contratos_terminados`: los terminados.\n'

@@ -48,6 +48,7 @@ TENANT_APPS = [
     'humano',
     'inventario',
     'venta',
+    'compra',
 ]
 
 INSTALLED_APPS = list(SHARED_APPS) + [

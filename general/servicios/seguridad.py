@@ -21,6 +21,7 @@ from django.db import transaction
 from general.models import (
     GenModelo,
     GenSeguridadGrupoModelo,
+    GenSeguridadGrupoPermiso,
     GenSeguridadUsuarioGrupo,
     GenSeguridadUsuarioModelo,
     GenSeguridadUsuarioPermiso,
@@ -56,6 +57,23 @@ def permisos_usuario(usuario_id):
         for app, clase, *valores in propios.union(de_grupos)
         for prefijo, permitido in zip(PREFIJOS.values(), valores)
         if permitido
+    )
+
+
+def tiene_permiso(usuario_id, app, tipo, codigo):
+    """
+    ¿El usuario tiene el informe, tarjeta, utilidad o proceso (`GenSeguridadPermiso`)?
+
+    Lo da su propia fila o la de alguno de sus grupos, con `permitir`. Quien tiene todo
+    (propietario, administrador, soporte) no pasa por acá. Un permiso que no está en el
+    catálogo del contenedor no lo tiene nadie más.
+    """
+    filtro = {'permiso__app': app, 'permiso__tipo': tipo, 'permiso__codigo': codigo, 'permitir': True}
+    return (
+        GenSeguridadUsuarioPermiso.objects.filter(usuario_id=usuario_id, **filtro).exists()
+        or GenSeguridadGrupoPermiso.objects.filter(
+            grupo__usuarios__usuario_id=usuario_id, **filtro,
+        ).exists()
     )
 
 

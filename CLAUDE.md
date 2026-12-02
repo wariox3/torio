@@ -33,13 +33,14 @@ This is a **Django 5.2.13** multi-tenant SaaS project using **PostgreSQL schema-
 - **`seguridad/`** — Shared (public schema). Authentication and user management.
 - **`general/`** — Tenant app. Core reference models (contacts, cities, banks, etc.) isolated per tenant.
 - **`contabilidad/`** — Tenant app. Accounting models (chart of accounts, etc.) isolated per tenant.
+- **`compra/`** — Tenant app without models: only the home-page cards (`views/tarjeta.py`), computed from general's documents.
 
 ### Multi-tenancy model
 
 Each `CtnCliente` owns a separate PostgreSQL schema. `seguridad.middleware.TenantHeaderMiddleware` resolves the tenant from the **`X-Tenant` request header** (the schema name) — not from the `Host`, and not via `CtnDominio`.
 
 - **No `X-Tenant` header** (or the public schema name) → public schema → `torioapp/urls_public.py` → `contenedor/`, `seguridad/`
-- **`X-Tenant: <schema>`** → that tenant's schema → `torioapp/urls_tenant.py` → `general/`, `contabilidad/`, `turno/`, `humano/`, `inventario/`, `venta/`
+- **`X-Tenant: <schema>`** → that tenant's schema → `torioapp/urls_tenant.py` → `general/`, `contabilidad/`, `turno/`, `humano/`, `inventario/`, `venta/`, `compra/`
 - An unknown schema name gets a 404 from the middleware.
 - A container whose `CtnCliente.estado` is not `listo` (still being created, or creation failed) gets a 409 — see *Container creation* below.
 
@@ -67,7 +68,9 @@ own tables — `GenSeguridadUsuarioModelo` plus the `GenSeguridadGrupoModelo` of
 leer/crear/editar/eliminar per `GenModelo`. **Not** django-tenant-users'
 `UserTenantPermissions` (still created, empty, only for library compatibility), nor
 `auth.Group`/`auth.Permission` (the product groups were removed on 2026-12-02). A viewset whose model isn't in `GenModelo`
-can declare `modelo_permiso`. In the
+can declare `modelo_permiso`. Reports, cards, utilities and processes use the catalog
+`GenSeguridadPermiso` (yes/no) through `TienePermisoSeguridad` and the view's
+`permisos_seguridad = {action: (app, tipo, codigo)}`; today only `resumen_negocio`. In the
 public schema the library behaviour is untouched (`EsStaff`, `createsuperuser`). Permissions **add up**, never
 subtract: a `False` row removes nothing. Being the container's owner (`propietario`), an
 administrator (`administrador`) or a support membership (`soporte`) grants everything —
@@ -257,15 +260,20 @@ instead of a query per row). Neither feature cascades on its own — there is no
 viewset whose records have images calls `eliminar_imagenes_de` in `perform_destroy`
 (`GenItem` and `GenContacto` do today).
 
-### Module dashboards (tablero)
+### Module home cards (tarjeta)
 
 The cards and charts on each module's home page get their data from
-`<app>/views/tablero.py`: a model-less `ViewSet` registered as `tablero`, one
-`@action` per indicator at `GET /<app>/tablero/<indicador>/` (`/general/tablero/venta/`,
-`/humano/tablero/contrato/`…). The computation lives in `<app>/servicios/`, aggregated in
-the database, and takes an optional `hoy` so tests can pin the date. Permissions are
-`EsMiembroDelTenant` + `SuscripcionVigente` on the class — no model permission, it's the
-home page. Don't hang new summaries off a model viewset as `xxx-resumen`.
+`<app>/views/tarjeta.py`: a model-less `ViewSet` registered as `tarjeta`, one `@action` per
+card at `GET /<app>/tarjeta/<tarjeta>/` (`/general/tarjeta/resumen-negocio/`,
+`/venta/tarjeta/resumen/`, `/compra/tarjeta/resumen/`, `/contabilidad/tarjeta/estado-resultados/`,
+`/humano/tarjeta/contrato/`…). They were called *tablero* until 2026-12. The filter comes
+from the route, not from a parameter (`venta`/`compra` instead of `?tipo=`). The computation
+lives in `<app>/servicios/`, aggregated in the database, and takes an optional `hoy` so tests
+can pin the date. Permissions are `EsMiembroDelTenant` + `SuscripcionVigente` on the class —
+no model permission, it's the home page — plus `TienePermisoSeguridad` for a card that
+declares its `GenSeguridadPermiso` in `permisos_seguridad` (`resumen_negocio` today).
+`resumen-negocio` also carries the receivables (`cartera`) and payables (`tesoreria`). Don't
+hang new summaries off a model viewset as `xxx-resumen`.
 
 ### Development notes
 

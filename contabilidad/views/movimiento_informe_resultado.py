@@ -11,7 +11,7 @@ from contabilidad.serializers import (
 )
 from contabilidad.servicios import balance, balance_excel, estado_resultados
 from contabilidad.servicios.balance import CAMPOS_FILTRABLES
-from contabilidad.servicios.tablero import anio_anterior
+from contabilidad.servicios.tarjeta import anio_anterior
 from contabilidad.views.movimiento_informe_base import InformeParametrosMixin
 from utilidades.filtros import aplicar_filtros
 

@@ -32,7 +32,7 @@ from humano.views import (
     HumSaludViewSet,
     HumSubtipoCotizanteViewSet,
     HumSucursalViewSet,
-    HumTableroViewSet,
+    HumTarjetaViewSet,
     HumTiempoViewSet,
     HumTipoCostoViewSet,
     HumTipoCotizanteViewSet,
@@ -70,7 +70,7 @@ router.register(r'riesgo', HumRiesgoViewSet, basename='riesgo')
 router.register(r'salud', HumSaludViewSet, basename='salud')
 router.register(r'subtipo-cotizante', HumSubtipoCotizanteViewSet, basename='subtipo-cotizante')
 router.register(r'sucursal', HumSucursalViewSet, basename='sucursal')
-router.register(r'tablero', HumTableroViewSet, basename='tablero')
+router.register(r'tarjeta', HumTarjetaViewSet, basename='tarjeta')
 router.register(r'tiempo', HumTiempoViewSet, basename='tiempo')
 router.register(r'tipo-costo', HumTipoCostoViewSet, basename='tipo-costo')
 router.register(r'tipo-cotizante', HumTipoCotizanteViewSet, basename='tipo-cotizante')

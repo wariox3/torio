@@ -119,6 +119,15 @@ Los catálogos configurables de nómina (conceptos, conceptos de nómina, config
 aportes y de provisiones) llevan `EscribeSuperusuario`: los lee cualquier miembro y los
 escribe quien tiene todo.
 
+### Informes, tarjetas, utilidades y procesos
+
+`TienePermisoSeguridad` exige un permiso del catálogo `GenSeguridadPermiso` a las acciones
+que la vista declare en `permisos_seguridad` (`{acción: (app, tipo, código)}`). Lo da la
+fila propia del usuario (`gen_seguridad_usuario_permiso`) o la de alguno de sus grupos
+(`gen_seguridad_grupo_permiso`), con `permitir`; propietario, administrador y soporte lo
+tienen todo. Sin él responde 403 con `detail: "Sin permisos."`. Hoy solo lo usa la tarjeta
+`resumen_negocio` (`/general/tarjeta/resumen-negocio/`).
+
 Las vistas que se quedan con los permisos por defecto (`EsMiembroDelTenant` +
 `SuscripcionVigente`) **no miran permisos**: cualquier miembro del contenedor las usa. Ver
 la sección 8.

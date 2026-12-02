@@ -1,9 +1,8 @@
 """
-Datos de las tarjetas y gráficos del inicio de contabilidad: un endpoint por
-indicador, bajo `/contabilidad/tablero/<indicador>/`, con la lógica en
-`contabilidad/servicios/tablero.py`.
+Datos de las tarjetas del inicio de contabilidad: un endpoint por tarjeta, bajo
+`/contabilidad/tarjeta/<tarjeta>/`, con la lógica en `contabilidad/servicios/tarjeta.py`.
 
-Es el tablero de inicio: lo ve cualquier miembro con suscripción, sin el permiso
+Son las tarjetas de inicio: las ve cualquier miembro con suscripción, sin el permiso
 de modelo.
 """
 from drf_spectacular.types import OpenApiTypes
@@ -13,8 +12,8 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
-from contabilidad.servicios import tablero as tablero_servicio
-from general.views.tablero import TableroErrorRespuestaSerializer
+from contabilidad.servicios import tarjeta as tarjeta_servicio
+from general.views.tarjeta import TarjetaErrorRespuestaSerializer
 from seguridad.permissions import EsMiembroDelTenant, SuscripcionVigente
 
 # Serializers de solo documentación: la vista responde el dict del servicio tal cual.
@@ -81,12 +80,12 @@ class PendienteContabilizarRequestSerializer(serializers.Serializer):
 
 
 RESPUESTA_400 = OpenApiResponse(
-    TableroErrorRespuestaSerializer, description='Fecha inválida o rango invertido',
+    TarjetaErrorRespuestaSerializer, description='Fecha inválida o rango invertido',
 )
 
 
-@extend_schema(tags=['Tablero'])
-class ConTableroViewSet(viewsets.ViewSet):
+@extend_schema(tags=['Tarjeta'])
+class ConTarjetaViewSet(viewsets.ViewSet):
     permission_classes = [EsMiembroDelTenant, SuscripcionVigente]
 
     @extend_schema(
@@ -108,14 +107,14 @@ class ConTableroViewSet(viewsets.ViewSet):
     def estado_resultados(self, request):
         serializer = EstadoResultadosRequestSerializer(data=request.query_params)
         serializer.is_valid(raise_exception=True)
-        fecha_desde, fecha_hasta = tablero_servicio.rango(
+        fecha_desde, fecha_hasta = tarjeta_servicio.rango(
             serializer.validated_data.get('fecha_desde'),
             serializer.validated_data.get('fecha_hasta'),
         )
         if fecha_desde > fecha_hasta:
             raise ValidationError({'detail': 'La fecha desde no puede ser posterior a la fecha hasta.'})
         return Response(
-            tablero_servicio.estado_resultados(fecha_desde, fecha_hasta), status=status.HTTP_200_OK,
+            tarjeta_servicio.estado_resultados(fecha_desde, fecha_hasta), status=status.HTTP_200_OK,
         )
 
     @extend_schema(
@@ -133,7 +132,7 @@ class ConTableroViewSet(viewsets.ViewSet):
         ],
         responses={
             200: PendienteContabilizarRespuestaSerializer,
-            400: OpenApiResponse(TableroErrorRespuestaSerializer, description='Periodo inválido'),
+            400: OpenApiResponse(TarjetaErrorRespuestaSerializer, description='Periodo inválido'),
         },
     )
     @action(detail=False, methods=['get'], url_path='pendiente-contabilizar')
@@ -146,5 +145,5 @@ class ConTableroViewSet(viewsets.ViewSet):
             if not 1 <= anio <= 9999 or not 1 <= mes <= 12:
                 raise ValidationError({'detail': 'El periodo debe tener la forma AAAAMM con mes de 01 a 12.'})
         return Response(
-            tablero_servicio.pendiente_contabilizar(periodo_id), status=status.HTTP_200_OK,
+            tarjeta_servicio.pendiente_contabilizar(periodo_id), status=status.HTTP_200_OK,
         )

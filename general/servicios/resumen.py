@@ -1,5 +1,5 @@
 """
-Resumen de ventas o compras para el tablero: el neto del periodo en curso, por día o
+Resumen de ventas o compras para las tarjetas: el neto del periodo en curso, por día o
 por mes.
 
 Entran los documentos con `documento_tipo.venta` (o `compra`) aprobados y no

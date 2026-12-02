@@ -26,7 +26,7 @@ from contabilidad.views import (
     ConMovimientoInformeViewSet,
     ConMovimientoViewSet,
     ConPeriodoViewSet,
-    ConTableroViewSet,
+    ConTarjetaViewSet,
 )
 
 router = DefaultRouter()
@@ -61,6 +61,6 @@ router.register(
     r'movimiento-informe-situacion', ConMovimientoInformeSituacionViewSet, basename='movimiento-informe-situacion',
 )
 router.register(r'periodo', ConPeriodoViewSet, basename='periodo')
-router.register(r'tablero', ConTableroViewSet, basename='tablero')
+router.register(r'tarjeta', ConTarjetaViewSet, basename='tarjeta')
 
 urlpatterns = router.urls

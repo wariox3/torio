@@ -51,7 +51,7 @@ from general.views import (
     GenSeguridadUsuarioGrupoViewSet,
     GenSeguridadUsuarioModeloViewSet,
     GenSeguridadUsuarioPermisoViewSet,
-    GenTableroViewSet,
+    GenTarjetaViewSet,
     GenTipoPersonaViewSet,
 )
 
@@ -134,7 +134,7 @@ router.register(
     r'seguridad-usuario-permiso', GenSeguridadUsuarioPermisoViewSet,
     basename='seguridad-usuario-permiso',
 )
-router.register(r'tablero', GenTableroViewSet, basename='tablero')
+router.register(r'tarjeta', GenTarjetaViewSet, basename='tarjeta')
 router.register(r'tipo-persona', GenTipoPersonaViewSet, basename='tipo-persona')
 
 urlpatterns = router.urls

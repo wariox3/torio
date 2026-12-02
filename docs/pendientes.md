@@ -95,7 +95,7 @@ Como el id es `anio*100+mes`:
 
 ### Propuestos, sin implementar
 
-- **Documentos sin contabilizar:** el criterio de `tablero.pendiente_contabilizar`, solo
+- **Documentos sin contabilizar:** el criterio de `tarjeta.pendiente_contabilizar` (`contabilidad/servicios/tarjeta.py`), solo
   en contenedores que ya contabilizaron algo (la mayoría factura sin llevar contabilidad
   en torio y tendría miles de documentos de ruido) y solo de meses anteriores.
 - **Contratos sin prórroga:** por definir.

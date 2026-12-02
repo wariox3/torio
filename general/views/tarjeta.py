@@ -1,9 +1,13 @@
 """
-Datos de las tarjetas y gráficos del inicio de general: un endpoint por indicador,
-bajo `/general/tablero/<indicador>/`, con la lógica en `general/servicios/`.
+Datos de las tarjetas del inicio de general: un endpoint por tarjeta, bajo
+`/general/tarjeta/<tarjeta>/`, con la lógica en `general/servicios/`.
 
-Es el tablero de inicio: lo ve cualquier miembro con suscripción, sin el permiso
-de modelo.
+Acá también viven `PARAMETRO_PERIODO`, `RESPUESTA_400` y `ResumenRespuestaSerializer`,
+que usan las tarjetas de venta y compra.
+
+Son las tarjetas de inicio: miembro con suscripción, sin permiso de modelo, y cada una
+con su permiso de tarjeta (`GenSeguridadPermiso`, tipo `T`) si lo declara en
+`permisos_seguridad`.
 """
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
@@ -14,7 +18,7 @@ from rest_framework.response import Response
 
 from general.servicios import cartera as cartera_servicio
 from general.servicios import resumen as resumen_servicio
-from seguridad.permissions import EsMiembroDelTenant, SuscripcionVigente
+from seguridad.permissions import EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad
 
 # Serializers de solo documentación: la vista responde el dict del servicio tal cual.
 # Los montos salen como número en el JSON, de ahí `coerce_to_string=False`.
@@ -24,15 +28,8 @@ def _monto():
     return serializers.DecimalField(max_digits=20, decimal_places=6, coerce_to_string=False)
 
 
-class TableroErrorRespuestaSerializer(serializers.Serializer):
+class TarjetaErrorRespuestaSerializer(serializers.Serializer):
     detail = serializers.CharField()
-
-
-class CarteraRespuestaSerializer(serializers.Serializer):
-    fecha = serializers.DateField(help_text='Hoy: el corte entre vencido y vigente.')
-    total_pendiente = _monto()
-    total_pendiente_vencido = _monto()
-    total_pendiente_vigente = _monto()
 
 
 class ResumenPuntoSerializer(serializers.Serializer):
@@ -70,16 +67,25 @@ class ResultadoTotalesSerializer(serializers.Serializer):
     diferencia = _monto()
 
 
-class ResultadoRespuestaSerializer(serializers.Serializer):
+class CarteraResumenSerializer(serializers.Serializer):
+    fecha = serializers.DateField(help_text='Hoy: el corte entre vencido y vigente.')
+    total_pendiente = _monto()
+    total_pendiente_vencido = _monto()
+    total_pendiente_vigente = _monto()
+
+
+class ResumenNegocioRespuestaSerializer(serializers.Serializer):
     periodo = serializers.ChoiceField(choices=resumen_servicio.PERIODOS)
     fecha_desde = serializers.DateField()
     fecha_hasta = serializers.DateField()
     serie = ResultadoPuntoSerializer(many=True)
     totales = ResultadoTotalesSerializer()
+    cartera = CarteraResumenSerializer(help_text='Cuentas por cobrar a hoy.')
+    tesoreria = CarteraResumenSerializer(help_text='Cuentas por pagar a hoy.')
 
 
 RESPUESTA_400 = OpenApiResponse(
-    TableroErrorRespuestaSerializer, description='Parámetro ausente o fuera de los valores aceptados',
+    TarjetaErrorRespuestaSerializer, description='Parámetro ausente o fuera de los valores aceptados',
 )
 
 PARAMETRO_PERIODO = OpenApiParameter(
@@ -88,94 +94,48 @@ PARAMETRO_PERIODO = OpenApiParameter(
 )
 
 
-@extend_schema(tags=['Tablero'])
-class GenTableroViewSet(viewsets.ViewSet):
-    permission_classes = [EsMiembroDelTenant, SuscripcionVigente]
+@extend_schema(tags=['Tarjeta'])
+class GenTarjetaViewSet(viewsets.ViewSet):
+    permission_classes = [EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad]
+    permisos_seguridad = {'resumen_negocio': ('general', 'T', 'resumen_negocio')}
 
     @extend_schema(
-        summary='Resumen de la cartera',
+        summary='Resumen del negocio: resultado, cuentas por cobrar y por pagar',
         description=(
-            'Cifras del tablero de cuentas por cobrar (`?tipo=cobrar`) o por pagar '
-            '(`?tipo=pagar`), sobre los mismos documentos de los informes '
-            '`cobrar_pendiente` y `pagar_pendiente`. Un documento sin `fecha_vence` '
-            'vence en su `fecha`.\n\n'
-            '- `total_pendiente`, `total_pendiente_vencido` (vence antes de hoy) y '
-            '`total_pendiente_vigente` (vence hoy o después); los dos últimos suman '
-            'el primero.'
-        ),
-        parameters=[
-            OpenApiParameter(
-                'tipo', OpenApiTypes.STR, required=True, enum=['cobrar', 'pagar'],
-                description='Lado de la cartera.',
-            ),
-        ],
-        responses={200: CarteraRespuestaSerializer, 400: RESPUESTA_400},
-    )
-    @action(detail=False, methods=['get'], url_path='cartera')
-    def cartera(self, request):
-        tipo = request.query_params.get('tipo')
-        if tipo not in cartera_servicio.TIPOS:
-            raise ValidationError({'detail': 'El tipo debe ser "cobrar" o "pagar".'})
-        return Response(cartera_servicio.resumen(tipo), status=status.HTTP_200_OK)
-
-    @extend_schema(
-        summary='Resumen de ventas',
-        description=(
-            'Venta neta del periodo en curso para el tablero: documentos de venta '
-            'aprobados y no anulados, por su `fecha`; la nota crédito resta.\n\n'
-            '- `?periodo=mes`: el mes actual, un punto por día en `serie`.\n'
-            '- `?periodo=anio`: el año actual, un punto por mes en `serie`.\n\n'
-            'Los días o meses sin ventas salen en cero. `totales` suma la serie.'
-        ),
-        parameters=[PARAMETRO_PERIODO],
-        responses={200: ResumenRespuestaSerializer, 400: RESPUESTA_400},
-    )
-    @action(detail=False, methods=['get'], url_path='venta')
-    def venta(self, request):
-        periodo = request.query_params.get('periodo')
-        if periodo not in resumen_servicio.PERIODOS:
-            raise ValidationError({'detail': 'El periodo debe ser "mes" o "anio".'})
-        return Response(resumen_servicio.resumen('venta', periodo), status=status.HTTP_200_OK)
-
-    @extend_schema(
-        summary='Resumen de compras',
-        description=(
-            'Compra neta del periodo en curso para el tablero: documentos de compra '
-            'aprobados y no anulados, por su `fecha`; las notas crédito y de ajuste '
-            'restan.\n\n'
-            '- `?periodo=mes`: el mes actual, un punto por día en `serie`.\n'
-            '- `?periodo=anio`: el año actual, un punto por mes en `serie`.\n\n'
-            'Los días o meses sin compras salen en cero. `totales` suma la serie.'
-        ),
-        parameters=[PARAMETRO_PERIODO],
-        responses={200: ResumenRespuestaSerializer, 400: RESPUESTA_400},
-    )
-    @action(detail=False, methods=['get'], url_path='compra')
-    def compra(self, request):
-        periodo = request.query_params.get('periodo')
-        if periodo not in resumen_servicio.PERIODOS:
-            raise ValidationError({'detail': 'El periodo debe ser "mes" o "anio".'})
-        return Response(resumen_servicio.resumen('compra', periodo), status=status.HTTP_200_OK)
-
-    @extend_schema(
-        summary='Resumen de ingresos contra costos y gastos',
-        description=(
-            'Las dos barras del tablero en cada punto del periodo en curso: `ingreso` '
-            'es el subtotal neto de las ventas (los documentos de `tablero/venta`) y '
-            '`egreso` el de las compras (los de `tablero/compra`) más el gasto de '
+            'Las dos barras de la tarjeta en cada punto del periodo en curso: `ingreso` '
+            'es el subtotal neto de las ventas (los documentos de `/venta/tarjeta/resumen/`) y '
+            '`egreso` el de las compras (los de `/compra/tarjeta/resumen/`) más el gasto de '
             'personal: el devengado de nómina, primas, cesantías, intereses y '
             'liquidaciones, y la parte de la empresa en la seguridad social. Va antes '
             'de impuestos: el IVA no es ingreso ni gasto.\n\n'
             '- `?periodo=mes`: el mes actual, un punto por día en `serie`.\n'
             '- `?periodo=anio`: el año actual, un punto por mes en `serie`.\n\n'
-            '`totales` trae `ingreso`, `egreso` y `diferencia` (ingreso - egreso).'
+            '`totales` trae `ingreso`, `egreso` y `diferencia` (ingreso - egreso).\n\n'
+            '`cartera` (cuentas por cobrar) y `tesoreria` (cuentas por pagar) son el '
+            'saldo pendiente **a hoy**, no dependen de `periodo`: los documentos de los '
+            'informes `cobrar_pendiente` y `pagar_pendiente`, con `total_pendiente` '
+            'partido en vencido (vence antes de hoy) y vigente (vence hoy o después). '
+            'Un documento sin `fecha_vence` vence en su `fecha`.\n\n'
+            'Exige la tarjeta `resumen_negocio` (`GenSeguridadPermiso`); sin ella responde '
+            '403 con `detail: "Sin permisos."`.'
         ),
         parameters=[PARAMETRO_PERIODO],
-        responses={200: ResultadoRespuestaSerializer, 400: RESPUESTA_400},
+        responses={
+            200: ResumenNegocioRespuestaSerializer,
+            400: RESPUESTA_400,
+            403: OpenApiResponse(TarjetaErrorRespuestaSerializer, description='Sin el permiso de la tarjeta'),
+        },
     )
-    @action(detail=False, methods=['get'], url_path='resultado')
-    def resultado(self, request):
+    @action(detail=False, methods=['get'], url_path='resumen-negocio')
+    def resumen_negocio(self, request):
         periodo = request.query_params.get('periodo')
         if periodo not in resumen_servicio.PERIODOS:
             raise ValidationError({'detail': 'El periodo debe ser "mes" o "anio".'})
-        return Response(resumen_servicio.resultado(periodo), status=status.HTTP_200_OK)
+        return Response(
+            {
+                **resumen_servicio.resultado(periodo),
+                'cartera': cartera_servicio.resumen('cobrar'),
+                'tesoreria': cartera_servicio.resumen('pagar'),
+            },
+            status=status.HTTP_200_OK,
+        )

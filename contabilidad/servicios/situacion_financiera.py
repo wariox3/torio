@@ -42,7 +42,7 @@ from django.db.models import DecimalField, Q, Sum, Value
 from django.db.models.functions import Coalesce
 
 from contabilidad.models import ConCuentaCuenta, ConCuentaGrupo, ConMovimiento
-from contabilidad.servicios.tablero import anio_anterior
+from contabilidad.servicios.tarjeta import anio_anterior
 
 _CERO = Decimal('0')
 _CERO_SQL = Value(_CERO, output_field=DecimalField(max_digits=20, decimal_places=6))

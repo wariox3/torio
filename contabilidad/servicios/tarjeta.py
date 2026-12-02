@@ -1,5 +1,5 @@
 """
-Indicadores del tablero de contabilidad.
+Indicadores de las tarjetas de contabilidad.
 
 `estado_resultados`: el estado de resultados resumido en las pocas cifras que
 lee un gerente —cuánto vendimos, cuánto gastamos, cuánto nos quedó— y en las
@@ -9,7 +9,7 @@ agregada, sin asientos de cierre (ver `balance._SIN_CIERRE`).
 Los grupos del PUC se resuelven por los FK `cuenta_grupo` y `cuenta_clase` de la
 cuenta. Esos FK los llena el importador derivándolos del código, pero el CRUD
 de cuentas no: una cuenta creada a mano puede tenerlos en NULL. Para que esa
-cuenta no se pierda del tablero, cuando el FK falta se usa el prefijo numérico
+cuenta no se pierda de la tarjeta, cuando el FK falta se usa el prefijo numérico
 del código, que es justo lo que el catálogo usa como id.
 
 `pendiente_contabilizar`: cuántos documentos del periodo faltan por contabilizar,
