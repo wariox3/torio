@@ -46,11 +46,6 @@ class CtnClienteListaUsuarioSerializer(serializers.ModelSerializer):
     aplicaciones = serializers.SlugRelatedField(
         slug_field='aplicacion_id', many=True, read_only=True,
     )
-    # Ids de los grupos (`auth.Group`) de esta membresía: sus permisos en el
-    # contenedor. Con `is_superuser` tiene todos.
-    grupos = serializers.SlugRelatedField(
-        slug_field='grupo_id', many=True, read_only=True,
-    )
     cliente_id = serializers.IntegerField(source='cliente.id', read_only=True)
     schema_name = serializers.CharField(source='cliente.schema_name', read_only=True)
     cliente_nombre = serializers.CharField(source='cliente.nombre', read_only=True)
@@ -84,7 +79,7 @@ class CtnClienteListaUsuarioSerializer(serializers.ModelSerializer):
             'suscripcion_id', 'suscripcion_fecha_fin', 'suscripcion_frecuencia',
             'suscripcion_suscripcion_tipo_nombre',
             'propietario', 'administrador', 'soporte', 'is_superuser',
-            'aplicaciones', 'grupos',
+            'aplicaciones',
         ]
 
     def get_cliente_imagen(self, obj) -> str | None:

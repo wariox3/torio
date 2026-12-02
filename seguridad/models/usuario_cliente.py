@@ -18,9 +18,9 @@ class SegUsuarioCliente(models.Model):
     # propiedad y elimina el contenedor (`es_propietario`).
     #
     # Las tres marcas —`propietario`, `administrador`, `soporte`— dan todos los
-    # permisos dentro del contenedor; un miembro sin ninguna tiene los de sus
-    # grupos (`SegUsuarioClienteGrupo`) y sus permisos personalizados. Viven acá,
-    # y no en `UserTenantPermissions`, para leerlas sin entrar al schema.
+    # permisos dentro del contenedor; un miembro sin ninguna tiene los que le den las
+    # tablas `GenSeguridad*` de su contenedor. Viven acá, y no en
+    # `UserTenantPermissions`, para leerlas sin entrar al schema.
     propietario = models.BooleanField(default=False, db_default=False)
     # Tiene todo lo del dueño —todos los permisos y `es_superusuario`— salvo
     # transferir la propiedad y eliminar el contenedor (`es_propietario`). Nunca

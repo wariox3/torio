@@ -82,7 +82,7 @@ class CtnCliente(TenantBase):
     @schema_required
     @transaction.atomic
     def add_user(
-        self, user_obj, *, grupos=None, aplicaciones=None, propietario=False, soporte=False,
+        self, user_obj, *, aplicaciones=None, propietario=False, soporte=False,
         is_staff=False,
     ):
         """
@@ -102,7 +102,7 @@ class CtnCliente(TenantBase):
         `propietario` y `soporte` dan todos los permisos; sin ellos —ni
         `administrador`, que no se da al entrar— los dan los `GenSeguridad*` del
         contenedor, y mientras no los tenga el usuario entra pero no pasa
-        `TienePermisoModelo`. `grupos` ya no da permisos.
+        `TienePermisoModelo`.
 
         Hay una única excepción a escribir todo junto: el owner de un contenedor
         nuevo. `CtnClienteViewSet.create` crea su membresía (con `propietario`)
@@ -114,7 +114,6 @@ class CtnCliente(TenantBase):
         from seguridad.models import (
             SegUsuarioCliente,
             SegUsuarioClienteAplicacion,
-            SegUsuarioClienteGrupo,
         )
 
         if SegUsuarioCliente.objects.filter(usuario=user_obj, cliente=self).exists():
@@ -128,10 +127,6 @@ class CtnCliente(TenantBase):
             propietario=propietario,
             soporte=soporte,
         )
-        SegUsuarioClienteGrupo.objects.bulk_create([
-            SegUsuarioClienteGrupo(usuario_cliente=membresia, grupo=grupo)
-            for grupo in set(grupos or [])
-        ])
         SegUsuarioClienteAplicacion.objects.bulk_create([
             SegUsuarioClienteAplicacion(usuario_cliente=membresia, aplicacion=aplicacion)
             for aplicacion in set(aplicaciones or [])

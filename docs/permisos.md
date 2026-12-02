@@ -40,7 +40,6 @@ public.seg_usuario_cliente                 (usuario + contenedor)
 | `gen_seguridad_usuario_modelo` | Lo que el usuario puede hacer sobre un modelo. |
 | `gen_seguridad_grupo`, `gen_seguridad_grupo_modelo`, `gen_seguridad_usuario_grupo` | Los grupos de la empresa, lo que permiten sobre cada modelo y quién está en ellos. |
 | `gen_seguridad_permiso` y `gen_seguridad_*_permiso` | Informes, tarjetas, utilidades y procesos (sí/no). Todavía nada los consulta. |
-| `seg_usuario_cliente_grupo`, `seg_usuario_cliente_permiso`, `auth_group` | **Ya no dan permisos.** Se conservan hasta pasar a cada contenedor lo que tenían los miembros y retirarlos. |
 
 `UserTenantPermissions` se sigue creando en cada schema (`add_user`, `crear_contenedor`),
 **vacío**, solo porque la librería lo espera. Nada lo lee para autorizar dentro de un
@@ -144,42 +143,21 @@ Los endpoints `seguridad-*` los escribe el **dueño** o un **administrador** del
 (`EscribeAdministrador`, que excluye soporte); otro miembro recibe 403. El `GET` lo puede
 hacer cualquier miembro del contenedor.
 
-### `/seguridad/usuario-cliente-grupo/` y `/seguridad/usuario-cliente-permiso/`
+### Lo que se retiró
 
-**Ya no deciden nada**: siguen respondiendo hasta que se retiren.
-
-Los grupos y los permisos personalizados de un miembro, gestionados de a uno. Los
-catálogos para los selectores son `GET /seguridad/grupo/` y `GET /seguridad/permiso/`.
-
-| Método | Ruta | Qué hace |
-|---|---|---|
-| `GET` | `?usuario_cliente_id=<id>` (opcional, también `grupo_id` / `permiso_id`) | Lista paginada |
-| `POST` | `/lista/` | Filtros dinámicos sobre `id`, `usuario_cliente_id` y `grupo_id` (+ `heredar_permisos`) o `permiso_id` |
-| `POST` | `/` | Agrega uno (201) |
-| `DELETE` | `/<id>/` | Quita uno (204) |
-
-```json
-POST /seguridad/usuario-cliente-grupo/   { "usuario_cliente": 5, "grupo": 7, "heredar_permisos": false }
-POST /seguridad/usuario-cliente-permiso/ { "usuario_cliente": 5, "permiso": 101 }
-```
-
-`heredar_permisos` es opcional (`true` por defecto). Cada fila de grupo trae `id`,
-`usuario_cliente`, `grupo`, `grupo_name` y `heredar_permisos`; cada fila de permiso, `id`,
-`usuario_cliente`, `permiso`, `permiso_codename`, `permiso_name`,
-`permiso_content_type_app_label` y `permiso_content_type_model`.
-
-No hay `PUT`: para cambiar `heredar_permisos` se quita el grupo y se vuelve a agregar. Las
-validaciones están en el serializer y responden 400 con `detail`: membresía inexistente o
-de un contenedor al que no se pertenece, membresía de soporte, grupo o permiso
-inexistente, permiso de una app no asignable y repetido. Que solo el owner o un administrador
-modifique se revisa en la vista (403). Las filas de un contenedor al que no se pertenece no se listan
-y su `DELETE` da 404.
+El 2026-12-02 se retiraron los grupos del producto (`auth.Group`, `seguridad/grupos.py`,
+`sincronizar_grupos`), `seg_usuario_cliente_grupo`, `seg_usuario_cliente_permiso`,
+`seg_rol`, `CtnInvitacion.grupos` y las rutas `/seguridad/usuario-cliente-grupo/`,
+`/seguridad/usuario-cliente-permiso/`, `/seguridad/grupo/`, `/seguridad/permiso/` y
+`/seguridad/rol/`. Lo que daban los grupos a cada miembro se pasó antes a
+`gen_seguridad_usuario_modelo` de su contenedor (respaldo
+`bdtorio_20261201_permisos_tenant.json`).
 
 ## 7. Menú y pendientes
 
 - `lista-usuario` y `usuario-cliente` devuelven, por membresía, `is_superuser` (calculado:
-  `true` para el propietario, el administrador y el soporte; no es una columna) `aplicaciones` (ids)
-  y `grupos` (ids). El front muestra el módulo de cada aplicación, y todos si es superusuario.
+  `true` para el propietario, el administrador y el soporte; no es una columna) y `aplicaciones`
+  (ids). El front muestra el módulo de cada aplicación, y todos si es superusuario.
 - `CtnPendienteTipo.aplicacion` dice de qué módulo es cada pendiente. Un pendiente se ve si la
   membresía es propietaria, administradora o de soporte, o tiene esa aplicación (`SegUsuarioClienteAplicacion`) (`docs/pendientes.md`).
 

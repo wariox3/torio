@@ -9,13 +9,8 @@ from seguridad.views import (
     MeView,
     RefreshView,
     SegAccesoViewSet,
-    SegGrupoViewSet,
     SegMfaViewSet,
-    SegPermisoViewSet,
-    SegRolViewSet,
     SegUsuarioClienteAplicacionViewSet,
-    SegUsuarioClienteGrupoViewSet,
-    SegUsuarioClientePermisoViewSet,
     SegUsuarioClienteViewSet,
     SegUsuarioViewSet,
 )
@@ -27,15 +22,6 @@ router.register(
     r'usuario-cliente-aplicacion', SegUsuarioClienteAplicacionViewSet,
     basename='usuario-cliente-aplicacion',
 )
-router.register(
-    r'usuario-cliente-grupo', SegUsuarioClienteGrupoViewSet, basename='usuario-cliente-grupo',
-)
-router.register(
-    r'usuario-cliente-permiso', SegUsuarioClientePermisoViewSet, basename='usuario-cliente-permiso',
-)
-router.register(r'rol', SegRolViewSet)
-router.register(r'grupo', SegGrupoViewSet)
-router.register(r'permiso', SegPermisoViewSet, basename='permiso')
 router.register(r'mfa', SegMfaViewSet, basename='mfa')
 router.register(r'acceso', SegAccesoViewSet, basename='acceso')
 

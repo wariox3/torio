@@ -15,7 +15,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from tenant_users.tenants.models import ExistsError
 
-from contenedor.models import CtnAplicacion, CtnCliente, CtnInvitacion
+from contenedor.models import CtnCliente, CtnInvitacion
 from contenedor.serializers import (
     CtnInvitacionClienteSerializer,
     CtnInvitacionCrearSerializer,
@@ -115,10 +115,8 @@ class CtnInvitacionViewSet(viewsets.GenericViewSet):
             )
 
         # Las aplicaciones se fijan en los dos caminos: al reinvitar hay que
-        # reemplazar las de la invitación anterior, no acumularlas. Los grupos que
-        # trajera una anterior a las aplicaciones se descartan por lo mismo.
+        # reemplazar las de la invitación anterior, no acumularlas.
         invitacion.aplicaciones.set(aplicaciones)
-        invitacion.grupos.clear()
 
         link = f'{settings.FRONTEND_CUENTA_URL}/invitaciones'
         html = (
@@ -144,7 +142,7 @@ class CtnInvitacionViewSet(viewsets.GenericViewSet):
     def pendiente_usuario(self, request):
         qs = self.get_queryset().filter(
             estado=CtnInvitacion.ESTADO_PENDIENTE
-        ).select_related('cliente', 'usuario').prefetch_related('aplicaciones', 'grupos')
+        ).select_related('cliente', 'usuario').prefetch_related('aplicaciones')
         pagina = self.paginate_queryset(qs)
         return self.get_paginated_response(CtnInvitacionSerializer(pagina, many=True).data)
 
@@ -179,7 +177,7 @@ class CtnInvitacionViewSet(viewsets.GenericViewSet):
         qs = CtnInvitacion.objects.filter(
             cliente_id=cliente_id,
             estado=CtnInvitacion.ESTADO_PENDIENTE,
-        ).select_related('usuario_invitado').prefetch_related('aplicaciones', 'grupos')
+        ).select_related('usuario_invitado').prefetch_related('aplicaciones')
         pagina = self.paginate_queryset(qs)
         return self.get_paginated_response(CtnInvitacionClienteSerializer(pagina, many=True).data)
 
@@ -208,12 +206,6 @@ class CtnInvitacionViewSet(viewsets.GenericViewSet):
             return Response({'detail': 'La invitación ya fue procesada.'}, status=status.HTTP_409_CONFLICT)
 
         aplicaciones = list(invitacion.aplicaciones.all())
-        # Una invitación pendiente de antes de las aplicaciones solo trae grupos, que
-        # tienen los mismos ids.
-        if not aplicaciones:
-            aplicaciones = list(CtnAplicacion.objects.filter(
-                pk__in=invitacion.grupos.values('pk'),
-            ))
 
         # add_user vuelve a comprobar la membresía dentro de su transacción, así
         # que dos aceptaciones simultáneas terminan en 409 y no en un 500.

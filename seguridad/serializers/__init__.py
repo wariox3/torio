@@ -1,6 +1,5 @@
 from .acceso import SegAccesoSerializer
 from .autenticacion import SegLoginSerializer
-from .grupo import SegGrupoDetalleSerializer, SegGrupoSerializer
 from .mfa import (
     SegMfaActivarSerializer,
     SegMfaClaveSerializer,
@@ -11,8 +10,6 @@ from .mfa import (
     SegMfaLoginSerializer,
     SegMfaMetodoSerializer,
 )
-from .permiso import SegPermisoSerializer
-from .rol import SegRolSerializer
 from .usuario import (
     SegUsuarioActualizarSerializer,
     SegUsuarioMeSerializer,
@@ -21,5 +18,3 @@ from .usuario import (
 )
 from .usuario_cliente import SegUsuarioClienteSerializer
 from .usuario_cliente_aplicacion import SegUsuarioClienteAplicacionSerializer
-from .usuario_cliente_grupo import SegUsuarioClienteGrupoSerializer
-from .usuario_cliente_permiso import SegUsuarioClientePermisoSerializer

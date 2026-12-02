@@ -4,7 +4,8 @@ from django.db import models
 class CtnAplicacion(models.Model):
     """Las aplicaciones (módulos) de torio: venta, compra, contabilidad, humano...
 
-    Los ids son los mismos de los grupos del producto (`seguridad/grupos.py`).
+    Arman el menú y los pendientes de cada miembro (`SegUsuarioClienteAplicacion`) y,
+    al aceptar una invitación, sus modelos iniciales (`general/plantilla_seguridad/`).
     """
 
     id = models.BigIntegerField(primary_key=True)

@@ -39,7 +39,7 @@ class SegUsuarioClienteViewSet(
         propios = SegUsuarioCliente.objects.filter(usuario=self.request.user).values('cliente_id')
         return SegUsuarioCliente.objects.filter(cliente_id__in=propios).select_related(
             'usuario', 'cliente',
-        ).prefetch_related('aplicaciones', 'grupos').order_by('usuario__nombre_corto')
+        ).prefetch_related('aplicaciones').order_by('usuario__nombre_corto')
 
     @extend_schema(
         summary='Listar usuarios de un cliente',

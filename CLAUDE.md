@@ -66,8 +66,7 @@ own tables — `GenSeguridadUsuarioModelo` plus the `GenSeguridadGrupoModelo` of
 `GenSeguridadUsuarioGrupo` (`general/servicios/seguridad.py::permisos_usuario`) — as
 leer/crear/editar/eliminar per `GenModelo`. **Not** django-tenant-users'
 `UserTenantPermissions` (still created, empty, only for library compatibility), nor
-`auth.Group`/`auth.Permission`: `SegUsuarioClienteGrupo` and `SegUsuarioClientePermiso` no
-longer grant anything and are pending removal. A viewset whose model isn't in `GenModelo`
+`auth.Group`/`auth.Permission` (the product groups were removed on 2026-12-02). A viewset whose model isn't in `GenModelo`
 can declare `modelo_permiso`. In the
 public schema the library behaviour is untouched (`EsStaff`, `createsuperuser`). Permissions **add up**, never
 subtract: a `False` row removes nothing. Being the container's owner (`propietario`), an
@@ -83,7 +82,7 @@ applications and copies their models from `general/plantilla_seguridad/` into th
 `GenSeguridadUsuarioModelo`, but no group; afterwards the owner or an administrator manages
 them at `/general/seguridad-*/` (`EscribeAdministrador`). The menu and
 pending-item visibility come from the member's applications (`SegUsuarioClienteAplicacion`,
-`/seguridad/usuario-cliente-aplicacion/`; `CtnPendienteTipo.aplicacion`), not from the groups.
+`/seguridad/usuario-cliente-aplicacion/`; `CtnPendienteTipo.aplicacion`).
 
 Full design and rationale: **`docs/permisos.md`**.
 

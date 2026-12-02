@@ -10,10 +10,6 @@ class CtnInvitacionSerializer(serializers.ModelSerializer):
     aplicaciones_nombres = serializers.SlugRelatedField(
         source='aplicaciones', slug_field='nombre', many=True, read_only=True,
     )
-    # Solo de salida, mientras el front deja de leerlos: ya no se reciben.
-    grupos_nombres = serializers.SlugRelatedField(
-        source='grupos', slug_field='name', many=True, read_only=True,
-    )
 
     class Meta:
         model = CtnInvitacion
@@ -21,10 +17,10 @@ class CtnInvitacionSerializer(serializers.ModelSerializer):
             'id', 'cliente', 'cliente_nombre',
             'usuario', 'usuario_nombre_corto', 'usuario_email',
             'usuario_invitado',
-            'aplicaciones', 'aplicaciones_nombres', 'grupos', 'grupos_nombres',
+            'aplicaciones', 'aplicaciones_nombres',
             'estado', 'fecha',
         ]
-        read_only_fields = ['id', 'cliente', 'cliente_nombre', 'usuario', 'usuario_nombre_corto', 'usuario_email', 'usuario_invitado', 'aplicaciones', 'grupos', 'estado', 'fecha']
+        read_only_fields = ['id', 'cliente', 'cliente_nombre', 'usuario', 'usuario_nombre_corto', 'usuario_email', 'usuario_invitado', 'aplicaciones', 'estado', 'fecha']
 
 
 class CtnInvitacionClienteSerializer(serializers.ModelSerializer):
@@ -33,17 +29,13 @@ class CtnInvitacionClienteSerializer(serializers.ModelSerializer):
     aplicaciones_nombres = serializers.SlugRelatedField(
         source='aplicaciones', slug_field='nombre', many=True, read_only=True,
     )
-    # Solo de salida, mientras el front deja de leerlos: ya no se reciben.
-    grupos_nombres = serializers.SlugRelatedField(
-        source='grupos', slug_field='name', many=True, read_only=True,
-    )
 
     class Meta:
         model = CtnInvitacion
         fields = [
             'id', 'usuario_invitado', 'usuario_invitado_nombre_corto',
             'usuario_invitado_correo',
-            'aplicaciones', 'aplicaciones_nombres', 'grupos', 'grupos_nombres',
+            'aplicaciones', 'aplicaciones_nombres',
             'estado', 'fecha',
         ]
         read_only_fields = fields

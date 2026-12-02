@@ -1,0 +1,6 @@
+{
+  "model": "general.GenSeguridadPermiso",
+  "data": [
+    {"id": 12001, "app": "general", "tipo": "T", "codigo": "resumen_negocio", "nombre": "Resumen negocio", "orden": 1}
+  ]
+}

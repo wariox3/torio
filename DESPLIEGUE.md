@@ -1046,9 +1046,7 @@ Sin migraciones no hace falta `-m`, y así no se detiene el worker.
 Usa `--catalogos` cuando la actualización traiga cambios en:
 
 - **catálogos** (`*/catalogos/*.json`): países, ciudades, tipos de documento, impuestos…
-  Se cargan en el schema público y en **todos** los tenants;
-- **grupos y permisos** (`seguridad/grupos.py`): `cargar_geodata` también los
-  sincroniza, así que sin `--catalogos` los permisos nuevos no llegan a los grupos.
+  Se cargan en el schema público y en **todos** los tenants.
 
 Sin cambios de ese tipo no hace falta: la carga es idempotente, pero recorre todos los
 tenants y es el paso que más tarda a medida que crecen. Los contenedores nuevos no

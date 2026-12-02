@@ -272,7 +272,7 @@ factor, recordar su equipo y recuperarse con los códigos de respaldo.
 **Código**
 
 - ✅ `seguridad/models/mfa_usuario.py`, `mfa_codigo_respaldo.py`, `mfa_desafio.py`, `mfa_dispositivo.py` + migración
-- ✅ `seguridad/mfa.py` — módulo de servicio, al estilo de `seguridad/servicios.py`:
+- ✅ `seguridad/mfa.py` — módulo de servicio, al estilo de los `servicios/` de cada app:
   cifrar/descifrar el secreto, generar secreto y `otpauth://` URI, verificar código
   (despacha a TOTP o a correo), generar/consumir códigos de respaldo, crear y consumir
   desafíos borrando los vencidos al crear uno nuevo (así no hace falta un cron), emitir y

@@ -19,11 +19,6 @@ class SegUsuarioClienteSerializer(serializers.ModelSerializer):
     aplicaciones = serializers.SlugRelatedField(
         slug_field='aplicacion_id', many=True, read_only=True,
     )
-    # Ids de los grupos (`auth.Group`) de esta membresía: sus permisos en el
-    # contenedor. Con `is_superuser` tiene todos.
-    grupos = serializers.SlugRelatedField(
-        slug_field='grupo_id', many=True, read_only=True,
-    )
 
     class Meta:
         model = SegUsuarioCliente
@@ -41,7 +36,6 @@ class SegUsuarioClienteSerializer(serializers.ModelSerializer):
             'soporte',
             'is_superuser',
             'aplicaciones',
-            'grupos',
         ]
         read_only_fields = ['id', 'administrador', 'soporte', 'is_superuser']
 
