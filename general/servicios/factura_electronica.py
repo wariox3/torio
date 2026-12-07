@@ -1833,6 +1833,37 @@ def electronico_xml(documento_id, cliente: Rededoc = None) -> tuple:
     return respuesta['datos'], f'{prefijo}{documento.numero}.xml'
 
 
+def electronico_evento_radian(documento_id, cliente: Rededoc = None) -> dict:
+    """
+    Los eventos RADIAN que el adquiriente registró sobre una factura electrónica
+    de venta emitida, consultados en la DIAN en el momento a través de rededoc:
+    `{es_valido, codigo_estado, descripcion, errores, eventos}`, tal como lo
+    responde. No guarda nada.
+
+    Solo para facturas de venta (clase 100): la DIAN no admite eventos sobre
+    notas, POS ni documentos soporte, y la nómina vive en otra ruta de rededoc.
+    Necesita `electronico_id`, que solo existe después de emitir; sin CUFE
+    todavía, el 400 de rededoc sube con su mensaje.
+    """
+    documento = GenDocumento.objects.select_related('documento_tipo').filter(id=documento_id).first()
+    if documento is None:
+        raise NotFound(f'El documento {documento_id} no existe.')
+    if documento.documento_tipo.documento_clase_id != DOCUMENTO_CLASE_FACTURA_VENTA:
+        raise ErrorFacturaElectronica(
+            f'El documento {documento_id} no es una factura electrónica de venta: no tiene eventos RADIAN.'
+        )
+    if not documento.electronico_id:
+        raise ErrorFacturaElectronica(
+            f'El documento {documento_id} no ha sido enviado electrónicamente.'
+        )
+
+    cliente = cliente or Rededoc()
+    respuesta = cliente.consultar_eventos_radian_emitido(documento.electronico_id)
+    if respuesta['error']:
+        raise _error_rededoc(respuesta)
+    return respuesta['datos']
+
+
 # ------------------------------------------------------------ recepción ----
 
 RECEPCION_DOCUMENTO_TIPOS = ('factura_venta', 'nota_credito', 'nota_debito')
@@ -2074,16 +2105,30 @@ def recepcion_documento_restaurar(documento_id, cliente: Rededoc = None) -> dict
     return respuesta['datos']
 
 
+def _persona_recepcion(persona: dict) -> dict:
+    """
+    La persona que recibe (030 y 032) como la espera rededoc: llega con
+    `identificacion`, el id de `GenIdentificacion`, y rededoc pide
+    `tipo_identificacion` con el código DIAN.
+    """
+    persona = dict(persona)
+    identificacion = GenIdentificacion.objects.get(pk=persona.pop('identificacion'))
+    return {'tipo_identificacion': int(identificacion.codigo), **persona}
+
+
+def _evento_visible(evento: dict) -> dict:
+    return {campo: valor for campo, valor in (evento or {}).items() if campo not in RECEPCION_EVENTO_OCULTOS}
+
+
 def recepcion_documento_evento(documento_id, datos: dict, cliente: Rededoc = None) -> dict:
     """
     Registra un evento RADIAN (030 a 033) sobre un documento recibido del emisor
-    de `gen_rededoc_emisor` y devuelve el evento, que queda `pendiente`: rededoc
-    lo envía a la DIAN en segundo plano y su estado se ve en el listado de eventos.
+    de `gen_rededoc_emisor` y devuelve el evento como quedó: rededoc lo envía a
+    la DIAN en la misma llamada, así que llega `registrado`, `rechazado` (motivo
+    en `respuesta_descripcion`) o en `error` (se reenvía con `recepcion_evento_enviar`).
 
     `datos` es `{codigo, persona?, concepto_reclamo?}`, ya validado. Solo viaja
     lo que corresponde al código: la persona en 030 y 032, el concepto en 031.
-    La persona trae `identificacion` como id de `GenIdentificacion`, y rededoc
-    espera `tipo_identificacion` con el código DIAN: acá se convierte.
 
     Uno de otra empresa o que no existe es 404; si el evento no cabe, el 400 de
     rededoc sube con su mensaje.
@@ -2092,9 +2137,7 @@ def recepcion_documento_evento(documento_id, datos: dict, cliente: Rededoc = Non
     codigo = datos['codigo']
     cuerpo = {'codigo': codigo}
     if codigo in RECEPCION_EVENTO_CON_PERSONA:
-        persona = dict(datos['persona'])
-        identificacion = GenIdentificacion.objects.get(pk=persona.pop('identificacion'))
-        cuerpo['persona'] = {'tipo_identificacion': int(identificacion.codigo), **persona}
+        cuerpo['persona'] = _persona_recepcion(datos['persona'])
     if codigo == '031':
         cuerpo['concepto_reclamo'] = datos['concepto_reclamo']
 
@@ -2104,8 +2147,88 @@ def recepcion_documento_evento(documento_id, datos: dict, cliente: Rededoc = Non
         if respuesta['status'] == 404:
             raise ErrorFacturaElectronica('El documento no existe.', status=404)
         raise _error_rededoc(respuesta)
-    evento = respuesta['datos'] or {}
-    return {campo: valor for campo, valor in evento.items() if campo not in RECEPCION_EVENTO_OCULTOS}
+    return _evento_visible(respuesta['datos'])
+
+
+def recepcion_documento_aceptar(documento_id, persona: dict, cliente: Rededoc = None) -> dict:
+    """
+    Acepta una factura recibida del emisor de `gen_rededoc_emisor`: rededoc
+    envía lo que falte de 030 → 032 → 033, con la misma persona en el 030 y el
+    032, y se detiene en el primero que no quede registrado.
+
+    Devuelve `{completa, detalle, eventos}`: `eventos` son los enviados en esta
+    llamada, y `detalle` dice dónde se detuvo si no se completó. Uno de otra
+    empresa o que no existe es 404; si se detuvo sin enviar ninguno, el 400 de
+    rededoc sube con su mensaje.
+    """
+    emisor_id = _emisor_id()
+    cliente = cliente or Rededoc()
+    respuesta = cliente.aceptar_documento_recibido(documento_id, emisor_id, _persona_recepcion(persona))
+    if respuesta['error']:
+        if respuesta['status'] == 404:
+            raise ErrorFacturaElectronica('El documento no existe.', status=404)
+        raise _error_rededoc(respuesta)
+    datos = respuesta['datos'] or {}
+    return {
+        'completa': datos.get('completa', False),
+        'detalle': datos.get('detalle', ''),
+        'eventos': [_evento_visible(evento) for evento in datos.get('eventos', [])],
+    }
+
+
+def recepcion_evento_enviar(evento_id, cliente: Rededoc = None) -> dict:
+    """
+    Reenvía a la DIAN un evento en `error` del emisor de `gen_rededoc_emisor` y
+    devuelve el evento como quedó (si vuelve a fallar, sigue en `error`). Uno de
+    otra empresa o que no existe es 404; si no está en `error`, el 400 de
+    rededoc sube con su mensaje.
+    """
+    emisor_id = _emisor_id()
+    cliente = cliente or Rededoc()
+    respuesta = cliente.reenviar_evento_recibido(evento_id, emisor_id)
+    if respuesta['error']:
+        if respuesta['status'] == 404:
+            raise ErrorFacturaElectronica('El evento no existe.', status=404)
+        raise _error_rededoc(respuesta)
+    return _evento_visible(respuesta['datos'])
+
+
+def recepcion_documento_aceptar_contado(documento_id, cliente: Rededoc = None) -> dict:
+    """
+    Da por aceptada una factura de contado del emisor de `gen_rededoc_emisor`
+    —no admite eventos RADIAN, así que se cierra a mano— y devuelve el
+    documento como queda en rededoc. No envía nada a la DIAN. Uno de otra
+    empresa o que no existe es 404; si no se puede (no es de contado, no está
+    verificada como válida, descartada o ya terminada), el 400 de rededoc sube
+    con su mensaje.
+    """
+    emisor_id = _emisor_id()
+    cliente = cliente or Rededoc()
+    respuesta = cliente.aceptar_contado_documento_recibido(documento_id, emisor_id)
+    if respuesta['error']:
+        if respuesta['status'] == 404:
+            raise ErrorFacturaElectronica('El documento no existe.', status=404)
+        raise _error_rededoc(respuesta)
+    return respuesta['datos']
+
+
+def recepcion_documento_eventos_radian(documento_id, cliente: Rededoc = None) -> dict:
+    """
+    Lo que la DIAN tiene registrado de eventos RADIAN sobre un documento
+    recibido del emisor de `gen_rededoc_emisor`, consultado en el momento:
+    `{es_valido, codigo_estado, descripcion, errores, eventos}`, tal como lo
+    responde rededoc. Sirve para conciliar con `recepcion_evento`. Uno de otra
+    empresa o que no existe es 404; sin CUFE o sin certificado, el 400 de
+    rededoc; la DIAN sin responder, 502.
+    """
+    emisor_id = _emisor_id()
+    cliente = cliente or Rededoc()
+    respuesta = cliente.consultar_eventos_radian_recibido(documento_id, emisor_id)
+    if respuesta['error']:
+        if respuesta['status'] == 404:
+            raise ErrorFacturaElectronica('El documento no existe.', status=404)
+        raise _error_rededoc(respuesta)
+    return respuesta['datos']
 
 
 def recepcion_documento_eliminar(documento_id, cliente: Rededoc = None) -> None:

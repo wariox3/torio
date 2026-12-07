@@ -815,6 +815,30 @@ class GenDocumentoViewSet(
         response['Content-Disposition'] = f'attachment; filename="{nombre}"'
         return response
 
+    @extend_schema(
+        summary='Eventos RADIAN de una factura emitida según la DIAN',
+        description=(
+            'Lo que el adquiriente registró sobre la factura —030 acuse, 031 reclamo, 032 '
+            'recibo del bien o servicio, 033 aceptación expresa, 034 tácita—, consultado en '
+            'la DIAN en el momento por el CUFE. No guarda nada. Responde `{es_valido, '
+            'codigo_estado, descripcion, errores, eventos: [{codigo, descripcion}]}`.\n\n'
+            'Solo para facturas electrónicas de venta ya enviadas: otro documento, o uno sin '
+            'enviar, responde 400. También 400 si aún no tiene CUFE o el emisor no tiene un '
+            'certificado utilizable; 502 si la DIAN no responde.'
+        ),
+        parameters=[DocumentoAccionRequestSerializer],
+        responses=OpenApiTypes.OBJECT,
+    )
+    @action(detail=False, methods=['get'], url_path='electronico-evento-radian')
+    def electronico_evento_radian(self, request):
+        serializer = DocumentoAccionRequestSerializer(data=request.query_params)
+        serializer.is_valid(raise_exception=True)
+        try:
+            datos = factura_electronica_servicio.electronico_evento_radian(serializer.validated_data['id'])
+        except factura_electronica_servicio.ErrorFacturaElectronica as e:
+            return Response(e.cuerpo, status=e.status)
+        return Response(datos, status=status.HTTP_200_OK)
+
     @extend_schema(request=BusquedaRequest, responses={(200, 'application/pdf'): OpenApiTypes.BINARY})
     @action(detail=False, methods=['post'])
     def imprimir(self, request):

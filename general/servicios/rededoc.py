@@ -247,17 +247,88 @@ class Rededoc:
             parametros={'emisor': emisor_id},
         )
 
+    # Rededoc envía el evento a la DIAN en la misma llamada y le da hasta 20 s
+    # (`eventos.TIMEOUT_DIAN` allá); con el timeout general se cortaría antes.
+    TIMEOUT_EVENTO = 30
+
     def registrar_evento_recibido(self, documento_id, emisor_id, datos: dict):
         """
         Pide un evento RADIAN sobre un documento recibido y lo envía a la DIAN en
-        segundo plano. `POST /api/recepcion/documento/{id}/evento/?emisor=<id>`
+        la misma llamada. `POST /api/recepcion/documento/{id}/evento/?emisor=<id>`
         con `{codigo, persona?, concepto_reclamo?}`. Responde 201 con el evento
-        `pendiente`; con `emisor`, 404 si el documento es de otro emisor, y 400 si
-        el evento no cabe (orden, plazos, factura descartada…).
+        como quedó: `registrado`, `rechazado` (motivo en `respuesta_descripcion`)
+        o `error` si la DIAN no respondió (se reenvía con `reenviar_evento_recibido`).
+        Con `emisor`, 404 si el documento es de otro emisor, y 400 si el evento no
+        cabe (orden, plazos, factura descartada…).
         """
         return self._peticion(
             'POST', f'/api/recepcion/documento/{documento_id}/evento/',
-            datos=datos, parametros={'emisor': emisor_id},
+            datos=datos, parametros={'emisor': emisor_id}, timeout=self.TIMEOUT_EVENTO,
+        )
+
+    # Aceptar envía hasta tres eventos seguidos, cada uno con hasta 20 s de la
+    # DIAN. Va por debajo de los 60 s de gunicorn y nginx: si se corta, los
+    # eventos siguen su curso en rededoc y se ven en el listado.
+    TIMEOUT_ACEPTAR = 55
+
+    def aceptar_documento_recibido(self, documento_id, emisor_id, persona: dict):
+        """
+        Acepta una factura recibida: envía lo que falte de 030 → 032 → 033, uno
+        tras otro y en la misma llamada, saltándose los ya registrados.
+        `POST /api/recepcion/documento/{id}/aceptar/?emisor=<id>` con `{persona}`.
+        Responde 200 con `{completa, detalle, eventos}` —también si uno quedó
+        rechazado o en error—, 404 si el documento es de otro emisor, y 400 si se
+        detuvo sin enviar ninguno.
+        """
+        return self._peticion(
+            'POST', f'/api/recepcion/documento/{documento_id}/aceptar/',
+            datos={'persona': persona}, parametros={'emisor': emisor_id},
+            timeout=self.TIMEOUT_ACEPTAR,
+        )
+
+    def reenviar_evento_recibido(self, evento_id, emisor_id):
+        """
+        Reenvía a la DIAN un evento en `error`, con el mismo XML y CUDE.
+        `POST /api/recepcion/evento/{id}/enviar/?emisor=<id>`. Responde 200 con el
+        evento como quedó (si vuelve a fallar, sigue en `error`); con `emisor`,
+        404 si el evento es de otro emisor, y 400 si no está en `error`.
+        """
+        return self._peticion(
+            'POST', f'/api/recepcion/evento/{evento_id}/enviar/',
+            parametros={'emisor': emisor_id}, timeout=self.TIMEOUT_EVENTO,
+        )
+
+    def aceptar_contado_documento_recibido(self, documento_id, emisor_id):
+        """
+        Da por aceptada una factura de contado, que no admite eventos RADIAN
+        (LGC62): pone `estado_recepcion` en `true` sin enviar nada a la DIAN.
+        Devuelve el documento.
+        `POST /api/recepcion/documento/{id}/aceptar-contado/?emisor=<id>`: con
+        `emisor`, 404 si el documento es de otro emisor. 400 si no es factura de
+        venta de contado, si la DIAN no la confirmó como válida, si está
+        descartada o si su recepción ya terminó.
+        """
+        return self._peticion(
+            'POST', f'/api/recepcion/documento/{documento_id}/aceptar-contado/',
+            parametros={'emisor': emisor_id},
+        )
+
+    # Rededoc consulta a la DIAN (GetStatusEvent) en la misma llamada.
+    TIMEOUT_CONSULTA_EVENTOS = 30
+
+    def consultar_eventos_radian_recibido(self, documento_id, emisor_id):
+        """
+        Los eventos RADIAN que la DIAN tiene registrados sobre una factura
+        recibida, consultados por el CUFE en el momento; no guarda nada.
+        `GET /api/recepcion/documento/{id}/eventos-radian/?emisor=<id>`. Responde
+        `{es_valido, codigo_estado, descripcion, errores, eventos: [{codigo,
+        descripcion}]}`; con `emisor`, 404 si el documento es de otro emisor; 400
+        si no tiene CUFE o el emisor no tiene certificado utilizable; 502 si la
+        DIAN no responde.
+        """
+        return self._peticion(
+            'GET', f'/api/recepcion/documento/{documento_id}/eventos-radian/',
+            parametros={'emisor': emisor_id}, timeout=self.TIMEOUT_CONSULTA_EVENTOS,
         )
 
     def eliminar_documento_recibido(self, documento_id, emisor_id):
@@ -378,6 +449,21 @@ class Rededoc:
         else:
             logger.warning('RedEDoc sin llave configurada (REDEDOC_KEY vacía)')
         return headers
+
+    def consultar_eventos_radian_emitido(self, documento_id):
+        """
+        Los eventos RADIAN que el adquiriente registró sobre una factura emitida
+        (acuse, recibo, aceptación expresa o tácita, reclamo), consultados en la
+        DIAN por el CUFE en el momento; no guarda nada.
+        `GET /api/documentos/documento/{id}/eventos-radian/`. Responde `{es_valido,
+        codigo_estado, descripcion, errores, eventos: [{codigo, descripcion}]}`;
+        400 si aún no tiene CUFE o el emisor no tiene certificado utilizable; 502
+        si la DIAN no responde.
+        """
+        return self._peticion(
+            'GET', f'/api/documentos/documento/{documento_id}/eventos-radian/',
+            timeout=self.TIMEOUT_CONSULTA_EVENTOS,
+        )
 
     def descargar_xml(self, documento_id):
         """

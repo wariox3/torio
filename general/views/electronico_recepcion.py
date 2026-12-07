@@ -116,6 +116,17 @@ class RecepcionDocumentoEventoRequestSerializer(serializers.Serializer):
         return attrs
 
 
+class RecepcionDocumentoAceptarRequestSerializer(serializers.Serializer):
+    id = serializers.UUIDField(help_text='Id (uuid) del documento recibido en rededoc.')
+    persona = RecepcionPersonaSerializer(
+        help_text='Quien recibe: va en el 030 y en el 032. `identificacion` es el id de GenIdentificacion.',
+    )
+
+
+class RecepcionEventoAccionRequestSerializer(serializers.Serializer):
+    id = serializers.UUIDField(help_text='Id (uuid) del evento en rededoc.')
+
+
 class RecepcionEventoQuerySerializer(serializers.Serializer):
     page = serializers.IntegerField(min_value=1, default=1)
     page_size = serializers.IntegerField(
@@ -359,11 +370,12 @@ class GenElectronicoRecepcionViewSet(viewsets.GenericViewSet):
             '`persona` obligatoria en 030 y 032, con `identificacion` como id de '
             'GenIdentificacion (el front puede sugerirla desde `com_recepcion_recibe` de '
             'la configuración); '
-            '`concepto_reclamo` solo en 031, y obligatorio ahí. Responde 201 con el evento '
-            '`pendiente`: rededoc lo envía a la DIAN en segundo plano y su estado se consulta '
-            'en `evento/`. El emisor no se manda: sale de `gen_rededoc_emisor`; un documento '
-            'de otra empresa responde 404. 400 si el evento no cabe (orden, plazos, factura '
-            'descartada…), con el mensaje de rededoc.'
+            '`concepto_reclamo` solo en 031, y obligatorio ahí. Rededoc lo envía a la DIAN en '
+            'la misma petición (puede tardar hasta unos 20 s) y responde 201 con el evento como '
+            'quedó: `registrado`, `rechazado` (motivo en `respuesta_descripcion`) o `error` si '
+            'la DIAN no respondió, que se reenvía con `evento-enviar/`. El emisor no se manda: '
+            'sale de `gen_rededoc_emisor`; un documento de otra empresa responde 404. 400 si '
+            'el evento no cabe (orden, plazos, factura descartada…), con el mensaje de rededoc.'
         ),
         request=RecepcionDocumentoEventoRequestSerializer,
         responses=OpenApiTypes.OBJECT,
@@ -380,3 +392,106 @@ class GenElectronicoRecepcionViewSet(viewsets.GenericViewSet):
             return Response(e.cuerpo, status=e.status)
 
         return Response(evento, status=status.HTTP_201_CREATED)
+
+    @extend_schema(
+        summary='Aceptar una factura recibida',
+        description=(
+            'Envía lo que falte de 030 acuse → 032 recibo del bien o servicio → 033 '
+            'aceptación, uno tras otro en la misma petición, con la misma `persona` en el 030 '
+            'y el 032 (el front puede sugerirla desde `com_recepcion_recibe`). Se salta los ya '
+            'registrados y se detiene en el primero que no quede registrado. Responde 200 con '
+            '`completa` (los tres registrados), `eventos` (los enviados en esta llamada) y '
+            '`detalle` (dónde se detuvo, si no se completó); también 200 si uno quedó '
+            'rechazado o en error. 400 si se detuvo sin enviar ninguno (la factura no admite '
+            'eventos, tiene reclamo, uno previo está pendiente o en error, venció el plazo…). '
+            'El reclamo (031) va aparte, por `documento-evento/`. Puede tardar lo que tarde la '
+            'DIAN en responder los tres. El emisor no se manda: sale de `gen_rededoc_emisor`; '
+            'un documento de otra empresa responde 404.'
+        ),
+        request=RecepcionDocumentoAceptarRequestSerializer,
+        responses=OpenApiTypes.OBJECT,
+    )
+    @action(detail=False, methods=['post'], url_path='documento-aceptar')
+    def documento_aceptar(self, request):
+        serializer = RecepcionDocumentoAceptarRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            datos = servicio.recepcion_documento_aceptar(
+                serializer.validated_data['id'], serializer.validated_data['persona'],
+            )
+        except servicio.ErrorFacturaElectronica as e:
+            return Response(e.cuerpo, status=e.status)
+
+        return Response(datos, status=status.HTTP_200_OK)
+
+    @extend_schema(
+        summary='Reenviar un evento RADIAN en error',
+        description=(
+            'Reenvía a la DIAN, en la misma petición, un evento que quedó en `error` (la DIAN '
+            'no respondió o falló), con el mismo XML y CUDE. Responde 200 con el evento como '
+            'quedó; si vuelve a fallar, sigue en `error`. 400 si el evento no está en `error`. '
+            'El emisor no se manda: sale de `gen_rededoc_emisor`; un evento de otra empresa '
+            'responde 404.'
+        ),
+        request=RecepcionEventoAccionRequestSerializer,
+        responses=OpenApiTypes.OBJECT,
+    )
+    @action(detail=False, methods=['post'], url_path='evento-enviar')
+    def evento_enviar(self, request):
+        serializer = RecepcionEventoAccionRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            evento = servicio.recepcion_evento_enviar(serializer.validated_data['id'])
+        except servicio.ErrorFacturaElectronica as e:
+            return Response(e.cuerpo, status=e.status)
+
+        return Response(evento, status=status.HTTP_200_OK)
+
+    @extend_schema(
+        summary='Aceptar una factura de contado recibida',
+        description=(
+            'Una factura de contado no admite eventos RADIAN (la DIAN la rechaza, LGC62), así '
+            'que no se acepta con el 033: se cierra con esta acción, que pone '
+            '`estado_recepcion` en `true` sin enviar nada a la DIAN. Responde el documento '
+            'actualizado. 400 si no es una factura de venta de contado, si la DIAN no la '
+            'confirmó como válida, si está descartada o si su recepción ya terminó. El emisor '
+            'no se manda: sale de `gen_rededoc_emisor`; un documento de otra empresa responde 404.'
+        ),
+        request=RecepcionDocumentoAccionRequestSerializer,
+        responses=OpenApiTypes.OBJECT,
+    )
+    @action(detail=False, methods=['post'], url_path='documento-aceptar-contado')
+    def documento_aceptar_contado(self, request):
+        serializer = RecepcionDocumentoAccionRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            datos = servicio.recepcion_documento_aceptar_contado(serializer.validated_data['id'])
+        except servicio.ErrorFacturaElectronica as e:
+            return Response(e.cuerpo, status=e.status)
+
+        return Response(datos, status=status.HTTP_200_OK)
+
+    @extend_schema(
+        summary='Eventos RADIAN de un documento recibido según la DIAN',
+        description=(
+            'Consulta en la DIAN, en el momento y por el CUFE, los eventos RADIAN registrados '
+            'sobre el documento (incluidos los de otros, como la aceptación tácita 034). No '
+            'guarda nada: sirve para conciliar con `evento/?documento=<id>`. Responde '
+            '`{es_valido, codigo_estado, descripcion, errores, eventos: [{codigo, '
+            'descripcion}]}`. 400 si el documento no tiene CUFE o el emisor no tiene un '
+            'certificado utilizable; 502 si la DIAN no responde. El emisor no se manda: sale de '
+            '`gen_rededoc_emisor`; un documento de otra empresa responde 404.'
+        ),
+        parameters=[RecepcionDocumentoAccionRequestSerializer],
+        responses=OpenApiTypes.OBJECT,
+    )
+    @action(detail=False, methods=['get'], url_path='documento-eventos-radian')
+    def documento_eventos_radian(self, request):
+        serializer = RecepcionDocumentoAccionRequestSerializer(data=request.query_params)
+        serializer.is_valid(raise_exception=True)
+        try:
+            datos = servicio.recepcion_documento_eventos_radian(serializer.validated_data['id'])
+        except servicio.ErrorFacturaElectronica as e:
+            return Response(e.cuerpo, status=e.status)
+
+        return Response(datos, status=status.HTTP_200_OK)
