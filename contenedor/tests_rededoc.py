@@ -114,7 +114,36 @@ class WebhookRededocTests(TenantTestCase):
         self.assertTrue(self.documento.estado_electronico_notificado)
         self.assertFalse(self.documento.estado_electronico)
 
-    def test_validar_un_documento_ya_validado_es_error_y_no_lo_reescribe(self):
+    def test_repetir_la_misma_validacion_responde_200_y_deja_el_documento_igual(self):
+        self._validacion()
+        respuesta = self._validacion()
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.documento.refresh_from_db()
+        self.assertEqual(self.documento.cue, 'abc123')
+        self.assertEqual(
+            self.documento.fecha_validacion,
+            timezone.make_aware(datetime(2026, 9, 21, 10, 15)),
+        )
+
+    def test_la_misma_fecha_en_otra_zona_horaria_es_la_misma_validacion(self):
+        self._validacion()
+        respuesta = self._validacion(fecha_validacion='2026-09-21T15:15:00+00:00')
+
+        self.assertEqual(respuesta.status_code, 200)
+
+    def test_validar_con_otra_fecha_y_el_mismo_cufe_es_error(self):
+        self._validacion()
+        respuesta = self._validacion(fecha_validacion='2026-09-22T08:00:00-05:00')
+
+        self.assertEqual(respuesta.status_code, 409)
+        self.documento.refresh_from_db()
+        self.assertEqual(
+            self.documento.fecha_validacion,
+            timezone.make_aware(datetime(2026, 9, 21, 10, 15)),
+        )
+
+    def test_validar_con_otro_cufe_es_error_y_no_lo_reescribe(self):
         self._validacion()
         respuesta = self._validacion(cufe='otro', fecha_validacion='2026-09-22T08:00:00-05:00')
 
@@ -483,7 +512,7 @@ class WebhookRededocTests(TenantTestCase):
         ):
             respuesta = self._validacion()
 
-        self.assertEqual(respuesta.status_code, 409)
+        self.assertEqual(respuesta.status_code, 200)
         delay.assert_not_called()
 
     # ---- límite de peticiones ----

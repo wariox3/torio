@@ -28,8 +28,9 @@ def programar_notificacion(documento_id):
 
     Una falla al encolar —RabbitMQ caído— se registra y no sube: quien llama es el
     webhook de rededoc, que tiene que responder 200 porque la validación ya quedó
-    guardada. Si respondiera error, rededoc reintentaría y recibiría 409 («ya estaba
-    validado»), y la notificación no se volvería a programar nunca.
+    guardada. Si respondiera error, rededoc reintentaría y recibiría 200 sin que se
+    programe nada (un reintento idéntico no se vuelve a aplicar), y la
+    notificación no se volvería a programar nunca.
     """
     schema_name = connection.schema_name
 

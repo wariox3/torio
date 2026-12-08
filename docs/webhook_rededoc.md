@@ -76,17 +76,20 @@ Todo error trae `detail` con el mensaje. Un 200 no trae cuerpo, salvo el de `pru
 
 | Código | Cuándo | ¿Reintentar? |
 |---|---|---|
-| `200` | Aviso aplicado. También una `notificacion` o una `habilitacion` repetidas, y una `prueba` que pasó | No: listo |
+| `200` | Aviso aplicado. También una `validacion` repetida con el mismo `cufe` y la misma `fecha_validacion`, una `notificacion` o una `habilitacion` repetidas, y una `prueba` que pasó | No: listo |
 | `400` | Cuerpo inválido (campo que falta, `tipo` desconocido, fecha sin hora…). Trae el error por campo además de `detail` | No: el mismo cuerpo volverá a fallar |
 | `401` | Firma inválida o fecha fuera de la ventana (sección 4) | Sí, **firmando de nuevo** con la hora actual. Si persiste, es el secreto o el reloj |
 | `404` | El cliente no existe, o el documento no está en ese cliente. En `habilitacion`, el cliente no existe o el `emisor` no es el suyo (`El emisor no existe.`). Es la misma respuesta en los dos casos, a propósito, salvo en `prueba` | No |
-| `409` | `validacion` de un documento que ya estaba validado. Torio **no** lo reescribe | No: es definitivo |
+| `409` | `validacion` de un documento que ya estaba validado con **otro** `cufe` u otra `fecha_validacion`. Torio **no** lo reescribe | No: es definitivo |
 | `429` | Límite de peticiones de torio: 600 por minuto desde una misma IP | Sí, con espera |
 | `5xx`, timeout, sin conexión | Falla de torio o de la red | Sí, con espera |
 
-Sobre el `409`: si torio aplicó una validación pero su `200` se perdió en la red, el
-reintento recibe `409`. Tómelo como entregado. Un `409` con un CUFE **distinto** del que
-torio tiene es una inconsistencia que hay que revisar a mano; torio conserva el primero.
+Una `validacion` repetida e idéntica —el caso de un `200` que se perdió en la red— recibe
+`200` y no cambia nada: no se reescribe el documento ni se le vuelve a notificar al
+adquiriente. La fecha se compara como instante, así que la misma hora en otra zona horaria
+cuenta como igual. Un `409`, en cambio, quiere decir que torio tiene un CUFE o una fecha
+**distintos** para ese documento: es una inconsistencia que hay que revisar a mano; torio
+conserva el primero.
 
 ### Probar la configuración
 

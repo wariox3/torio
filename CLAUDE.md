@@ -199,7 +199,9 @@ A `validacion` notice of a **sales** document (`GenDocumentoTipo.venta`; a docum
 or a payroll is only marked validated) queues the customer notification in **Celery** (broker RabbitMQ,
 `CELERY_BROKER_URL`; task `general.tasks.notificar_documento`). It is enqueued with
 `transaction.on_commit`, and a broker failure is logged but never fails the webhook:
-an error there would make rededoc retry, get 409, and the notification would be lost.
+an error there would make rededoc retry, get 200 for an identical validation without
+re-enqueueing anything, and the notification would be lost. A validation that differs
+(other CUFE or date) gets 409.
 Tasks run outside any request, so they receive `schema_name` and enter it with
 `schema_context` — without that they would run in the public schema. With
 `acks_late`, every task must be safe to run twice.

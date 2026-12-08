@@ -1601,7 +1601,10 @@ CAMPO_HABILITADO_POR_OPERACION = {
 
 
 class DocumentoYaValidado(APIException):
-    """Un aviso de validación para un documento que ya estaba validado."""
+    """
+    Un aviso de validación para un documento que ya estaba validado con otro
+    CUFE u otra fecha.
+    """
 
     status_code = status.HTTP_409_CONFLICT
     default_detail = 'El documento ya estaba validado.'
@@ -1615,9 +1618,11 @@ def procesar_aviso(tipo, documento_id, fecha_validacion=None, cufe=None) -> GenD
     - `validacion`: la DIAN aceptó el documento; guarda su CUFE y la fecha, y, si
       es de venta, programa su notificación al adquiriente (`general.tasks`). Un
       documento soporte o una nómina solo quedan validados, y una factura POS
-      electrónica a consumidor final queda además marcada como notificada. Si el documento ya estaba validado no se
-      reescribe: responde 409, porque un CUFE no cambia, y uno distinto para el
-      mismo documento es un error que hay que ver.
+      electrónica a consumidor final queda además marcada como notificada. Si el
+      documento ya estaba validado no se reescribe: con el mismo CUFE y la misma
+      fecha es un reintento (el 200 anterior se perdió) y responde 200 sin tocar
+      nada ni programar otra notificación; con otros responde 409, porque un CUFE
+      no cambia, y uno distinto para el mismo documento es un error que hay que ver.
     - `notificacion`: el documento se le entregó al adquiriente. Repetirla deja el
       documento igual.
     """
@@ -1630,6 +1635,8 @@ def procesar_aviso(tipo, documento_id, fecha_validacion=None, cufe=None) -> GenD
 
     if tipo == AVISO_VALIDACION:
         if documento.estado_electronico:
+            if documento.cue == cufe and documento.fecha_validacion == fecha_validacion:
+                return documento
             raise DocumentoYaValidado()
         documento.estado_electronico = True
         documento.fecha_validacion = fecha_validacion
