@@ -301,8 +301,8 @@ class Rededoc:
     def consultar_detalle_documento_recibido(self, documento_id, emisor_id):
         """
         Un documento recibido con sus eventos RADIAN (`eventos`, en cualquier
-        estado), sus adjuntos (`adjuntos`) y los demás archivos de su correo
-        (`otros_adjuntos`), en una sola respuesta.
+        estado) y, en `adjuntos`, sus archivos más los demás de su correo (rol
+        `otro`), en una sola respuesta.
         `GET /api/recepcion/documento/{id}/detalle/?emisor=<id>`: con `emisor`,
         404 si el documento es de otro emisor. Solo metadatos: los archivos se
         bajan aparte.

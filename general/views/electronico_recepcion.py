@@ -499,9 +499,9 @@ class GenElectronicoRecepcionViewSet(viewsets.GenericViewSet):
         description=(
             'El documento con todo lo suyo en una sola respuesta: los mismos campos de la '
             'bandeja `documento/`, más `eventos` (los RADIAN pedidos sobre él, en el orden '
-            'en que se pidieron y en cualquier estado), `adjuntos` (sus archivos: `xml`, '
-            '`xml_documento` y `pdf`, uno por rol como máximo) y `otros_adjuntos` (los '
-            'demás archivos del correo del que vino, rol `otro`). Solo metadatos: los '
+            'en que se pidieron y en cualquier estado) y `adjuntos`, una sola lista con sus '
+            'archivos (`xml`, `xml_documento` y `pdf`, uno por rol como máximo) y los demás '
+            'del correo del que vino (rol `otro`); `rol` dice cuál es cuál. Solo metadatos: los '
             'archivos se bajan con `adjunto-descargar/`. El emisor no se manda: sale de '
             '`gen_rededoc_emisor`; un documento de otra empresa responde 404.'
         ),

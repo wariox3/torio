@@ -2203,13 +2203,15 @@ def recepcion_evento_enviar(evento_id, cliente: Rededoc = None) -> dict:
 def recepcion_documento_detalle(documento_id, cliente: Rededoc = None) -> dict:
     """
     Un documento recibido del emisor de `gen_rededoc_emisor` con todo lo suyo:
-    los campos del documento más `eventos`, `adjuntos` y `otros_adjuntos`, como
-    los responde rededoc. Uno de otra empresa o que no existe es 404.
+    los campos del documento más `eventos` y `adjuntos` (los del documento y los
+    `otro` de su correo, en una sola lista; `rol` dice cuál es cuál), como los
+    responde rededoc. Uno de otra empresa o que no existe es 404.
 
     Dos ajustes de este lado, por la llave de torio, que alcanza a todos los
     emisores: a cada evento se le quita `usuario`, como en la bandeja, y de
-    `otros_adjuntos` —los archivos del correo, cuyo emisor es el del correo y
-    puede no ser el del documento— se quedan solo los del emisor del tenant.
+    `adjuntos` se quedan solo los del emisor del tenant. Los `otro` llevan el
+    emisor del correo, que puede no ser el del documento; los del documento
+    son siempre del tenant, así que el filtro no les quita nada.
     """
     emisor_id = _emisor_id()
     cliente = cliente or Rededoc()
@@ -2220,8 +2222,8 @@ def recepcion_documento_detalle(documento_id, cliente: Rededoc = None) -> dict:
         raise _error_rededoc(respuesta)
     datos = dict(respuesta['datos'] or {})
     datos['eventos'] = [_evento_visible(evento) for evento in datos.get('eventos') or []]
-    datos['otros_adjuntos'] = [
-        adjunto for adjunto in datos.get('otros_adjuntos') or []
+    datos['adjuntos'] = [
+        adjunto for adjunto in datos.get('adjuntos') or []
         if str(adjunto.get('emisor')) == str(emisor_id)
     ]
     return datos
