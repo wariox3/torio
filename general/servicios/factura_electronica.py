@@ -2200,6 +2200,51 @@ def recepcion_evento_enviar(evento_id, cliente: Rededoc = None) -> dict:
     return _evento_visible(respuesta['datos'])
 
 
+def recepcion_documento_detalle(documento_id, cliente: Rededoc = None) -> dict:
+    """
+    Un documento recibido del emisor de `gen_rededoc_emisor` con todo lo suyo:
+    los campos del documento más `eventos`, `adjuntos` y `otros_adjuntos`, como
+    los responde rededoc. Uno de otra empresa o que no existe es 404.
+
+    Dos ajustes de este lado, por la llave de torio, que alcanza a todos los
+    emisores: a cada evento se le quita `usuario`, como en la bandeja, y de
+    `otros_adjuntos` —los archivos del correo, cuyo emisor es el del correo y
+    puede no ser el del documento— se quedan solo los del emisor del tenant.
+    """
+    emisor_id = _emisor_id()
+    cliente = cliente or Rededoc()
+    respuesta = cliente.consultar_detalle_documento_recibido(documento_id, emisor_id)
+    if respuesta['error']:
+        if respuesta['status'] == 404:
+            raise ErrorFacturaElectronica('El documento no existe.', status=404)
+        raise _error_rededoc(respuesta)
+    datos = dict(respuesta['datos'] or {})
+    datos['eventos'] = [_evento_visible(evento) for evento in datos.get('eventos') or []]
+    datos['otros_adjuntos'] = [
+        adjunto for adjunto in datos.get('otros_adjuntos') or []
+        if str(adjunto.get('emisor')) == str(emisor_id)
+    ]
+    return datos
+
+
+def recepcion_evento_eliminar(evento_id, cliente: Rededoc = None) -> None:
+    """
+    Elimina en rededoc un evento `rechazado` del emisor de `gen_rededoc_emisor`,
+    con sus archivos. Mientras exista, el documento no se puede descartar ni
+    eliminar (rededoc lo impide con cualquier evento), así que este es el paso
+    previo para hacerlo. Uno de otra empresa o que no existe es 404; si no está
+    rechazado, el 400 de rededoc sube con su mensaje; un 502 (falló B2) deja todo
+    como estaba y repetir termina el trabajo.
+    """
+    emisor_id = _emisor_id()
+    cliente = cliente or Rededoc()
+    respuesta = cliente.eliminar_evento_recibido(evento_id, emisor_id)
+    if respuesta['error']:
+        if respuesta['status'] == 404:
+            raise ErrorFacturaElectronica('El evento no existe.', status=404)
+        raise _error_rededoc(respuesta)
+
+
 def recepcion_documento_aceptar_contado(documento_id, cliente: Rededoc = None) -> dict:
     """
     Da por aceptada una factura de contado del emisor de `gen_rededoc_emisor`

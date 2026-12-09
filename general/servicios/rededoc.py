@@ -298,6 +298,33 @@ class Rededoc:
             parametros={'emisor': emisor_id}, timeout=self.TIMEOUT_EVENTO,
         )
 
+    def consultar_detalle_documento_recibido(self, documento_id, emisor_id):
+        """
+        Un documento recibido con sus eventos RADIAN (`eventos`, en cualquier
+        estado), sus adjuntos (`adjuntos`) y los demás archivos de su correo
+        (`otros_adjuntos`), en una sola respuesta.
+        `GET /api/recepcion/documento/{id}/detalle/?emisor=<id>`: con `emisor`,
+        404 si el documento es de otro emisor. Solo metadatos: los archivos se
+        bajan aparte.
+        """
+        return self._peticion(
+            'GET', f'/api/recepcion/documento/{documento_id}/detalle/',
+            parametros={'emisor': emisor_id},
+        )
+
+    def eliminar_evento_recibido(self, evento_id, emisor_id):
+        """
+        Elimina un evento `rechazado` y sus archivos: la DIAN no lo registró, así
+        que no existe en RADIAN. Su número no se vuelve a usar.
+        `DELETE /api/recepcion/evento/{id}/?emisor=<id>` responde 204 sin cuerpo;
+        con `emisor`, 404 si el evento es de otro emisor. 400 si no está
+        rechazado; 502 si falló B2 (la fila vuelve y repetir termina el trabajo).
+        """
+        return self._peticion(
+            'DELETE', f'/api/recepcion/evento/{evento_id}/',
+            parametros={'emisor': emisor_id},
+        )
+
     def aceptar_contado_documento_recibido(self, documento_id, emisor_id):
         """
         Da por aceptada una factura de contado, que no admite eventos RADIAN

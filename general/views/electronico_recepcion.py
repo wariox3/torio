@@ -448,6 +448,29 @@ class GenElectronicoRecepcionViewSet(viewsets.GenericViewSet):
         return Response(evento, status=status.HTTP_200_OK)
 
     @extend_schema(
+        summary='Eliminar un evento RADIAN rechazado',
+        description=(
+            'Elimina un evento que la DIAN rechazó (no quedó en RADIAN), con su XML y la '
+            'respuesta de la DIAN; su número no se vuelve a usar. Mientras exista, el '
+            'documento no se puede descartar ni eliminar. 400 si el evento no está '
+            '`rechazado`. El emisor no se manda: sale de `gen_rededoc_emisor`; un evento de '
+            'otra empresa responde 404.'
+        ),
+        request=RecepcionEventoAccionRequestSerializer,
+        responses=None,
+    )
+    @action(detail=False, methods=['post'], url_path='evento-eliminar')
+    def evento_eliminar(self, request):
+        serializer = RecepcionEventoAccionRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            servicio.recepcion_evento_eliminar(serializer.validated_data['id'])
+        except servicio.ErrorFacturaElectronica as e:
+            return Response(e.cuerpo, status=e.status)
+
+        return Response(status=status.HTTP_200_OK)
+
+    @extend_schema(
         summary='Aceptar una factura de contado recibida',
         description=(
             'Una factura de contado no admite eventos RADIAN (la DIAN la rechaza, LGC62), así '
@@ -466,6 +489,31 @@ class GenElectronicoRecepcionViewSet(viewsets.GenericViewSet):
         serializer.is_valid(raise_exception=True)
         try:
             datos = servicio.recepcion_documento_aceptar_contado(serializer.validated_data['id'])
+        except servicio.ErrorFacturaElectronica as e:
+            return Response(e.cuerpo, status=e.status)
+
+        return Response(datos, status=status.HTTP_200_OK)
+
+    @extend_schema(
+        summary='Detalle de un documento recibido',
+        description=(
+            'El documento con todo lo suyo en una sola respuesta: los mismos campos de la '
+            'bandeja `documento/`, más `eventos` (los RADIAN pedidos sobre él, en el orden '
+            'en que se pidieron y en cualquier estado), `adjuntos` (sus archivos: `xml`, '
+            '`xml_documento` y `pdf`, uno por rol como máximo) y `otros_adjuntos` (los '
+            'demás archivos del correo del que vino, rol `otro`). Solo metadatos: los '
+            'archivos se bajan con `adjunto-descargar/`. El emisor no se manda: sale de '
+            '`gen_rededoc_emisor`; un documento de otra empresa responde 404.'
+        ),
+        parameters=[RecepcionDocumentoAccionRequestSerializer],
+        responses=OpenApiTypes.OBJECT,
+    )
+    @action(detail=False, methods=['get'], url_path='documento-detalle')
+    def documento_detalle(self, request):
+        serializer = RecepcionDocumentoAccionRequestSerializer(data=request.query_params)
+        serializer.is_valid(raise_exception=True)
+        try:
+            datos = servicio.recepcion_documento_detalle(serializer.validated_data['id'])
         except servicio.ErrorFacturaElectronica as e:
             return Response(e.cuerpo, status=e.status)
 
