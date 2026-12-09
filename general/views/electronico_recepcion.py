@@ -43,6 +43,14 @@ class RecepcionDocumentoQuerySerializer(serializers.Serializer):
     estado_descartado = serializers.ChoiceField(
         choices=('true', 'false'), required=False, help_text='true si el documento está descartado.',
     )
+    registro_compra = serializers.ChoiceField(
+        choices=('true', 'false'), required=False,
+        help_text='true si el documento ya se registró como compra.',
+    )
+    referencia_externa = serializers.CharField(
+        max_length=100, required=False,
+        help_text='Código exacto con el que se registró la compra.',
+    )
     ordering = serializers.ChoiceField(
         choices=[orden for campo in servicio.RECEPCION_ORDENES for orden in (campo, f'-{campo}')],
         required=False, help_text='Con - delante es descendente. Por defecto, los más recientes primero.',
