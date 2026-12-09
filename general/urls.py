@@ -30,6 +30,7 @@ from general.views import (
     GenImpuestoTipoViewSet,
     GenImpuestoViewSet,
     GenItemViewSet,
+    GenItemEquivalenciaViewSet,
     GenLogViewSet,
     GenMetodoPagoViewSet,
     GenModalidadViewSet,
@@ -97,6 +98,7 @@ router.register(r'imagen', GenImagenViewSet, basename='imagen')
 router.register(r'impuesto', GenImpuestoViewSet, basename='impuesto')
 router.register(r'impuesto-tipo', GenImpuestoTipoViewSet, basename='impuesto-tipo')
 router.register(r'item', GenItemViewSet, basename='item')
+router.register(r'item-equivalencia', GenItemEquivalenciaViewSet, basename='item-equivalencia')
 router.register(r'log', GenLogViewSet, basename='log')
 router.register(r'metodo-pago', GenMetodoPagoViewSet, basename='metodo-pago')
 router.register(

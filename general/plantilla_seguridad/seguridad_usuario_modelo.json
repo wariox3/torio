@@ -14,6 +14,7 @@
   { "aplicacion_id": 2, "modelo_id": 10004, "leer": true, "crear": true, "editar": true, "eliminar": true },
   { "aplicacion_id": 2, "modelo_id": 10024, "leer": true, "crear": true, "editar": true, "eliminar": true },
   { "aplicacion_id": 2, "modelo_id": 10028, "leer": true, "crear": true, "editar": true, "eliminar": true },
+  { "aplicacion_id": 2, "modelo_id": 10036, "leer": true, "crear": true, "editar": true, "eliminar": true },
   { "aplicacion_id": 2, "modelo_id": 50001, "leer": true, "crear": true, "editar": true, "eliminar": true },
 
   { "aplicacion_id": 3, "modelo_id": 10022, "leer": true, "crear": true, "editar": true, "eliminar": true },

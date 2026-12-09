@@ -69,6 +69,9 @@ from .impuesto import (
 )
 from .impuesto_tipo import GenImpuestoTipoSeleccionarSerializer
 from .item import GenItemSerializer
+from .item_equivalencia import GenItemEquivalenciaSeleccionarSerializer, GenItemEquivalenciaSerializer
+from .item_equivalencia_exportar import GenItemEquivalenciaExportarSerializer
+from .item_equivalencia_importar import GenItemEquivalenciaImportarSerializer
 from .item_exportar import GenItemExportarSerializer
 from .item_importar import GenItemImportarSerializer
 from .item_seleccionar import GenItemSeleccionarSerializer

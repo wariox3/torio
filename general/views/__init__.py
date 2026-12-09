@@ -27,6 +27,7 @@ from .imagen import GenImagenViewSet
 from .impuesto import GenImpuestoViewSet
 from .impuesto_tipo import GenImpuestoTipoViewSet
 from .item import GenItemViewSet
+from .item_equivalencia import GenItemEquivalenciaViewSet
 from .log import GenLogViewSet
 from .metodo_pago import GenMetodoPagoViewSet
 from .modalidad import GenModalidadViewSet
