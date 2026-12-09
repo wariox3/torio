@@ -317,7 +317,7 @@ class GenDocumentoDetalleViewSet(
             detalles = list(GenDocumentoDetalle.objects.all())
             for detalle in detalles:
                 detalle.afectado = afectaciones.get(detalle.pk, 0)
-                detalle.pendiente = detalle.total - detalle.afectado
+                detalle.pendiente = detalle.calcular_pendiente()
 
             GenDocumentoDetalle.objects.bulk_update(detalles, ['afectado', 'pendiente'])
 

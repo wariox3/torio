@@ -5,9 +5,18 @@ from django.db.models import Sum
 
 from contabilidad.models import ConInconsistencia, ConInconsistenciaTipo, ConMovimiento
 from general.models import GenDocumento
+from utilidades.moneda import redondear_moneda
 
-# Diferencia máxima permitida entre débito y crédito de un comprobante (ajuste por redondeo).
-TOLERANCIA_DESCUADRE = Decimal('1')
+# Diferencia máxima permitida entre débito y crédito de un comprobante, ya redondeada a
+# centavos (`diferencia_descuadre`). Fue 1 peso hasta 2026-12-09: un asiento tiene que
+# cuadrar al centavo. El redondeo solo perdona el residuo de menos de un centavo que
+# dejan las columnas de 6 decimales, que no es dinero.
+TOLERANCIA_DESCUADRE = Decimal('0')
+
+
+def diferencia_descuadre(debito, credito):
+    """Débito menos crédito, a centavos: lo que se compara contra la tolerancia."""
+    return redondear_moneda((debito or 0) - (credito or 0))
 
 # Id de cada tipo de inconsistencia en el catálogo `ConInconsistenciaTipo`
 # (`catalogos/08_inconsistencia_tipo.json`): tienen que coincidir.
@@ -53,7 +62,7 @@ def analizar_inconsistencias(periodo=None):
         .annotate(total_debito=Sum('debito'), total_credito=Sum('credito'))
     )
     for comprobante in comprobantes:
-        diferencia = comprobante['total_debito'] - comprobante['total_credito']
+        diferencia = diferencia_descuadre(comprobante['total_debito'], comprobante['total_credito'])
         if abs(diferencia) > TOLERANCIA_DESCUADRE:
             inconsistencias.append({
                 'comprobante_id': comprobante['comprobante_id'],

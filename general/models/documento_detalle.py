@@ -172,11 +172,26 @@ class GenDocumentoDetalle(models.Model):
         return f'{self.documento_id} - {self.id}'
 
     def save(self, *args, **kwargs):
-        self.pendiente = (self.total or Decimal('0')) - (self.afectado or Decimal('0'))
+        self.pendiente = self.calcular_pendiente()
         update_fields = kwargs.get('update_fields')
         if update_fields is not None and 'pendiente' not in update_fields:
             kwargs['update_fields'] = list(update_fields) + ['pendiente']
         super().save(*args, **kwargs)
+
+    def calcular_pendiente(self):
+        """
+        Lo que queda por afectar de la línea: total menos lo afectado.
+
+        La línea contable nunca queda pendiente: no es algo que una nota o una
+        devolución pueda afectar, y con `pendiente > 0` saldría en
+        `/documento-detalle/pendiente/`. No basta con que `calcular()` deje su
+        `total` en cero: las líneas migradas de itrio traen `total = precio`
+        (goldenssupermercadosas tenía 8 en el cruce, 2026-12), y
+        `regenerar-afectado` las recalcula sin pasar por `calcular()`.
+        """
+        if self.es_contable():
+            return Decimal('0')
+        return (self.total or Decimal('0')) - (self.afectado or Decimal('0'))
 
     def es_contable(self):
         """La línea es un apunte contra una cuenta, no una venta ni una compra."""
@@ -201,9 +216,24 @@ class GenDocumentoDetalle(models.Model):
         impuesto se redondea por línea, así que el total del documento es la suma
         exacta de lo que se ve impreso. En la línea contable lo único en dinero es
         el `precio` digitado, y se redondea igual.
+
+        Los derivados de la línea contable se ponen en cero, no se dejan como
+        estaban: una línea que nació de item y se cambió a cuenta conserva el
+        total de su cálculo anterior, que `documento.recalcular_totales` suma.
+        Así pasó en la compra 1846 de semantica (2026-11): un 1 heredado escondió
+        un anticipo cruzado un peso por encima de la compra, el total dio 0 en
+        vez de -1 y el asiento quedó descuadrado.
         """
         if self.es_contable():
             self.precio = redondear_moneda(self.precio)
+            cero = Decimal('0')
+            self.subtotal = cero
+            self.descuento = cero
+            self.total_bruto = cero
+            self.base_impuesto = cero
+            self.impuesto = cero
+            self.impuesto_retencion = cero
+            self.total = cero
             return
 
         cantidad = self.cantidad or Decimal('0')

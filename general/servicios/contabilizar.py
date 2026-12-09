@@ -14,7 +14,7 @@ from rest_framework.exceptions import NotFound, ValidationError
 
 from contabilidad.models import ConMovimiento, ConPeriodo
 from contabilidad.servicios.conciliacion import liberar_movimientos
-from contabilidad.servicios.movimiento import TOLERANCIA_DESCUADRE
+from contabilidad.servicios.movimiento import TOLERANCIA_DESCUADRE, diferencia_descuadre
 from general.models import GenDocumento, GenDocumentoImpuesto
 from humano.models import (
     HumConceptoCuenta,
@@ -250,21 +250,15 @@ def _verificar_cuadre(documento, movimientos):
 
     Sin esta comprobación el documento quedaría contabilizado y el descuadre solo
     aparecería después en `movimiento.analizar_inconsistencias`, impidiendo cerrar
-    el periodo con el asiento ya guardado. Se usa la tolerancia de ese mismo
-    análisis para que no se pueda contabilizar algo que él vaya a marcar.
-
-    El asiento no tiene tolerancia: sus líneas se digitan o se importan, no se
-    calculan, así que no hay redondeo que disculpar. Aprobar ya lo exige
-    (`documento._validar_partida_doble`); acá se cubre el que se aprobó sin esa regla.
+    el periodo con el asiento ya guardado. Se compara igual que en ese análisis
+    (`diferencia_descuadre` contra `TOLERANCIA_DESCUADRE`) para que no se pueda
+    contabilizar algo que él vaya a marcar. Vale para todos los tipos, el asiento
+    incluido: la tolerancia es 0 y solo se perdona lo que no llega a un centavo.
     """
-    tolerancia = (
-        CERO if documento.documento_tipo_id == DOCUMENTO_TIPO_ASIENTO
-        else TOLERANCIA_DESCUADRE
-    )
     debito = sum((movimiento.debito for movimiento in movimientos), CERO)
     credito = sum((movimiento.credito for movimiento in movimientos), CERO)
-    diferencia = debito - credito
-    if abs(diferencia) > tolerancia:
+    diferencia = diferencia_descuadre(debito, credito)
+    if abs(diferencia) > TOLERANCIA_DESCUADRE:
         raise ValidationError(
             f'Queda descuadrado: débito {debito} '
             f'contra crédito {credito} (diferencia {diferencia}).'
