@@ -145,9 +145,18 @@ class RecepcionDocumentoPrepararQuerySerializer(serializers.Serializer):
 class RecepcionDocumentoCompraCrearRequestSerializer(serializers.Serializer):
     id = serializers.UUIDField(help_text='Id (uuid) de la factura recibida en rededoc.')
     documento = serializers.DictField(
+        required=False,
         help_text=(
-            'El `documento` de `documento-preparar/`, ya corregido: lo que acepta '
-            '`POST /general/documento/`, con los `xml` de cada detalle.'
+            'Opcional. El `documento` de `documento-preparar/`, ya corregido: lo que acepta '
+            '`POST /general/documento/`, con los `xml` de cada detalle. Sin él, la compra '
+            'se arma sola desde el XML.'
+        ),
+    )
+    almacen = serializers.PrimaryKeyRelatedField(
+        queryset=InvAlmacen.objects.all(), required=False,
+        help_text=(
+            'Opcional, solo sin `documento`: el almacén que va en el documento y en cada '
+            'línea. Con `documento`, el almacén va dentro de él.'
         ),
     )
 
@@ -557,11 +566,16 @@ class GenElectronicoRecepcionViewSet(viewsets.GenericViewSet):
             'factura, fechas, plazo y método de pago, y por línea cantidad, precio, '
             'descuento, impuestos de compra (IVA e INC por tipo y porcentaje) y el ítem de '
             'su equivalencia (`item-equivalencia/`); cada detalle trae en `xml` los datos de '
-            'la línea original. Con `almacen`, va en el documento y en cada línea. '
+            'la línea original y sus propios `errores` y `advertencias` (`linea_sin_item`, '
+            '`linea_sin_codigo`, `impuesto_sin_equivalente`, `impuesto_por_unidad` son '
+            'errores; `linea_con_cargo`, `impuesto_no_llevado`, advertencias). Con `almacen`, va en el documento y en cada línea. '
             'También responde `recepcion` (con el `cufe`, que no va en `documento`), '
-            '`proveedor` (los datos del XML con los ids de torio, para crearlo si `contacto` '
-            'es nulo), `totales` (lo que torio calcularía, sin retenciones), `totales_xml` y '
-            '`advertencias` con lo que no se pudo resolver. 400 si no es una factura, si la '
+            '`proveedor` (los datos del XML con los ids de torio: con ellos '
+            '`documento-compra-crear/` crea el proveedor si `contacto` es nulo), `totales` (lo que torio calcularía, sin retenciones), `totales_xml`, '
+            'y los avisos del encabezado: `errores` con lo que hay que revisar antes de grabar '
+            '(`proveedor_sin_identificacion`, `proveedor_incompleto`, `soporte_repetido`, '
+            '`moneda_extranjera`) y `advertencias` con lo que solo se informa. Todos los '
+            'avisos son `[{codigo, mensaje}]`. 400 si no es una factura, si la '
             'DIAN no la confirmó como válida, si está descartada, ya registrada como compra o '
             'ya existe en torio con ese CUFE, o si el XML no se puede leer. El emisor no se '
             'manda: sale de `gen_rededoc_emisor`; un documento de otra empresa responde 404.'
@@ -585,14 +599,21 @@ class GenElectronicoRecepcionViewSet(viewsets.GenericViewSet):
     @extend_schema(
         summary='Crear la compra de una factura recibida',
         description=(
-            'Graba como compra (tipo 5, en borrador) la propuesta de `documento-preparar/` '
-            'ya corregida, amarrada a la factura: con su CUFE en `cue` y el uuid de rededoc '
-            'en `electronico_recepcion_id`. En la misma transacción marca al contacto como '
-            'proveedor, aprende las equivalencias de cada línea con código e ítem '
-            '(`item-equivalencia/`) y marca la factura en rededoc con `registrar-compra`; si '
-            'rededoc falla, no queda nada. No compara el total con el de la factura. Responde '
-            '201 con la compra. 400 si el documento no es válido, si no es una compra o no '
-            'lleva proveedor, o si la factura no se puede registrar (no confirmada por la '
+            'Graba como compra (tipo 5, en borrador) una factura recibida, amarrada a ella: '
+            'con su CUFE en `cue` y el uuid de rededoc en `electronico_recepcion_id`. '
+            'Con `documento` graba la propuesta de `documento-preparar/` ya corregida. Sin '
+            '`documento` arma esa misma propuesta desde el XML (con `almacen`, si llega) y la '
+            'graba tal cual, salvo que traiga `errores` en el encabezado o en alguna línea '
+            '(los mismos de `documento-preparar/`): entonces 400 con todos en `errores` '
+            '(`{codigo, mensaje}`, y `linea` —posición desde 1 en `detalles`— en los de '
+            'línea), para revisarla en el formulario. Si la compra no trae `contacto`, toma el contacto '
+            'con el NIT del XML o crea el proveedor con los datos del XML. En la misma '
+            'transacción marca al contacto como proveedor, aprende las equivalencias de cada '
+            'línea con código e ítem (`item-equivalencia/`) y marca la factura en rededoc con '
+            '`registrar-compra`; si rededoc falla, no queda nada (tampoco el proveedor nuevo). '
+            'No compara el total con el de la factura. Responde 201 con la compra. 400 si el '
+            'documento no es válido o no es una compra, si el proveedor no se puede crear con '
+            'los datos del XML, o si la factura no se puede registrar (no confirmada por la '
             'DIAN, descartada, ya registrada o ya existente en torio). Al eliminar o anular la '
             'compra, la marca en rededoc se quita sola. El emisor no se manda: sale de '
             '`gen_rededoc_emisor`; una factura de otra empresa responde 404.'
@@ -606,8 +627,9 @@ class GenElectronicoRecepcionViewSet(viewsets.GenericViewSet):
         serializer.is_valid(raise_exception=True)
         try:
             documento = recepcion_compra.crear(
-                serializer.validated_data['id'], serializer.validated_data['documento'],
+                serializer.validated_data['id'], serializer.validated_data.get('documento'),
                 usuario=getattr(request.user, 'email', None),
+                almacen=serializer.validated_data.get('almacen'),
             )
         except servicio.ErrorFacturaElectronica as e:
             return Response(e.cuerpo, status=e.status)

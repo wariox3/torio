@@ -5,14 +5,18 @@ La compra de torio a partir de una factura recibida en rededoc.
 detalles con la forma de `POST /general/documento/`— para que el front lo
 cargue en su formulario. No graba nada, ni en torio ni en rededoc.
 
-`crear` graba la propuesta ya corregida: la compra en borrador con su CUFE y
-el uuid de la factura (`electronico_recepcion_id`), aprende las equivalencias
-y la marca en rededoc con `registrar-compra`. Si la compra se elimina o se
+`crear` graba la propuesta ya corregida —o, sin ella, la arma y la graba
+sola si no trae `errores`—: la compra en borrador con su CUFE
+y el uuid de la factura (`electronico_recepcion_id`), el proveedor si no
+existe (con los datos del XML), aprende las equivalencias y la marca en
+rededoc con `registrar-compra`. Si la compra se elimina o se
 anula, `desvincular_al_confirmar` le quita esa marca.
 
 Lo que no se puede resolver contra torio no detiene la propuesta: sale en
-None y se explica en `advertencias`, cada una con un `codigo` estable para que
-un proceso automático pueda decidir sin leer frases. Solo se niega (400) lo
+None y se explica en un aviso con un `codigo` estable, para que un proceso
+automático pueda decidir sin leer frases. Los avisos van en `errores` (los que
+impiden grabar sin revisión, `CODIGOS_ERROR`) o `advertencias`: los del
+encabezado en la raíz de la propuesta y los de cada línea en su detalle. Solo se niega (400) lo
 que haría una compra indebida: una factura que la DIAN no confirmó,
 descartada, ya registrada o ya existente en torio.
 
@@ -44,7 +48,7 @@ from general.servicios.factura_electronica import (
     _emisor_id,
     _error_rededoc,
 )
-from general.serializers import GenDocumentoCrearSerializer
+from general.serializers import GenContactoSerializer, GenDocumentoCrearSerializer
 from general.servicios.rededoc import Rededoc
 from utilidades.moneda import redondear_moneda
 
@@ -71,6 +75,32 @@ LARGO_DETALLE = 150
 LARGO_CODIGO_EQUIVALENCIA = 100
 LARGO_DESCRIPCION_EQUIVALENCIA = 300
 
+# Lo que `preparar` responde en `errores` y no en `advertencias`: impide grabar
+# la compra sin que una persona la revise (`crear` sin `documento`), porque
+# quedaría con ítems, impuestos, proveedor o valores que nadie eligió. En el
+# formulario es "revise esto": algunos se corrigen, otros se aceptan.
+CODIGOS_ERROR = frozenset({
+    'linea_sin_item',
+    'linea_sin_codigo',
+    'impuesto_sin_equivalente',
+    'impuesto_por_unidad',
+    'proveedor_sin_identificacion',
+    'proveedor_incompleto',
+    'soporte_repetido',
+    'moneda_extranjera',
+})
+
+# Lo que `GenContacto` exige y el XML puede no traer (o torio no resolver).
+CAMPOS_PROVEEDOR_REQUERIDOS = {
+    'identificacion': 'el tipo de identificación',
+    'tipo_persona': 'el tipo de persona',
+    'nombre_corto': 'la razón social',
+    'ciudad': 'el municipio',
+    'direccion': 'la dirección',
+    'telefono': 'el teléfono',
+    'correo': 'el correo',
+}
+
 
 def preparar(documento_id, almacen=None, cliente: Rededoc = None) -> dict:
     """
@@ -83,18 +113,12 @@ def preparar(documento_id, almacen=None, cliente: Rededoc = None) -> dict:
     recibido = _recibido(cliente, documento_id, emisor_id)
     _validar_recibido(recibido)
     huerfana = _referencia_huerfana(recibido)
+    return _propuesta(cliente, documento_id, emisor_id, recibido, huerfana, almacen)
 
-    respuesta = cliente.descargar_xml_factura_recibido(documento_id, emisor_id)
-    if respuesta['error']:
-        raise _error_rededoc(respuesta)
-    try:
-        factura = ubl.leer(respuesta['datos'])
-    except ubl.XmlInvalido as error:
-        raise ErrorFacturaElectronica(f'No se pudo leer el XML de la factura: {error}')
 
-    cufe = recibido.get('cufe_cude') or factura.cufe
-    if factura.cufe and cufe and factura.cufe.lower() != cufe.lower():
-        raise ErrorFacturaElectronica('El CUFE del XML no coincide con el del documento recibido.')
+def _propuesta(cliente, documento_id, emisor_id, recibido, huerfana, almacen) -> dict:
+    """`preparar` después de revalidar en rededoc; `crear` la usa sin `documento`."""
+    factura, cufe = _factura(cliente, documento_id, emisor_id, recibido)
     _validar_no_registrada(cufe, documento_id)
 
     advertencias = []
@@ -106,10 +130,18 @@ def preparar(documento_id, almacen=None, cliente: Rededoc = None) -> dict:
         )
     proveedor = factura.proveedor
     contacto = _contacto(proveedor, advertencias)
+    datos_proveedor = _proveedor(proveedor)
+    if contacto is None and proveedor.numero_identificacion:
+        faltantes = _proveedor_faltantes(datos_proveedor)
+        if faltantes:
+            _advertir(
+                advertencias, 'proveedor_incompleto',
+                f"El XML no trae lo necesario para crear el proveedor: falta {', '.join(faltantes)}.",
+            )
     if contacto is not None and factura.numero:
         _advertir_soporte_repetido(contacto, factura.numero, advertencias)
 
-    detalles = _detalles(factura, contacto, almacen, advertencias)
+    detalles = _detalles(factura, contacto, almacen)
     totales = _totales(detalles)
     _advertir_totales(factura, totales, advertencias)
 
@@ -136,7 +168,7 @@ def preparar(documento_id, almacen=None, cliente: Rededoc = None) -> dict:
             'total_a_pagar': recibido.get('total_a_pagar'),
         },
         'documento': documento,
-        'proveedor': _proveedor(proveedor),
+        'proveedor': datos_proveedor,
         'totales': {clave: _texto_decimal(valor) for clave, valor in totales.items()},
         'totales_xml': {
             'subtotal': _texto_decimal(factura.totales.subtotal),
@@ -146,19 +178,30 @@ def preparar(documento_id, almacen=None, cliente: Rededoc = None) -> dict:
             'con_impuestos': _texto_decimal(factura.totales.con_impuestos),
             'total': _texto_decimal(factura.totales.total),
         },
-        'advertencias': advertencias,
+        'errores': _errores(advertencias),
+        'advertencias': _advertencias(advertencias),
     }
 
 
-def crear(documento_id, datos: dict, usuario: str | None = None, cliente: Rededoc = None) -> GenDocumento:
+def crear(
+    documento_id, datos: dict | None = None, usuario: str | None = None,
+    almacen=None, cliente: Rededoc = None,
+) -> GenDocumento:
     """
-    Graba como compra (borrador) la factura recibida `documento_id`, con
-    `datos` como los devolvió `preparar` en `documento` y los corrigió el
-    usuario. `usuario` queda en `documento.usuario`: el correo de quien graba,
-    o una marca como `sistema` si lo hace un proceso.
+    Graba como compra (borrador) la factura recibida `documento_id`. `usuario`
+    queda en `documento.usuario`: el correo de quien graba, o una marca como
+    `sistema` si lo hace un proceso.
 
-    En una transacción: revalida en rededoc (sin bajar el XML), crea la compra
-    con su CUFE y `electronico_recepcion_id`, marca al contacto como proveedor,
+    Con `datos` (el `documento` de `preparar`, corregido por el usuario) graba
+    eso. Sin `datos` arma la propuesta de `preparar` (con `almacen`, si llega)
+    y la graba tal cual, salvo que traiga `errores`: entonces 400 con ellos,
+    para que una persona la revise.
+
+    Si el documento no trae `contacto`, usa el contacto con el NIT del XML o, si
+    no hay, crea el proveedor con los datos del XML; 400 si no alcanzan.
+
+    En una transacción: crea el proveedor si hace falta, crea la compra con su
+    CUFE y `electronico_recepcion_id`, marca al contacto como proveedor,
     aprende las equivalencias de las líneas y, de último, marca la factura con
     `registrar-compra` (quitando antes una marca huérfana). Si rededoc falla, no
     queda nada. Correrlo dos veces con la misma factura no deja dos compras: la
@@ -172,21 +215,47 @@ def crear(documento_id, datos: dict, usuario: str | None = None, cliente: Rededo
     recibido = _recibido(cliente, documento_id, emisor_id)
     _validar_recibido(recibido)
     huerfana = _referencia_huerfana(recibido)
-    cufe = recibido.get('cufe_cude')
-    _validar_no_registrada(cufe, documento_id)
+
+    datos_proveedor = None
+    if datos is None:
+        propuesta = _propuesta(cliente, documento_id, emisor_id, recibido, huerfana, almacen)
+        errores = _todos_los_errores(propuesta)
+        if errores:
+            raise ErrorFacturaElectronica({
+                'detail': 'La factura necesita revisión antes de grabarse como compra.',
+                'errores': errores,
+            })
+        datos = propuesta['documento']
+        cufe = propuesta['recepcion']['cufe']
+        datos_proveedor = propuesta['proveedor']
+    else:
+        cufe = recibido.get('cufe_cude')
+        _validar_no_registrada(cufe, documento_id)
+        if datos.get('contacto') is None:
+            # Solo aquí hace falta el XML: de él sale el proveedor.
+            factura, _ = _factura(cliente, documento_id, emisor_id, recibido)
+            existente = _contacto(factura.proveedor, [])
+            if existente is not None:
+                datos = {**datos, 'contacto': existente.id}
+            else:
+                datos_proveedor = _proveedor(factura.proveedor)
 
     serializer = GenDocumentoCrearSerializer(data=datos)
     serializer.is_valid(raise_exception=True)
     validado = serializer.validated_data
     if getattr(validado.get('documento_tipo'), 'id', None) != DOCUMENTO_TIPO_COMPRA:
         raise ErrorFacturaElectronica('Desde una factura recibida solo se crea una compra (tipo 5).')
+    proveedor_serializer = None
     if validado.get('contacto') is None:
-        raise ErrorFacturaElectronica('La compra lleva el proveedor.')
+        proveedor_serializer = _proveedor_serializer(datos_proveedor)
 
     with transaction.atomic():
         try:
             with transaction.atomic():
-                documento = serializer.save()
+                if proveedor_serializer is not None:
+                    documento = serializer.save(contacto=proveedor_serializer.save())
+                else:
+                    documento = serializer.save()
                 documento.cue = cufe
                 documento.electronico_recepcion_id = documento_id
                 documento.usuario = usuario
@@ -261,6 +330,22 @@ def _desvincular(recepcion_id, documento_id):
 
 
 # ---- rededoc --------------------------------------------------------------
+
+def _factura(cliente, documento_id, emisor_id, recibido) -> tuple[ubl.Factura, str | None]:
+    """La factura leída del XML de rededoc y su CUFE (el de rededoc, o el del XML)."""
+    respuesta = cliente.descargar_xml_factura_recibido(documento_id, emisor_id)
+    if respuesta['error']:
+        raise _error_rededoc(respuesta)
+    try:
+        factura = ubl.leer(respuesta['datos'])
+    except ubl.XmlInvalido as error:
+        raise ErrorFacturaElectronica(f'No se pudo leer el XML de la factura: {error}')
+
+    cufe = recibido.get('cufe_cude') or factura.cufe
+    if factura.cufe and cufe and factura.cufe.lower() != cufe.lower():
+        raise ErrorFacturaElectronica('El CUFE del XML no coincide con el del documento recibido.')
+    return factura, cufe
+
 
 def _recibido(cliente, documento_id, emisor_id) -> dict:
     respuesta = cliente.consultar_detalle_documento_recibido(documento_id, emisor_id)
@@ -337,7 +422,10 @@ def _contacto(proveedor: ubl.Proveedor, advertencias: list):
         GenContacto.objects.filter(numero_identificacion=nit).order_by('-proveedor', 'id')[:2]
     )
     if not candidatos:
-        _advertir(advertencias, 'proveedor_inexistente', f'El proveedor {nit} no existe en torio.')
+        _advertir(
+            advertencias, 'proveedor_inexistente',
+            f'El proveedor {nit} no existe en torio: al grabar se crea con los datos del XML.',
+        )
         return None
     contacto = candidatos[0]
     if len(candidatos) > 1:
@@ -414,12 +502,55 @@ def _proveedor(proveedor: ubl.Proveedor) -> dict:
         'digito_verificacion': proveedor.digito_verificacion,
         'identificacion': identificacion.id if identificacion else None,
         'tipo_persona': TIPO_PERSONA_POR_ORGANIZACION.get(proveedor.tipo_organizacion),
-        'nombre_corto': proveedor.razon_social,
+        'nombre_corto': _recortado(proveedor.razon_social, 200),
         'ciudad': ciudad.id if ciudad else None,
-        'direccion': proveedor.direccion,
-        'correo': proveedor.correo,
-        'telefono': _telefono_limpio(proveedor.telefono),
+        'direccion': _recortado(proveedor.direccion, 100),
+        'correo': _recortado(proveedor.correo, 500),
+        'telefono': _recortado(_telefono_limpio(proveedor.telefono), 50),
     }
+
+
+def _recortado(texto, largo):
+    """Sin espacios a los lados y al largo de la columna; None si queda vacío."""
+    texto = (texto or '').strip()[:largo]
+    return texto or None
+
+
+def _proveedor_faltantes(datos: dict | None) -> list[str]:
+    """Lo que falta en `datos` (de `_proveedor`) para crear el contacto."""
+    datos = datos or {}
+    return [nombre for campo, nombre in CAMPOS_PROVEEDOR_REQUERIDOS.items() if not datos.get(campo)]
+
+
+def _proveedor_serializer(datos: dict | None) -> GenContactoSerializer:
+    """
+    El serializer, ya validado, del proveedor nuevo con los datos del XML: se
+    graba dentro de la transacción de `crear`. 400 si los datos no alcanzan.
+    """
+    if not datos or not datos.get('numero_identificacion'):
+        raise ErrorFacturaElectronica(
+            'La compra lleva el proveedor y el XML no trae su identificación para crearlo.'
+        )
+    faltantes = _proveedor_faltantes(datos)
+    if faltantes:
+        raise ErrorFacturaElectronica(
+            f"No se puede crear el proveedor {datos['numero_identificacion']} con los datos del "
+            f"XML: falta {', '.join(faltantes)}. Créelo y elíjalo en la compra."
+        )
+    serializer = GenContactoSerializer(data={**datos, 'proveedor': True})
+    if not serializer.is_valid():
+        raise ErrorFacturaElectronica({
+            'detail': (
+                f"No se puede crear el proveedor {datos['numero_identificacion']} con los datos "
+                'del XML. Créelo y elíjalo en la compra.'
+            ),
+            'errores': [
+                f'{campo}: {mensaje}'
+                for campo, mensajes in serializer.errors.items()
+                for mensaje in mensajes
+            ],
+        })
+    return serializer
 
 
 def _telefono_limpio(telefono):
@@ -434,7 +565,8 @@ def _telefono_limpio(telefono):
 
 # ---- detalles -------------------------------------------------------------
 
-def _detalles(factura: ubl.Factura, contacto, almacen, advertencias) -> list[dict]:
+def _detalles(factura: ubl.Factura, contacto, almacen) -> list[dict]:
+    """Las líneas de la propuesta, cada una con sus avisos en `_avisos`."""
     equivalencias = {}
     if contacto is not None:
         codigos = {linea.codigo for linea in factura.lineas if linea.codigo}
@@ -448,18 +580,19 @@ def _detalles(factura: ubl.Factura, contacto, almacen, advertencias) -> list[dic
     detalles = []
     for linea in factura.lineas:
         etiqueta = f'Línea {linea.numero}'
+        avisos = []
         item = equivalencias.get(linea.codigo) if linea.codigo else None
         if item is None:
             if not linea.codigo:
-                _advertir(advertencias, 'linea_sin_codigo', f'{etiqueta}: no trae código del proveedor; elija el ítem.')
-            elif contacto is not None:
+                _advertir(avisos, 'linea_sin_codigo', f'{etiqueta}: no trae código del proveedor; elija el ítem.')
+            else:
                 _advertir(
-                    advertencias, 'linea_sin_item',
+                    avisos, 'linea_sin_item',
                     f'{etiqueta}: el código {linea.codigo} no tiene equivalencia; elija el ítem.',
                 )
         if linea.cargo:
             _advertir(
-                advertencias, 'linea_con_cargo',
+                avisos, 'linea_con_cargo',
                 f'{etiqueta}: trae un cargo de {linea.cargo} que la compra no lleva.',
             )
 
@@ -475,7 +608,8 @@ def _detalles(factura: ubl.Factura, contacto, almacen, advertencias) -> list[dic
             'porcentaje_descuento': porcentaje_descuento,
             'detalle': linea.descripcion[:LARGO_DETALLE] or None,
             'almacen': almacen.id if almacen else None,
-            '_impuestos': impuestos.de_la_linea(linea, etiqueta, advertencias),
+            '_impuestos': impuestos.de_la_linea(linea, etiqueta, avisos),
+            '_avisos': avisos,
             'xml': {
                 'numero': linea.numero,
                 'codigo': linea.codigo,
@@ -538,9 +672,15 @@ class _ImpuestosCompra:
 
 
 def _sin_impuestos_internos(detalle: dict) -> dict:
-    """El detalle como lo recibe el front: ids de impuesto y decimales como texto."""
-    salida = {clave: valor for clave, valor in detalle.items() if clave != '_impuestos'}
+    """
+    El detalle como lo recibe el front: ids de impuesto, decimales como texto y
+    los avisos de la línea en `errores` y `advertencias`. El serializer del
+    documento ignora esas dos claves cuando el front lo devuelve.
+    """
+    salida = {clave: valor for clave, valor in detalle.items() if not clave.startswith('_')}
     salida['impuestos_ids'] = [impuesto.id for impuesto in detalle['_impuestos']]
+    salida['errores'] = _errores(detalle['_avisos'])
+    salida['advertencias'] = _advertencias(detalle['_avisos'])
     for clave in ('cantidad', 'precio', 'porcentaje_descuento'):
         salida[clave] = _texto_decimal(salida[clave])
     return salida
@@ -602,8 +742,30 @@ def _advertir_totales(factura: ubl.Factura, totales: dict, advertencias: list):
 # ---- formato --------------------------------------------------------------
 
 def _advertir(advertencias: list, codigo: str, mensaje: str):
-    """`codigo` es estable (lo lee un proceso); `mensaje` es para la persona."""
+    """
+    `codigo` es estable (lo lee un proceso); `mensaje` es para la persona. Al
+    responder se separan en `errores` (los de `CODIGOS_ERROR`) y `advertencias`.
+    """
     advertencias.append({'codigo': codigo, 'mensaje': mensaje})
+
+
+def _errores(avisos: list) -> list:
+    return [aviso for aviso in avisos if aviso['codigo'] in CODIGOS_ERROR]
+
+
+def _advertencias(avisos: list) -> list:
+    return [aviso for aviso in avisos if aviso['codigo'] not in CODIGOS_ERROR]
+
+
+def _todos_los_errores(propuesta: dict) -> list:
+    """
+    Los `errores` del documento y los de cada línea, en una lista: los de línea
+    con `linea`, su posición (desde 1) en `documento.detalles`.
+    """
+    errores = list(propuesta['errores'])
+    for posicion, detalle in enumerate(propuesta['documento']['detalles'], start=1):
+        errores.extend({**error, 'linea': posicion} for error in detalle['errores'])
+    return errores
 
 
 def _iso(fecha: date | None):
