@@ -8,9 +8,9 @@ cargue en su formulario. No graba nada, ni en torio ni en rededoc.
 `crear` graba la propuesta ya corregida —o, sin ella, la arma y la graba
 sola si no trae `errores`—: la compra en borrador con su CUFE
 y el uuid de la factura (`electronico_recepcion_id`), el proveedor si no
-existe (con los datos del XML), aprende las equivalencias y la marca en
-rededoc con `registrar-compra`. Si la compra se elimina o se
-anula, `desvincular_al_confirmar` le quita esa marca.
+existe (con los datos del XML) y la marca en rededoc con `registrar-compra`.
+No aprende equivalencias: solo se crean en `item-equivalencia/`. Si la compra
+se elimina o se anula, `desvincular_al_confirmar` le quita esa marca.
 
 Lo que no se puede resolver contra torio no detiene la propuesta: sale en
 None y se explica en un aviso con un `codigo` estable, para que un proceso
@@ -72,8 +72,6 @@ CIEN = Decimal('100')
 CERO = Decimal('0')
 SEIS_DECIMALES = Decimal('0.000001')
 LARGO_DETALLE = 150
-LARGO_CODIGO_EQUIVALENCIA = 100
-LARGO_DESCRIPCION_EQUIVALENCIA = 300
 
 # Lo que `preparar` responde en `errores` y no en `advertencias`: impide grabar
 # la compra sin que una persona la revise (`crear` sin `documento`), porque
@@ -116,8 +114,11 @@ def preparar(documento_id, almacen=None, cliente: Rededoc = None) -> dict:
     return _propuesta(cliente, documento_id, emisor_id, recibido, huerfana, almacen)
 
 
-def _propuesta(cliente, documento_id, emisor_id, recibido, huerfana, almacen) -> dict:
-    """`preparar` después de revalidar en rededoc; `crear` la usa sin `documento`."""
+def _propuesta(cliente, documento_id, emisor_id, recibido, huerfana, almacen, item=None) -> dict:
+    """
+    `preparar` después de revalidar en rededoc; `crear` la usa sin `documento`,
+    y solo ella con `item`: el ítem de las líneas sin equivalencia.
+    """
     factura, cufe = _factura(cliente, documento_id, emisor_id, recibido)
     _validar_no_registrada(cufe, documento_id)
 
@@ -141,7 +142,7 @@ def _propuesta(cliente, documento_id, emisor_id, recibido, huerfana, almacen) ->
     if contacto is not None and factura.numero:
         _advertir_soporte_repetido(contacto, factura.numero, advertencias)
 
-    detalles = _detalles(factura, contacto, almacen)
+    detalles = _detalles(factura, contacto, almacen, item)
     totales = _totales(detalles)
     _advertir_totales(factura, totales, advertencias)
 
@@ -185,7 +186,7 @@ def _propuesta(cliente, documento_id, emisor_id, recibido, huerfana, almacen) ->
 
 def crear(
     documento_id, datos: dict | None = None, usuario: str | None = None,
-    almacen=None, cliente: Rededoc = None,
+    almacen=None, item=None, cliente: Rededoc = None,
 ) -> GenDocumento:
     """
     Graba como compra (borrador) la factura recibida `documento_id`. `usuario`
@@ -193,33 +194,40 @@ def crear(
     `sistema` si lo hace un proceso.
 
     Con `datos` (el `documento` de `preparar`, corregido por el usuario) graba
-    eso. Sin `datos` arma la propuesta de `preparar` (con `almacen`, si llega)
-    y la graba tal cual, salvo que traiga `errores`: entonces 400 con ellos,
-    para que una persona la revise.
+    su encabezado y sus detalles, y `almacen` no se usa. Sin `datos` arma la
+    propuesta de `preparar` (con `almacen`, si llega) y la graba tal cual,
+    salvo que traiga `errores`: entonces 400 con ellos, para que una persona la
+    revise.
+
+    `item` llena los huecos en los dos casos (una factura de restaurante: todo
+    lo que no se conoce es "restaurante"). Sin `datos`, va en las líneas sin
+    equivalencia o sin código; las que la tienen conservan su ítem. Con
+    `datos`, va en las líneas de ítem que llegan sin `item`; las demás se
+    graban como llegan.
 
     Si el documento no trae `contacto`, usa el contacto con el NIT del XML o, si
     no hay, crea el proveedor con los datos del XML; 400 si no alcanzan.
 
     En una transacción: crea el proveedor si hace falta, crea la compra con su
-    CUFE y `electronico_recepcion_id`, marca al contacto como proveedor,
-    aprende las equivalencias de las líneas y, de último, marca la factura con
-    `registrar-compra` (quitando antes una marca huérfana). Si rededoc falla, no
-    queda nada. Correrlo dos veces con la misma factura no deja dos compras: la
-    segunda choca con `gen_documento_electronico_recepcion_unico`.
+    CUFE y `electronico_recepcion_id`, marca al contacto como proveedor y, de
+    último, marca la factura con `registrar-compra` (quitando antes una marca
+    huérfana). Si rededoc falla, no queda nada. No aprende equivalencias
+    (`item-equivalencia/`). Correrlo dos veces con la misma factura no deja dos
+    compras: la segunda choca con `gen_documento_electronico_recepcion_unico`.
 
     `ErrorFacturaElectronica` si la factura no se puede registrar; el
-    `ValidationError` del serializer si el documento no es válido. Una línea de ítem sin ítem es 400
-    (`linea_sin_item` con su `linea`): el serializer del documento la dejaría pasar.
+    `ValidationError` del serializer si el documento no es válido. Una línea
+    de ítem sin ítem es 400 (`linea_sin_item` con su `linea`): el serializer
+    del documento la dejaría pasar.
     """
     emisor_id = _emisor_id()
     cliente = cliente or Rededoc()
     recibido = _recibido(cliente, documento_id, emisor_id)
     _validar_recibido(recibido)
     huerfana = _referencia_huerfana(recibido)
-
     datos_proveedor = None
     if datos is None:
-        propuesta = _propuesta(cliente, documento_id, emisor_id, recibido, huerfana, almacen)
+        propuesta = _propuesta(cliente, documento_id, emisor_id, recibido, huerfana, almacen, item)
         errores = _todos_los_errores(propuesta)
         if errores:
             raise ErrorFacturaElectronica({
@@ -240,6 +248,9 @@ def crear(
                 datos = {**datos, 'contacto': existente.id}
             else:
                 datos_proveedor = _proveedor(factura.proveedor)
+
+    if datos is not None and item is not None:
+        datos = {**datos, 'detalles': [_con_item(detalle, item) for detalle in datos.get('detalles') or []]}
 
     serializer = GenDocumentoCrearSerializer(data=datos)
     serializer.is_valid(raise_exception=True)
@@ -282,10 +293,6 @@ def crear(
         if not contacto.proveedor:
             contacto.proveedor = True
             contacto.save(update_fields=['proveedor'])
-        _aprender_equivalencias(
-            contacto, datos.get('detalles') or [],
-            validado.get('documentos_detalles_documento_rel') or [],
-        )
 
         if huerfana:
             respuesta = cliente.desvincular_compra_recibido(documento_id, emisor_id)
@@ -297,24 +304,16 @@ def crear(
     return documento
 
 
-def _aprender_equivalencias(contacto, detalles_entrada: list, detalles_validados: list):
+def _con_item(detalle, item):
     """
-    De cada línea de ítem con el código del proveedor (`xml.codigo`, que el
-    serializer descarta y por eso se lee de la entrada, en el mismo orden), la
-    equivalencia `(contacto, codigo) → item`: nueva, o con el ítem que eligió el
-    usuario si ya existía con otro.
+    El detalle que manda el front con `item` si es una línea de ítem que llega
+    sin él; si no, tal cual. Lo que no es un objeto lo rechaza el serializer.
     """
-    for entrada, validado in zip(detalles_entrada, detalles_validados):
-        item = validado.get('item')
-        xml = entrada.get('xml') if isinstance(entrada, dict) else None
-        codigo = str((xml or {}).get('codigo') or '').strip()[:LARGO_CODIGO_EQUIVALENCIA]
-        if not codigo or item is None or item.inactivo or validado.get('tipo_registro', 'I') != 'I':
-            continue
-        descripcion = str((xml or {}).get('descripcion') or '').strip()[:LARGO_DESCRIPCION_EQUIVALENCIA]
-        GenItemEquivalencia.objects.update_or_create(
-            contacto=contacto, codigo=codigo,
-            defaults={'item': item, 'descripcion': descripcion or None},
-        )
+    if not isinstance(detalle, dict):
+        return detalle
+    if detalle.get('tipo_registro', 'I') != 'I' or detalle.get('item') not in (None, ''):
+        return detalle
+    return {**detalle, 'item': item.id}
 
 
 def desvincular_al_confirmar(documento):
@@ -580,8 +579,11 @@ def _telefono_limpio(telefono):
 
 # ---- detalles -------------------------------------------------------------
 
-def _detalles(factura: ubl.Factura, contacto, almacen) -> list[dict]:
-    """Las líneas de la propuesta, cada una con sus avisos en `_avisos`."""
+def _detalles(factura: ubl.Factura, contacto, almacen, item_defecto=None) -> list[dict]:
+    """
+    Las líneas de la propuesta, cada una con sus avisos en `_avisos`. El ítem
+    de cada línea es el de su equivalencia; si no tiene, `item_defecto`.
+    """
     equivalencias = {}
     if contacto is not None:
         codigos = {linea.codigo for linea in factura.lineas if linea.codigo}
@@ -597,6 +599,8 @@ def _detalles(factura: ubl.Factura, contacto, almacen) -> list[dict]:
         etiqueta = f'Línea {linea.numero}'
         avisos = []
         item = equivalencias.get(linea.codigo) if linea.codigo else None
+        if item is None and item_defecto is not None:
+            item = item_defecto.id
         if item is None:
             if not linea.codigo:
                 _advertir(avisos, 'linea_sin_codigo', f'{etiqueta}: no trae código del proveedor; elija el ítem.')

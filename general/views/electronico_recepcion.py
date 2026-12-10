@@ -10,6 +10,7 @@ from general.serializers import GenDocumentoSerializer
 from general.serializers.recepcion_persona import RecepcionPersonaSerializer
 from general.servicios import factura_electronica as servicio
 from general.servicios import recepcion_compra
+from general.models import GenItem
 from inventario.models import InvAlmacen
 
 
@@ -148,7 +149,7 @@ class RecepcionDocumentoCompraCrearRequestSerializer(serializers.Serializer):
         required=False,
         help_text=(
             'Opcional. El `documento` de `documento-preparar/`, ya corregido: lo que acepta '
-            '`POST /general/documento/`, con los `xml` de cada detalle. Sin él, la compra '
+            '`POST /general/documento/`. Sin él, la compra '
             'se arma sola desde el XML.'
         ),
     )
@@ -157,6 +158,15 @@ class RecepcionDocumentoCompraCrearRequestSerializer(serializers.Serializer):
         help_text=(
             'Opcional, solo sin `documento`: el almacén que va en el documento y en cada '
             'línea. Con `documento`, el almacén va dentro de él.'
+        ),
+    )
+    item = serializers.PrimaryKeyRelatedField(
+        queryset=GenItem.objects.filter(inactivo=False), required=False,
+        help_text=(
+            'Opcional: el ítem que llena los huecos, por ejemplo en una factura de '
+            'restaurante. Sin `documento`, va en las líneas del XML sin equivalencia o sin '
+            'código; las que la tienen conservan su ítem. Con `documento`, va en las líneas '
+            'de ítem que llegan sin `item`; las demás se graban como llegan.'
         ),
     )
 
@@ -602,16 +612,19 @@ class GenElectronicoRecepcionViewSet(viewsets.GenericViewSet):
             'Graba como compra (tipo 5, en borrador) una factura recibida, amarrada a ella: '
             'con su CUFE en `cue` y el uuid de rededoc en `electronico_recepcion_id`. '
             'Con `documento` graba la propuesta de `documento-preparar/` ya corregida. Sin '
-            '`documento` arma esa misma propuesta desde el XML (con `almacen`, si llega) y la '
+            '`documento` arma esa misma propuesta desde el XML (con `almacen` e `item`, si '
+            'llegan) y la '
             'graba tal cual, salvo que traiga `errores` en el encabezado o en alguna línea '
             '(los mismos de `documento-preparar/`): entonces 400 con todos en `errores` '
             '(`{codigo, mensaje}`, y `linea` —posición desde 1 en `detalles`— en los de '
-            'línea), para revisarla en el formulario. Si la compra no trae `contacto`, toma el contacto '
+            'línea), para revisarla en el formulario. En los dos casos `item` llena los huecos: '
+            'sin `documento`, las líneas sin equivalencia o sin código; con `documento`, las '
+            'líneas de ítem que llegan sin `item`. Si la compra no trae `contacto`, toma el contacto '
             'con el NIT del XML o crea el proveedor con los datos del XML. En la misma '
-            'transacción marca al contacto como proveedor, aprende las equivalencias de cada '
-            'línea con código e ítem (`item-equivalencia/`) y marca la factura en rededoc con '
+            'transacción marca al contacto como proveedor y marca la factura en rededoc con '
             '`registrar-compra`; si rededoc falla, no queda nada (tampoco el proveedor nuevo). '
-            'No compara el total con el de la factura. Responde 201 con la compra. 400 si el '
+            'No aprende equivalencias: se administran en `item-equivalencia/`. No compara el '
+            'total con el de la factura. Responde 201 con la compra. 400 si el '
             'documento no es válido o no es una compra, si una línea de ítem llega sin ítem '
             '(`errores` con `linea_sin_item` y su `linea`), si el proveedor no se puede crear con '
             'los datos del XML, o si la factura no se puede registrar (no confirmada por la '
@@ -631,6 +644,7 @@ class GenElectronicoRecepcionViewSet(viewsets.GenericViewSet):
                 serializer.validated_data['id'], serializer.validated_data.get('documento'),
                 usuario=getattr(request.user, 'email', None),
                 almacen=serializer.validated_data.get('almacen'),
+                item=serializer.validated_data.get('item'),
             )
         except servicio.ErrorFacturaElectronica as e:
             return Response(e.cuerpo, status=e.status)

@@ -39,6 +39,9 @@
     { "id": 213, "nombre": "RTF 3.5%",    "nombre_extendido": "RTF 3.5% Servicios de hoteles y restaurantes", "porcentaje": 3.5, "porcentaje_base": 100, "venta": true,  "compra": false, "operacion": -1, "impuesto_tipo_id": 3 },
     { "id": 214, "nombre": "RTF 3.5%",    "nombre_extendido": "RTF 3.5% Arrendamientos de bienes inmuebles",  "porcentaje": 3.5, "porcentaje_base": 100, "venta": true,  "compra": false, "operacion": -1, "impuesto_tipo_id": 3 },
     { "id": 215, "nombre": "RTF 4%",      "nombre_extendido": "RTF 4% Servicios de publicidad y mercadeo",    "porcentaje":   4, "porcentaje_base": 100, "venta": true,  "compra": false, "operacion": -1, "impuesto_tipo_id": 3 },
-    { "id": 501, "nombre": "IPCU 20%",    "nombre_extendido": "IPCU 20%",                                     "porcentaje":  20, "porcentaje_base": 100, "venta": false, "compra": true,  "operacion":  1, "impuesto_tipo_id": 5 }
+    { "id": 501, "nombre": "IPCU 20%",    "nombre_extendido": "IPCU 20%",                                     "porcentaje":  20, "porcentaje_base": 100, "venta": false, "compra": true,  "operacion":  1, "impuesto_tipo_id": 5 },
+    { "id": 502, "nombre": "INC 8%",      "nombre_extendido": "INC Compras 8%",                               "porcentaje":   8, "porcentaje_base": 100, "venta": false, "compra": true,  "operacion":  1, "impuesto_tipo_id": 5 },
+    { "id": 503, "nombre": "INC 4%",      "nombre_extendido": "INC Compras 4% Telefonía",                     "porcentaje":   4, "porcentaje_base": 100, "venta": false, "compra": true,  "operacion":  1, "impuesto_tipo_id": 5 },
+    { "id": 504, "nombre": "INC 16%",     "nombre_extendido": "INC Compras 16% Vehículos",                    "porcentaje":  16, "porcentaje_base": 100, "venta": false, "compra": true,  "operacion":  1, "impuesto_tipo_id": 5 }
   ]
 }
