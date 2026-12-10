@@ -9,8 +9,8 @@ cargue en su formulario. No graba nada, ni en torio ni en rededoc.
 sola si no trae `errores`—: la compra en borrador con su CUFE
 y el uuid de la factura (`electronico_recepcion_id`), el proveedor si no
 existe (con los datos del XML) y la marca en rededoc con `registrar-compra`.
-No aprende equivalencias: solo se crean en `item-equivalencia/`. Si la compra
-se elimina o se anula, `desvincular_al_confirmar` le quita esa marca.
+No aprende equivalencias: solo se crean en `item-equivalencia/`. Eliminar o
+anular la compra no toca rededoc: la marca se quita a mano con `desvincular`.
 
 Lo que no se puede resolver contra torio no detiene la propuesta: sale en
 None y se explica en un aviso con un `codigo` estable, para que un proceso
@@ -25,7 +25,6 @@ vista, dentro del schema del tenant.
 
 Por ahora solo facturas; las notas piden resolver la factura que corrigen.
 """
-import logging
 import re
 from datetime import date
 from decimal import Decimal
@@ -52,7 +51,6 @@ from general.serializers import GenContactoSerializer, GenDocumentoCrearSerializ
 from general.servicios.rededoc import Rededoc
 from utilidades.moneda import redondear_moneda
 
-logger = logging.getLogger(__name__)
 
 DOCUMENTO_TIPO_COMPRA = 5
 # Las compras con las que un CUFE ya no puede volver a entrar.
@@ -316,31 +314,33 @@ def _con_item(detalle, item):
     return {**detalle, 'item': item.id}
 
 
-def desvincular_al_confirmar(documento):
+def desvincular(documento_id, cliente: Rededoc = None) -> dict:
     """
-    Al eliminar o anular una compra que salió de una factura recibida, le quita
-    a la factura la marca de compra en rededoc, después del COMMIT: la operación
-    no espera a rededoc ni se cae por él. Si falla, queda en el log, y la marca
-    huérfana se reemplaza la próxima vez que se grabe esa factura (`crear`).
+    Quita a mano la marca de compra de la factura recibida `documento_id` en
+    rededoc (`desvincular-compra`) y devuelve el documento como queda allá:
+    para cuando la compra se anuló o eliminó, que no la quitan solas. 400 si la factura
+    sigue amarrada a una compra vigente de torio (se anula o elimina primero);
+    404 si es de otra empresa. Sin marca, rededoc responde igual sin cambiar nada.
     """
-    recepcion_id = documento.electronico_recepcion_id
-    if not recepcion_id:
-        return
-    documento_id = documento.id
-    transaction.on_commit(lambda: _desvincular(recepcion_id, documento_id))
-
-
-def _desvincular(recepcion_id, documento_id):
-    try:
-        respuesta = Rededoc().desvincular_compra_recibido(recepcion_id, _emisor_id())
-    except Exception:  # noqa: BLE001 — después del COMMIT no hay a quién responderle
-        logger.exception('recepcion_compra.desvincular_fallo documento=%s recepcion=%s', documento_id, recepcion_id)
-        return
-    if respuesta['error']:
-        logger.warning(
-            'recepcion_compra.desvincular_fallo documento=%s recepcion=%s status=%s datos=%s',
-            documento_id, recepcion_id, respuesta['status'], respuesta['datos'],
+    vigente = (
+        GenDocumento.objects
+        .filter(electronico_recepcion_id=documento_id, estado_anulado=False)
+        .order_by('id')
+        .first()
+    )
+    if vigente is not None:
+        raise ErrorFacturaElectronica(
+            f'La factura está amarrada a la compra {vigente.id}: anúlela o elimínela antes '
+            'de desvincularla.'
         )
+    emisor_id = _emisor_id()
+    cliente = cliente or Rededoc()
+    respuesta = cliente.desvincular_compra_recibido(documento_id, emisor_id)
+    if respuesta['error']:
+        if respuesta['status'] == 404:
+            raise ErrorFacturaElectronica('El documento no existe.', status=404)
+        raise _error_rededoc(respuesta)
+    return respuesta['datos']
 
 
 # ---- rededoc --------------------------------------------------------------
@@ -385,8 +385,8 @@ def _validar_recibido(recibido: dict):
 def _referencia_huerfana(recibido: dict):
     """
     Si rededoc tiene la factura marcada como compra, la referencia de esa marca
-    cuando apunta a una compra de torio que ya no existe o está anulada (el
-    desvincular de `desvincular_al_confirmar` falló), o None si no tiene marca.
+    cuando apunta a una compra de torio que ya no existe o está anulada (se
+    anuló o eliminó sin desvincularla a mano), o None si no tiene marca.
     Una marca de una compra vigente, o de algo que no es un documento de torio,
     es 400: la factura ya está registrada.
     """

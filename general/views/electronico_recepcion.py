@@ -628,8 +628,8 @@ class GenElectronicoRecepcionViewSet(viewsets.GenericViewSet):
             'documento no es válido o no es una compra, si una línea de ítem llega sin ítem '
             '(`errores` con `linea_sin_item` y su `linea`), si el proveedor no se puede crear con '
             'los datos del XML, o si la factura no se puede registrar (no confirmada por la '
-            'DIAN, descartada, ya registrada o ya existente en torio). Al eliminar o anular la '
-            'compra, la marca en rededoc se quita sola. El emisor no se manda: sale de '
+            'DIAN, descartada, ya registrada o ya existente en torio). Eliminar o anular la '
+            'compra no toca rededoc: la marca se quita con `documento-desvincular-compra/`. El emisor no se manda: sale de '
             '`gen_rededoc_emisor`; una factura de otra empresa responde 404.'
         ),
         request=RecepcionDocumentoCompraCrearRequestSerializer,
@@ -650,6 +650,31 @@ class GenElectronicoRecepcionViewSet(viewsets.GenericViewSet):
             return Response(e.cuerpo, status=e.status)
 
         return Response(GenDocumentoSerializer(documento).data, status=status.HTTP_201_CREATED)
+
+    @extend_schema(
+        summary='Desvincular la compra de una factura recibida',
+        description=(
+            'Quita en rededoc la marca de compra de la factura (`registro_compra` en false y '
+            'sin `referencia_externa`), para que vuelva a quedar pendiente. Es manual: anular '
+            'o eliminar una compra no la quita. Responde el documento como queda en '
+            'rededoc; si no estaba marcada, 200 sin cambiar nada. 400 si la factura sigue '
+            'amarrada a una compra vigente de torio (`electronico_recepcion_id`): primero se '
+            'anula o elimina. El emisor no se manda: sale de `gen_rededoc_emisor`; una '
+            'factura de otra empresa responde 404.'
+        ),
+        request=RecepcionDocumentoAccionRequestSerializer,
+        responses=OpenApiTypes.OBJECT,
+    )
+    @action(detail=False, methods=['post'], url_path='documento-desvincular-compra')
+    def documento_desvincular_compra(self, request):
+        serializer = RecepcionDocumentoAccionRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            datos = recepcion_compra.desvincular(serializer.validated_data['id'])
+        except servicio.ErrorFacturaElectronica as e:
+            return Response(e.cuerpo, status=e.status)
+
+        return Response(datos, status=status.HTTP_200_OK)
 
     @extend_schema(
         summary='Eventos RADIAN de un documento recibido según la DIAN',
