@@ -1310,6 +1310,12 @@ def anular(documento_id):
         from contabilidad.servicios import depreciacion
 
         depreciacion.afectar_activos(documento)
+        # Una compra de una factura recibida le quita la marca en rededoc,
+        # después del COMMIT y sin bloquear la anulación. Importado aquí:
+        # `recepcion_compra` depende de este módulo.
+        from general.servicios import recepcion_compra
+
+        recepcion_compra.desvincular_al_confirmar(documento)
     return documento
 
 
@@ -1325,7 +1331,7 @@ _EXCLUIR_DOCUMENTO = {
     'id', 'numero', 'fecha', 'fecha_contable', 'fecha_validacion',
     'documento_tipo', 'documento_referencia',
     'cue', 'qr', 'referencia_cue', 'referencia_numero', 'referencia_prefijo',
-    'electronico_id',
+    'electronico_id', 'electronico_recepcion_id',
     'evento_documento', 'evento_recepcion', 'evento_aceptacion',
     'estado_aprobado', 'estado_anulado', 'estado_contabilizado',
     'estado_electronico', 'estado_electronico_enviado',

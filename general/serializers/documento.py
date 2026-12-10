@@ -186,6 +186,7 @@ class GenDocumentoSerializer(serializers.ModelSerializer):
             'estado_electronico_error',
             # El CUFE (o CUDS) con que la DIAN validó el documento.
             'cue',
+            'electronico_recepcion_id',
         ]
         read_only_fields = [
             'id',
@@ -228,6 +229,7 @@ class GenDocumentoSerializer(serializers.ModelSerializer):
             'estado_electronico_descartado',
             'estado_electronico_error',
             'cue',
+            'electronico_recepcion_id',
         ]
 
     def validate(self, datos):

@@ -6,8 +6,11 @@ from rest_framework.decorators import action
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 
+from general.serializers import GenDocumentoSerializer
 from general.serializers.recepcion_persona import RecepcionPersonaSerializer
 from general.servicios import factura_electronica as servicio
+from general.servicios import recepcion_compra
+from inventario.models import InvAlmacen
 
 
 class RecepcionDocumentoQuerySerializer(serializers.Serializer):
@@ -128,6 +131,24 @@ class RecepcionDocumentoAceptarRequestSerializer(serializers.Serializer):
     id = serializers.UUIDField(help_text='Id (uuid) del documento recibido en rededoc.')
     persona = RecepcionPersonaSerializer(
         help_text='Quien recibe: va en el 030 y en el 032. `identificacion` es el id de GenIdentificacion.',
+    )
+
+
+class RecepcionDocumentoPrepararQuerySerializer(serializers.Serializer):
+    id = serializers.UUIDField(help_text='Id (uuid) de la factura recibida en rededoc.')
+    almacen = serializers.PrimaryKeyRelatedField(
+        queryset=InvAlmacen.objects.all(), required=False,
+        help_text='Opcional: el almacén que va en el documento y en cada línea.',
+    )
+
+
+class RecepcionDocumentoCompraCrearRequestSerializer(serializers.Serializer):
+    id = serializers.UUIDField(help_text='Id (uuid) de la factura recibida en rededoc.')
+    documento = serializers.DictField(
+        help_text=(
+            'El `documento` de `documento-preparar/`, ya corregido: lo que acepta '
+            '`POST /general/documento/`, con los `xml` de cada detalle.'
+        ),
     )
 
 
@@ -526,6 +547,72 @@ class GenElectronicoRecepcionViewSet(viewsets.GenericViewSet):
             return Response(e.cuerpo, status=e.status)
 
         return Response(datos, status=status.HTTP_200_OK)
+
+    @extend_schema(
+        summary='Preparar la compra de una factura recibida',
+        description=(
+            'Lee el XML de la factura y propone la compra, sin grabar nada. `documento` '
+            'trae el encabezado y los `detalles` con la forma de `POST /general/documento/` '
+            '(compra, tipo 5): proveedor por su identificación, `soporte` con el número de la '
+            'factura, fechas, plazo y método de pago, y por línea cantidad, precio, '
+            'descuento, impuestos de compra (IVA e INC por tipo y porcentaje) y el ítem de '
+            'su equivalencia (`item-equivalencia/`); cada detalle trae en `xml` los datos de '
+            'la línea original. Con `almacen`, va en el documento y en cada línea. '
+            'También responde `recepcion` (con el `cufe`, que no va en `documento`), '
+            '`proveedor` (los datos del XML con los ids de torio, para crearlo si `contacto` '
+            'es nulo), `totales` (lo que torio calcularía, sin retenciones), `totales_xml` y '
+            '`advertencias` con lo que no se pudo resolver. 400 si no es una factura, si la '
+            'DIAN no la confirmó como válida, si está descartada, ya registrada como compra o '
+            'ya existe en torio con ese CUFE, o si el XML no se puede leer. El emisor no se '
+            'manda: sale de `gen_rededoc_emisor`; un documento de otra empresa responde 404.'
+        ),
+        parameters=[RecepcionDocumentoPrepararQuerySerializer],
+        responses=OpenApiTypes.OBJECT,
+    )
+    @action(detail=False, methods=['get'], url_path='documento-preparar')
+    def documento_preparar(self, request):
+        serializer = RecepcionDocumentoPrepararQuerySerializer(data=request.query_params)
+        serializer.is_valid(raise_exception=True)
+        try:
+            datos = recepcion_compra.preparar(
+                serializer.validated_data['id'], almacen=serializer.validated_data.get('almacen'),
+            )
+        except servicio.ErrorFacturaElectronica as e:
+            return Response(e.cuerpo, status=e.status)
+
+        return Response(datos, status=status.HTTP_200_OK)
+
+    @extend_schema(
+        summary='Crear la compra de una factura recibida',
+        description=(
+            'Graba como compra (tipo 5, en borrador) la propuesta de `documento-preparar/` '
+            'ya corregida, amarrada a la factura: con su CUFE en `cue` y el uuid de rededoc '
+            'en `electronico_recepcion_id`. En la misma transacción marca al contacto como '
+            'proveedor, aprende las equivalencias de cada línea con código e ítem '
+            '(`item-equivalencia/`) y marca la factura en rededoc con `registrar-compra`; si '
+            'rededoc falla, no queda nada. No compara el total con el de la factura. Responde '
+            '201 con la compra. 400 si el documento no es válido, si no es una compra o no '
+            'lleva proveedor, o si la factura no se puede registrar (no confirmada por la '
+            'DIAN, descartada, ya registrada o ya existente en torio). Al eliminar o anular la '
+            'compra, la marca en rededoc se quita sola. El emisor no se manda: sale de '
+            '`gen_rededoc_emisor`; una factura de otra empresa responde 404.'
+        ),
+        request=RecepcionDocumentoCompraCrearRequestSerializer,
+        responses={201: GenDocumentoSerializer},
+    )
+    @action(detail=False, methods=['post'], url_path='documento-compra-crear')
+    def documento_compra_crear(self, request):
+        serializer = RecepcionDocumentoCompraCrearRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            documento = recepcion_compra.crear(
+                serializer.validated_data['id'], serializer.validated_data['documento'],
+                usuario=getattr(request.user, 'email', None),
+            )
+        except servicio.ErrorFacturaElectronica as e:
+            return Response(e.cuerpo, status=e.status)
+
+        return Response(GenDocumentoSerializer(documento).data, status=status.HTTP_201_CREATED)
 
     @extend_schema(
         summary='Eventos RADIAN de un documento recibido según la DIAN',

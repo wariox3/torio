@@ -88,6 +88,9 @@ class GenDocumento(models.Model):
     comentario = models.CharField(max_length=500, null=True)
     qr = models.CharField(max_length=500, null=True)
     electronico_id = models.UUIDField(null=True)
+    # El uuid de la factura recibida en rededoc de la que salió esta compra
+    # (`recepcion_compra.crear`). No es `electronico_id`, que es lo que torio emitió.
+    electronico_recepcion_id = models.UUIDField(null=True)
     referencia_cue = models.CharField(max_length=150, null=True)
     referencia_numero = models.IntegerField(null=True)
     referencia_prefijo = models.CharField(max_length=50, null=True)
@@ -241,6 +244,16 @@ class GenDocumento(models.Model):
         ordering = ['-fecha', '-numero']
         verbose_name = 'Documento'
         verbose_name_plural = 'Documentos'
+        constraints = [
+            # Una factura recibida es a lo sumo una compra vigente. En la base y no
+            # solo en `crear`: dos procesos con la misma factura (un reintento, una
+            # cola) chocan aquí en vez de dejar dos compras.
+            models.UniqueConstraint(
+                fields=['electronico_recepcion_id'],
+                condition=models.Q(estado_anulado=False),
+                name='gen_documento_electronico_recepcion_unico',
+            ),
+        ]
 
     def __str__(self):
         return f'{self.documento_tipo_id} - {self.numero}'

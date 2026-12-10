@@ -39,6 +39,7 @@ from general.servicios import contabilizar as contabilizar_servicio
 from general.servicios import documento as documento_servicio
 from general.servicios import documento_imprimir
 from general.servicios import factura_electronica as factura_electronica_servicio
+from general.servicios import recepcion_compra
 from humano.servicios import nomina_electronica as nomina_electronica_servicio
 from seguridad.permissions import EsMiembroDelTenant, SuscripcionVigente
 from utilidades.throttles import ImportarUsuarioTenantThrottle
@@ -275,6 +276,9 @@ class GenDocumentoViewSet(
             # Un documento modificable puede tener pagos registrados, y la FK los
             # protege: sin esto el borrado falla con `ProtectedError`.
             documento.documentos_pagos_documento.all().delete()
+            # Una compra de una factura recibida le quita la marca en rededoc,
+            # después del COMMIT y sin bloquear el borrado.
+            recepcion_compra.desvincular_al_confirmar(documento)
             documento.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 

@@ -312,6 +312,43 @@ class Rededoc:
             parametros={'emisor': emisor_id},
         )
 
+    def descargar_xml_factura_recibido(self, documento_id, emisor_id):
+        """
+        El XML del documento recibido, sin el AttachedDocument que lo envolvía
+        (si llegó suelto, el mismo XML). `datos` trae los bytes.
+        `GET /api/recepcion/documento/{id}/xml-factura/?emisor=<id>`: con
+        `emisor`, 404 si el documento es de otro emisor; 400 si no tiene XML.
+        """
+        return self._peticion(
+            'GET', f'/api/recepcion/documento/{documento_id}/xml-factura/',
+            parametros={'emisor': emisor_id}, binario=True,
+        )
+
+    def registrar_compra_recibido(self, documento_id, emisor_id, referencia_externa: str):
+        """
+        Marca el documento recibido como registrado en compras, con el código que
+        le dio el integrador. `POST /api/recepcion/documento/{id}/registrar-compra/
+        ?emisor=<id>` con `{referencia_externa}`. Repetirlo con la misma referencia
+        responde 200 sin cambiar nada; 400 si está descartado o ya se registró con
+        otra referencia; con `emisor`, 404 si es de otro emisor.
+        """
+        return self._peticion(
+            'POST', f'/api/recepcion/documento/{documento_id}/registrar-compra/',
+            datos={'referencia_externa': referencia_externa}, parametros={'emisor': emisor_id},
+        )
+
+    def desvincular_compra_recibido(self, documento_id, emisor_id):
+        """
+        Quita la marca de compra: `registro_compra` en false y sin referencia.
+        `POST /api/recepcion/documento/{id}/desvincular-compra/?emisor=<id>`. Si
+        no estaba registrado responde 200 sin cambiar nada; con `emisor`, 404 si
+        es de otro emisor.
+        """
+        return self._peticion(
+            'POST', f'/api/recepcion/documento/{documento_id}/desvincular-compra/',
+            parametros={'emisor': emisor_id},
+        )
+
     def eliminar_evento_recibido(self, evento_id, emisor_id):
         """
         Elimina un evento `rechazado` y sus archivos: la DIAN no lo registró, así
