@@ -208,7 +208,8 @@ def crear(
     segunda choca con `gen_documento_electronico_recepcion_unico`.
 
     `ErrorFacturaElectronica` si la factura no se puede registrar; el
-    `ValidationError` del serializer si el documento no es válido.
+    `ValidationError` del serializer si el documento no es válido. Una línea de ítem sin ítem es 400
+    (`linea_sin_item` con su `linea`): el serializer del documento la dejaría pasar.
     """
     emisor_id = _emisor_id()
     cliente = cliente or Rededoc()
@@ -245,6 +246,20 @@ def crear(
     validado = serializer.validated_data
     if getattr(validado.get('documento_tipo'), 'id', None) != DOCUMENTO_TIPO_COMPRA:
         raise ErrorFacturaElectronica('Desde una factura recibida solo se crea una compra (tipo 5).')
+    sin_item = [
+        {
+            'codigo': 'linea_sin_item',
+            'mensaje': f'Línea {posicion}: elija el ítem.',
+            'linea': posicion,
+        }
+        for posicion, detalle in enumerate(validado.get('documentos_detalles_documento_rel') or [], start=1)
+        if detalle.get('tipo_registro', 'I') == 'I' and detalle.get('item') is None
+    ]
+    if sin_item:
+        raise ErrorFacturaElectronica({
+            'detail': 'Hay líneas de ítem sin ítem.',
+            'errores': sin_item,
+        })
     proveedor_serializer = None
     if validado.get('contacto') is None:
         proveedor_serializer = _proveedor_serializer(datos_proveedor)
