@@ -48,7 +48,7 @@ class Linea:
     descripcion: str
     cantidad: Decimal
     unidad: str | None
-    precio: Decimal  # por unidad: PriceAmount / BaseQuantity
+    precio: Decimal  # por unidad, antes de descuentos y cargos (ver `_precio`)
     descuento: Decimal
     cargo: Decimal
     subtotal: Decimal  # LineExtensionAmount: ya neto de descuentos y cargos
@@ -184,8 +184,8 @@ def _impuestos(nodo) -> list[Impuesto]:
 
 
 def _linea(nodo) -> Linea:
-    cantidad = nodo.find('cbc:InvoicedQuantity', NS)
-    base = _decimal(_texto(nodo, 'cac:Price/cbc:BaseQuantity')) or Decimal('1')
+    nodo_cantidad = nodo.find('cbc:InvoicedQuantity', NS)
+    cantidad = _decimal(nodo_cantidad.text if nodo_cantidad is not None else None)
     descuento = cargo = CERO
     for ajuste in nodo.findall('cac:AllowanceCharge', NS):
         monto = _decimal(_texto(ajuste, 'cbc:Amount'))
@@ -200,14 +200,28 @@ def _linea(nodo) -> Linea:
             or _texto(nodo, 'cac:Item/cac:StandardItemIdentification/cbc:ID')
         ),
         descripcion=_texto(nodo, 'cac:Item/cbc:Description') or '',
-        cantidad=_decimal(cantidad.text if cantidad is not None else None),
-        unidad=_limpio(cantidad.get('unitCode')) if cantidad is not None else None,
-        precio=_decimal(_texto(nodo, 'cac:Price/cbc:PriceAmount')) / base,
+        cantidad=cantidad,
+        unidad=_limpio(nodo_cantidad.get('unitCode')) if nodo_cantidad is not None else None,
+        precio=_precio(nodo, cantidad, descuento, cargo),
         descuento=descuento,
         cargo=cargo,
         subtotal=_decimal(_texto(nodo, 'cbc:LineExtensionAmount')),
         impuestos=_impuestos(nodo),
     )
+
+
+def _precio(nodo, cantidad, descuento, cargo) -> Decimal:
+    """
+    El precio por unidad, despejado del subtotal de la línea, que ya es neto de
+    descuentos y cargos. No sale de `PriceAmount / BaseQuantity`: hay
+    proveedores que ponen en `BaseQuantity` la cantidad de la línea con un
+    `PriceAmount` que ya es unitario, y dividir lo deja por debajo del real.
+    Sin cantidad o sin subtotal no hay de dónde despejarlo: queda `PriceAmount`.
+    """
+    subtotal = _texto(nodo, 'cbc:LineExtensionAmount')
+    if not cantidad or subtotal is None:
+        return _decimal(_texto(nodo, 'cac:Price/cbc:PriceAmount'))
+    return (_decimal(subtotal) + descuento - cargo) / cantidad
 
 
 def _nombre(nodo) -> str:
