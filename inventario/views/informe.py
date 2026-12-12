@@ -1,9 +1,20 @@
+"""
+Informes de inventario, bajo `/inventario/informe/<informe>/`. Exige el permiso
+del informe (`GenSeguridadPermiso`), sin permiso de modelo.
+
+Una sola ruta por informe: el body trae `filtros` y `ordenamientos` como en
+cualquier `lista/`, y con `"excel": true` responde el .xlsx de esos mismos
+registros en vez de la página JSON (`general.views.modulo.responder_informe`).
+"""
 from django.db.models import Q
-from drf_spectacular.utils import extend_schema
-from rest_framework import viewsets
-from rest_framework.exceptions import ParseError, UnsupportedMediaType, ValidationError
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema, inline_serializer
+from rest_framework import serializers, status, viewsets
+from rest_framework.decorators import action
+from rest_framework.response import Response
 
 from general.models import GenDocumentoDetalle, GenItem
+from general.views.modulo import XLSX, responder_informe
 from inventario.models import InvExistencia, InvExistenciaLote
 from inventario.serializers import (
     InvExistenciaAlmacenInformeExportarSerializer,
@@ -17,20 +28,21 @@ from inventario.serializers import (
     InvInventarioValorizadoInformeExportarSerializer,
     InvInventarioValorizadoInformeSerializer,
 )
-from utilidades.mixins import ExportarExcelMixin, FiltrosDinamicosMixin
+from seguridad.permissions import EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad
+from utilidades.mixins.filtros import _FiltroItemSerializer
 
-# Registro de informes de inventario.
-# Cada informe declara su invariante (`filtro`, garantizada por el servidor) y,
-# opcionalmente, sus columnas con `serializer` / `exportar`. `titulo` va encima
-# de la tabla en el Excel (`ExportarExcelMixin`).
+# Registro de informes de inventario: cada uno es una acción de la vista, con su
+# ruta y su permiso. Declara su invariante (`filtro`, garantizada por el
+# servidor) y, opcionalmente, sus columnas con `serializer` / `exportar`.
+# `titulo` va encima de la tabla en el Excel.
 #
 # A diferencia de los otros informes planos, acá cada uno declara además su
 # `modelo`: el inventario no vive en una sola tabla —el saldo consolidado está en
 # `gen_item`, el desglose por almacén en `inv_existencia`, el de lotes en
 # `inv_existencia_lote` y el movimiento que los produjo en
-# `gen_documento_detalle`— y son cuatro vistas del mismo hecho, así que
-# se sirven de un solo endpoint. Dos de esos modelos están en `general`, pero los
-# informes son de inventario y se sirven de acá.
+# `gen_documento_detalle`— y son cuatro vistas del mismo hecho. Dos de esos
+# modelos están en `general`, pero los informes son de inventario y se sirven de
+# acá.
 INFORMES = {
     'existencia': {
         'titulo': 'Existencias',
@@ -95,33 +107,44 @@ INFORMES = {
     },
 }
 
-_INFORME_DEFAULT = 'existencia'
+_InformeRequest = inline_serializer(
+    name='InventarioInformeRequest',
+    fields={
+        'filtros': _FiltroItemSerializer(many=True, required=False),
+        'ordenamientos': serializers.ListField(
+            child=serializers.CharField(), required=False,
+            help_text='Lista de campos. Prefijo "-" para descendente.',
+        ),
+        'excel': serializers.BooleanField(
+            required=False, default=False,
+            help_text='true: responde el .xlsx de los mismos registros, sin paginar.',
+        ),
+    },
+)
+
+_DESCRIPCION_COMUN = (
+    '\n\nFiltros dinámicos en el body (`filtros`, `ordenamientos`), como en `lista/`; '
+    'cada informe tiene sus propios campos filtrables. Sin `excel` responde la página '
+    'JSON; con `"excel": true`, el .xlsx de todos los registros filtrados, con el '
+    'título del informe. Un `excel` que no sea booleano responde 400.'
+)
 
 
-@extend_schema(tags=['Informe: Inventario'])
-class InvInformeViewSet(
-    FiltrosDinamicosMixin,
-    ExportarExcelMixin,
-    viewsets.GenericViewSet,
-):
+def _esquema(clave, summary, descripcion):
+    serializer = INFORMES[clave].get('serializer', InvExistenciaInformeSerializer)
+    return extend_schema(
+        summary=summary,
+        description=descripcion + _DESCRIPCION_COMUN,
+        request=_InformeRequest,
+        responses={(200, 'application/json'): serializer(many=True), (200, XLSX): OpenApiTypes.BINARY},
+    )
+
+
+@extend_schema(tags=['Inventario informe'])
+class InvInformeViewSet(viewsets.GenericViewSet):
     """
-    Punto único de informes de inventario.
-
-    El informe se elige con el parámetro `informe` (body o query string). Cada
-    informe define en `INFORMES` su invariante (filtro garantizado por el
-    servidor) y, opcionalmente, su serializer de columnas.
-
-        POST /lista/    { "informe": "...", "filtros": [...] }
-        POST /excel/    { "informe": "...", "filtros": [...] }
-
-        existencia              una fila por item, con el saldo consolidado
-        existencia_almacen      una fila por item y almacén
-        existencia_lote         una fila por item, almacén y lote
-        inventario_valorizado   `existencia` con costo promedio y costo total
-        historial_movimiento    las líneas de documento que movieron inventario
-
-    Los cuatro primeros son el saldo de hoy y el último es cómo se llegó a él: la
-    suma de `cantidad_operada` del historial de un item reconstruye su
+    Los cuatro primeros informes son el saldo de hoy y el último es cómo se llegó
+    a él: la suma de `cantidad_operada` del historial de un item reconstruye su
     `existencia`, porque las dos cosas las escribe la misma transacción en
     `general.servicios.documento._afectar_inventario`.
 
@@ -130,37 +153,62 @@ class InvInformeViewSet(
     `existencia` filtra por `nombre` y `existencia_almacen` por `item__nombre`.
     """
 
-    def _informe(self):
-        # Generación de esquema (drf-spectacular): no hay request real, usar default.
-        if getattr(self, 'swagger_fake_view', False):
-            return INFORMES[_INFORME_DEFAULT]
+    permission_classes = [EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad]
+    permisos_seguridad = {clave: ('inventario', 'I', clave) for clave in INFORMES}
+    serializer_class = InvExistenciaInformeSerializer
 
-        request = getattr(self, 'request', None)
-        clave = None
-        if request is not None:
-            try:
-                clave = request.data.get('informe')
-            except (ParseError, UnsupportedMediaType, AttributeError):  # body mal formado o que no es un objeto
-                clave = None
-            if not clave:
-                clave = request.query_params.get('informe')
-        if not clave:
-            raise ValidationError({'informe': 'Este campo es requerido.'})
-        if clave not in INFORMES:
-            raise ValidationError(
-                {'informe': f'Informe "{clave}" no existe. Opciones: {sorted(INFORMES)}.'}
-            )
-        return INFORMES[clave]
+    def _responder(self, request, clave, excel):
+        informe = INFORMES[clave]
+        return responder_informe(
+            self, request,
+            informe['modelo'].objects.filter(informe['filtro']),
+            informe.get('serializer', InvExistenciaInformeSerializer),
+            informe.get('exportar', InvExistenciaInformeExportarSerializer),
+            informe['titulo'], excel,
+        )
 
-    def get_serializer_class(self):
-        return self._informe().get('serializer', InvExistenciaInformeSerializer)
+    @_esquema('existencia', 'Existencias', 'Una fila por item que maneja inventario, con el saldo de todos los almacenes.')
+    @action(detail=False, methods=['post'], url_path='existencia')
+    def existencia(self, request):
+        excel = request.data.get('excel', False)
+        if not isinstance(excel, bool):
+            return Response({'detail': '`excel` debe ser true o false.'}, status=status.HTTP_400_BAD_REQUEST)
+        return self._responder(request, 'existencia', excel)
 
-    def get_titulo_excel(self, serializer):
-        return self._informe().get('titulo')
+    @_esquema('existencia_almacen', 'Existencias por almacén', 'Una fila por item de inventario y almacén.')
+    @action(detail=False, methods=['post'], url_path='existencia-almacen')
+    def existencia_almacen(self, request):
+        excel = request.data.get('excel', False)
+        if not isinstance(excel, bool):
+            return Response({'detail': '`excel` debe ser true o false.'}, status=status.HTTP_400_BAD_REQUEST)
+        return self._responder(request, 'existencia_almacen', excel)
 
-    def get_serializer_exportar(self):
-        return self._informe().get('exportar', InvExistenciaInformeExportarSerializer)()
+    @_esquema('existencia_lote', 'Existencias por lote', 'Una fila por item que maneja lotes, almacén y lote.')
+    @action(detail=False, methods=['post'], url_path='existencia-lote')
+    def existencia_lote(self, request):
+        excel = request.data.get('excel', False)
+        if not isinstance(excel, bool):
+            return Response({'detail': '`excel` debe ser true o false.'}, status=status.HTTP_400_BAD_REQUEST)
+        return self._responder(request, 'existencia_lote', excel)
 
-    def get_queryset(self):
-        informe = self._informe()
-        return informe['modelo'].objects.filter(informe['filtro'])
+    @_esquema(
+        'inventario_valorizado', 'Inventario valorizado',
+        'Las filas de existencias con el costo promedio y el costo total.',
+    )
+    @action(detail=False, methods=['post'], url_path='inventario-valorizado')
+    def inventario_valorizado(self, request):
+        excel = request.data.get('excel', False)
+        if not isinstance(excel, bool):
+            return Response({'detail': '`excel` debe ser true o false.'}, status=status.HTTP_400_BAD_REQUEST)
+        return self._responder(request, 'inventario_valorizado', excel)
+
+    @_esquema(
+        'historial_movimiento', 'Historial de movimientos',
+        'Las líneas de documentos aprobados que movieron existencia o remisión.',
+    )
+    @action(detail=False, methods=['post'], url_path='historial-movimiento')
+    def historial_movimiento(self, request):
+        excel = request.data.get('excel', False)
+        if not isinstance(excel, bool):
+            return Response({'detail': '`excel` debe ser true o false.'}, status=status.HTTP_400_BAD_REQUEST)
+        return self._responder(request, 'historial_movimiento', excel)

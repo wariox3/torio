@@ -34,7 +34,6 @@ from general.serializers import (
 )
 from general.serializers.documento_exportar import EXPORTAR_POR_CLASE
 from general.serializers.documento_importar import IMPORTAR_POR_CLASE
-from general.servicios import cartera as cartera_servicio
 from general.servicios import contabilizar as contabilizar_servicio
 from general.servicios import documento as documento_servicio
 from general.servicios import documento_imprimir
@@ -431,30 +430,6 @@ class GenDocumentoViewSet(
             documento_tipo_origen_id=tipo_origen.pk if tipo_origen else None,
         )
         return Response({'generados': len(generados)}, status=status.HTTP_201_CREATED)
-
-    @extend_schema(
-        summary='Validar la cartera',
-        description=(
-            'Recalcula desde su origen `pago`, `afectado` y `pendiente` de los '
-            'documentos de cuentas por cobrar (`tipo: "cobrar"`) o por pagar '
-            '(`tipo: "pagar"`) y corrige los que no coinciden con lo guardado; los '
-            'que cuadran no se tocan. Lo puede correr cualquier miembro del '
-            'contenedor.\n\n'
-            'Responde `{"ejecutado": true}` cuando el proceso termina.'
-        ),
-        request=OpenApiTypes.OBJECT,
-        responses=OpenApiTypes.OBJECT,
-    )
-    @action(
-        detail=False, methods=['post'], url_path='cartera-validar',
-        permission_classes=[EsMiembroDelTenant, SuscripcionVigente],
-    )
-    def cartera_validar(self, request):
-        tipo = request.data.get('tipo')
-        if tipo not in cartera_servicio.TIPOS:
-            raise ValidationError({'detail': 'El tipo debe ser "cobrar" o "pagar".'})
-        cartera_servicio.validar(tipo)
-        return Response({'ejecutado': True}, status=status.HTTP_200_OK)
 
     @extend_schema(
         summary='Validar la depreciación de los activos',

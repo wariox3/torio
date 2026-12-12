@@ -728,7 +728,7 @@ class VenUtilidadEmitirElectronicoTests(_VentaRutasBase):
         self.assertEqual(respuesta.status_code, 200, respuesta.data)
         self.assertEqual(self._ids(respuesta), [factura.id])
 
-    @patch('venta.views.utilidad.factura_electronica_servicio.emitir')
+    @patch('general.views.modulo.factura_electronica_servicio.emitir')
     def test_emitir_documentos_de_venta_responde_lo_del_servicio(self, emitir):
         factura = self._documento(self.factura)
         nota = self._documento(self.nota)
@@ -742,7 +742,7 @@ class VenUtilidadEmitirElectronicoTests(_VentaRutasBase):
         self.assertEqual(respuesta.data, {'emitidos': [factura.id], 'con_error': [nota.id]})
         emitir.assert_called_once_with([factura.id, nota.id])
 
-    @patch('venta.views.utilidad.factura_electronica_servicio.emitir')
+    @patch('general.views.modulo.factura_electronica_servicio.emitir')
     def test_un_documento_de_otro_modulo_rechaza_todo_el_lote(self, emitir):
         factura = self._documento(self.factura)
         compra = self._documento(self.compra)
@@ -755,7 +755,7 @@ class VenUtilidadEmitirElectronicoTests(_VentaRutasBase):
         self.assertEqual(respuesta.data['detail'], f'No son documentos de venta: {compra.id}.')
         emitir.assert_not_called()
 
-    @patch('venta.views.utilidad.factura_electronica_servicio.emitir')
+    @patch('general.views.modulo.factura_electronica_servicio.emitir')
     def test_emitir_sin_ids_da_400(self, emitir):
         for cuerpo in ({}, {'ids': []}):
             with self.subTest(cuerpo=cuerpo):

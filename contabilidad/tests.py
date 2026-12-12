@@ -60,6 +60,7 @@ from general.servicios import contabilizar
 from general.servicios import documento as documento_servicio
 from general.views.documento import GenDocumentoViewSet
 from seguridad.models import SegUsuario
+from seguridad.permissions import EsMiembroDelTenant, SuscripcionVigente
 from utilidades.filtros import aplicar_filtros
 from utilidades.formatos.pagina import ANCHO_CONTENIDO
 
@@ -3529,10 +3530,11 @@ class AfectarActivoTests(TenantTestCase):
         self.assertEqual(self._saldos(), (Decimal('100000'), Decimal('100000')))
         self.assertEqual(self._saldos(otro), (Decimal('40000'), Decimal('160000')))
 
-    def test_depreciacion_validar_lleva_los_permisos_de_cartera_validar(self):
+    def test_depreciacion_validar_solo_pide_membresia_y_suscripcion(self):
+        """Como los demás procesos de validación mientras no tenga su ruta y su permiso."""
         self.assertEqual(
             GenDocumentoViewSet.depreciacion_validar.kwargs['permission_classes'],
-            GenDocumentoViewSet.cartera_validar.kwargs['permission_classes'],
+            [EsMiembroDelTenant, SuscripcionVigente],
         )
 
 

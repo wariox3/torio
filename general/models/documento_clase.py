@@ -2,6 +2,11 @@ from django.db import models
 
 
 class GenDocumentoClase(models.Model):
+    # `grupo` es el módulo de la clase: de él salen las utilidades y procesos de
+    # cada módulo (`general/views/modulo.py`).
+    GRUPO_VENTA = 1
+    GRUPO_COMPRA = 3
+
     nombre = models.CharField(max_length=100)
     grupo = models.IntegerField(null=True)
     codigo_dian = models.CharField(max_length=2, default='01', db_default='01')

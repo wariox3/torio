@@ -21,14 +21,12 @@ from general.serializers import (
     GenDocumentoDetalleInformeExportarSerializer,
     GenDocumentoDetalleInformeSerializer,
 )
+from general.views.modulo import XLSX, responder_informe
 from seguridad.permissions import EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad
-from utilidades.mixins.exportar_excel import respuesta_excel
-from utilidades.mixins.filtros import _FiltroItemSerializer, filtrar_ordenar
+from utilidades.mixins.filtros import _FiltroItemSerializer
 
 # Tipo de documento del pedido de servicio: lo que queda pendiente de facturar.
 DOCUMENTO_TIPO_PEDIDO_SERVICIO = 35
-
-XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 
 _InformeRequest = inline_serializer(
     name='VentaInformeRequest',
@@ -67,19 +65,6 @@ class VenInformeViewSet(viewsets.GenericViewSet):
     }
     serializer_class = GenDocumentoDetalleInformeSerializer
 
-    def _responder(self, request, filtro, titulo, excel):
-        serializer_cls = GenDocumentoDetalleInformeSerializer
-        qs = filtrar_ordenar(
-            GenDocumentoDetalle.objects.filter(filtro).select_related(*serializer_cls.select_related_lista),
-            request.data,
-            serializer_cls.campos_filtrables,
-            serializer_cls.ordenamiento_default_lista,
-        )
-        if excel:
-            return respuesta_excel(qs, GenDocumentoDetalleInformeExportarSerializer(), titulo)
-        pagina = self.paginate_queryset(qs)
-        return self.get_paginated_response(serializer_cls(pagina, many=True).data)
-
     @extend_schema(
         summary='Ventas por ítem',
         description=(
@@ -100,7 +85,10 @@ class VenInformeViewSet(viewsets.GenericViewSet):
             documento__estado_aprobado=True,
             documento__estado_anulado=False,
         ) & ~Q(documento__documento_tipo__operacion=0)
-        return self._responder(request, filtro, 'Ventas por ítem', excel)
+        return responder_informe(
+            self, request, GenDocumentoDetalle.objects.filter(filtro), GenDocumentoDetalleInformeSerializer,
+            GenDocumentoDetalleInformeExportarSerializer, 'Ventas por ítem', excel,
+        )
 
     @extend_schema(
         summary='Pendiente por facturar',
@@ -121,4 +109,7 @@ class VenInformeViewSet(viewsets.GenericViewSet):
             documento__documento_tipo_id=DOCUMENTO_TIPO_PEDIDO_SERVICIO,
             documento__estado_aprobado=True,
         )
-        return self._responder(request, filtro, 'Pendiente por facturar', excel)
+        return responder_informe(
+            self, request, GenDocumentoDetalle.objects.filter(filtro), GenDocumentoDetalleInformeSerializer,
+            GenDocumentoDetalleInformeExportarSerializer, 'Pendiente por facturar', excel,
+        )

@@ -5,13 +5,26 @@
     {"id": 22001, "app": "contabilidad", "tipo": "T", "codigo": "estado_resultados",      "nombre": "Estado de resultados",       "orden": 1},
     {"id": 22002, "app": "contabilidad", "tipo": "T", "codigo": "pendiente_contabilizar", "nombre": "Pendiente por contabilizar", "orden": 2},
     {"id": 42001, "app": "humano",       "tipo": "T", "codigo": "contrato",               "nombre": "Contratos",                  "orden": 1},
+    {"id": 51001, "app": "inventario",   "tipo": "I", "codigo": "existencia",             "nombre": "Existencias",                "orden": 1},
+    {"id": 51002, "app": "inventario",   "tipo": "I", "codigo": "existencia_almacen",     "nombre": "Existencias por almacén",    "orden": 2},
+    {"id": 51003, "app": "inventario",   "tipo": "I", "codigo": "existencia_lote",        "nombre": "Existencias por lote",       "orden": 3},
+    {"id": 51004, "app": "inventario",   "tipo": "I", "codigo": "inventario_valorizado",  "nombre": "Inventario valorizado",      "orden": 4},
+    {"id": 51005, "app": "inventario",   "tipo": "I", "codigo": "historial_movimiento",   "nombre": "Historial de movimientos",   "orden": 5},
     {"id": 61001, "app": "venta",        "tipo": "I", "codigo": "venta_item",             "nombre": "Ventas por ítem",            "orden": 1},
     {"id": 61002, "app": "venta",        "tipo": "I", "codigo": "pendiente_facturar",     "nombre": "Pendiente por facturar",     "orden": 2},
     {"id": 62001, "app": "venta",        "tipo": "T", "codigo": "resumen",                "nombre": "Resumen venta",              "orden": 1},
     {"id": 63001, "app": "venta",        "tipo": "U", "codigo": "emitir_electronico",     "nombre": "Emitir electrónico",         "orden": 1},
     {"id": 64001, "app": "venta",        "tipo": "P", "codigo": "regenerar_afectado",     "nombre": "Regenerar afectado",         "orden": 1},
     {"id": 72001, "app": "compra",       "tipo": "T", "codigo": "resumen",                "nombre": "Resumen compra",             "orden": 1},
+    {"id": 73001, "app": "compra",       "tipo": "U", "codigo": "emitir_electronico",     "nombre": "Emitir electrónico",         "orden": 1},
+    {"id": 74001, "app": "compra",       "tipo": "P", "codigo": "regenerar_afectado",     "nombre": "Regenerar afectado",         "orden": 1},
+    {"id": 81001, "app": "cartera",      "tipo": "I", "codigo": "cobrar_pendiente",       "nombre": "Cuentas por cobrar",         "orden": 1},
+    {"id": 81002, "app": "cartera",      "tipo": "I", "codigo": "cobrar_corte",           "nombre": "Cartera por cobrar al corte", "orden": 2},
     {"id": 82001, "app": "cartera",      "tipo": "T", "codigo": "resumen",                "nombre": "Resumen cartera",            "orden": 1},
-    {"id": 92001, "app": "tesoreria",    "tipo": "T", "codigo": "resumen",                "nombre": "Resumen tesorería",          "orden": 1}
+    {"id": 84001, "app": "cartera",      "tipo": "P", "codigo": "validar_cartera",        "nombre": "Validar cartera",            "orden": 1},
+    {"id": 91001, "app": "tesoreria",    "tipo": "I", "codigo": "pagar_pendiente",        "nombre": "Cuentas por pagar",          "orden": 1},
+    {"id": 91002, "app": "tesoreria",    "tipo": "I", "codigo": "pagar_corte",            "nombre": "Cartera por pagar al corte", "orden": 2},
+    {"id": 92001, "app": "tesoreria",    "tipo": "T", "codigo": "resumen",                "nombre": "Resumen tesorería",          "orden": 1},
+    {"id": 94001, "app": "tesoreria",    "tipo": "P", "codigo": "validar_cartera",        "nombre": "Validar cartera",            "orden": 1}
   ]
 }

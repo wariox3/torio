@@ -419,25 +419,39 @@ class PermisoDeTarjetaTests(PermisosBase):
 
 
 # --------------------------------------------------------------------------- #
-# Informes, utilidades y procesos de venta: cada ruta, su permiso
+# Informes, utilidades y procesos de los módulos: cada ruta, su permiso
 # --------------------------------------------------------------------------- #
 
 # (ruta, cuerpo, permiso). El cuerpo vacío de `emitir/` no llega a emitir nada:
 # con permiso responde 400 por los `ids`.
-RUTAS_VENTA = (
+RUTAS_MODULO = (
     ('/venta/informe/venta-item/', {}, ('venta', 'venta_item', True, 'I')),
     ('/venta/informe/pendiente-facturar/', {}, ('venta', 'pendiente_facturar', True, 'I')),
     ('/venta/utilidad/emitir-electronico/', {}, ('venta', 'emitir_electronico', True, 'U')),
     ('/venta/utilidad/emitir-electronico/emitir/', {}, ('venta', 'emitir_electronico', True, 'U')),
     ('/venta/proceso/regenerar-afectado/', {}, ('venta', 'regenerar_afectado', True, 'P')),
+    ('/compra/utilidad/emitir-electronico/', {}, ('compra', 'emitir_electronico', True, 'U')),
+    ('/compra/utilidad/emitir-electronico/emitir/', {}, ('compra', 'emitir_electronico', True, 'U')),
+    ('/compra/proceso/regenerar-afectado/', {}, ('compra', 'regenerar_afectado', True, 'P')),
+    ('/tesoreria/informe/pagar-pendiente/', {}, ('tesoreria', 'pagar_pendiente', True, 'I')),
+    ('/tesoreria/informe/pagar-corte/', {'fecha': '2026-11-30'}, ('tesoreria', 'pagar_corte', True, 'I')),
+    ('/tesoreria/proceso/validar-cartera/', {}, ('tesoreria', 'validar_cartera', True, 'P')),
+    ('/cartera/informe/cobrar-pendiente/', {}, ('cartera', 'cobrar_pendiente', True, 'I')),
+    ('/cartera/informe/cobrar-corte/', {'fecha': '2026-11-30'}, ('cartera', 'cobrar_corte', True, 'I')),
+    ('/cartera/proceso/validar-cartera/', {}, ('cartera', 'validar_cartera', True, 'P')),
+    ('/inventario/informe/existencia/', {}, ('inventario', 'existencia', True, 'I')),
+    ('/inventario/informe/existencia-almacen/', {}, ('inventario', 'existencia_almacen', True, 'I')),
+    ('/inventario/informe/existencia-lote/', {}, ('inventario', 'existencia_lote', True, 'I')),
+    ('/inventario/informe/inventario-valorizado/', {}, ('inventario', 'inventario_valorizado', True, 'I')),
+    ('/inventario/informe/historial-movimiento/', {}, ('inventario', 'historial_movimiento', True, 'I')),
 )
 
 
-class PermisoDeRutasVentaTests(PermisosBase):
+class PermisoDeRutasModuloTests(PermisosBase):
 
     def test_sin_el_permiso_403(self):
         usuario, _ = self._miembro()
-        for ruta, cuerpo, _permiso in RUTAS_VENTA:
+        for ruta, cuerpo, _permiso in RUTAS_MODULO:
             with self.subTest(ruta=ruta):
                 respuesta = self._post(ruta, cuerpo, usuario)
 
@@ -445,7 +459,7 @@ class PermisoDeRutasVentaTests(PermisosBase):
                 self.assertEqual(respuesta.json()['detail'], 'Sin permisos.')
 
     def test_con_su_permiso_propio_o_de_grupo_entra(self):
-        for indice, (ruta, cuerpo, permiso) in enumerate(RUTAS_VENTA):
+        for indice, (ruta, cuerpo, permiso) in enumerate(RUTAS_MODULO):
             for caso, filas in {'propio': {'permisos': [permiso]}, 'grupo': {'grupos': [{'permisos': [permiso]}]}}.items():
                 with self.subTest(ruta=ruta, caso=caso):
                     usuario, fila = self._miembro(f'{caso}.{indice}.rutas.venta@ejemplo.com', **filas)
@@ -457,9 +471,15 @@ class PermisoDeRutasVentaTests(PermisosBase):
         usuario, _ = self._miembro(permisos=[('venta', 'venta_item', True, 'I')])
 
         self.assertEqual(self._post('/venta/informe/venta-item/', {}, usuario).status_code, 200)
-        for ruta, cuerpo, _permiso in RUTAS_VENTA[1:]:
+        for ruta, cuerpo, _permiso in RUTAS_MODULO[1:]:
             with self.subTest(ruta=ruta):
                 self.assertEqual(self._post(ruta, cuerpo, usuario).status_code, 403)
+
+    def test_el_permiso_de_venta_no_abre_la_misma_utilidad_de_compra(self):
+        usuario, _ = self._miembro(permisos=[('venta', 'emitir_electronico', True, 'U')])
+
+        self.assertEqual(self._post('/venta/utilidad/emitir-electronico/', {}, usuario).status_code, 200)
+        self.assertEqual(self._post('/compra/utilidad/emitir-electronico/', {}, usuario).status_code, 403)
 
     def test_la_tarjeta_de_venta_no_abre_sus_informes(self):
         usuario, _ = self._miembro(permisos=[('venta', 'resumen', True)])
@@ -467,7 +487,7 @@ class PermisoDeRutasVentaTests(PermisosBase):
         self.assertEqual(self._post('/venta/informe/venta-item/', {}, usuario).status_code, 403)
 
     def test_quien_tiene_todo_entra_sin_filas(self):
-        for ruta, cuerpo, _permiso in RUTAS_VENTA:
+        for ruta, cuerpo, _permiso in RUTAS_MODULO:
             with self.subTest(ruta=ruta):
                 self.assertNotEqual(self._post(ruta, cuerpo, Escenario.owner).status_code, 403)
 

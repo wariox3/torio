@@ -6600,31 +6600,6 @@ class CarteraTests(TenantTestCase):
         self.assertEqual(self._refrescado(compra).pendiente, Decimal('800'))
         self.assertEqual(self._refrescado(factura).pendiente, Decimal('1'))
 
-    def test_la_vista_solo_responde_que_corrio(self):
-        factura = self._aprobado('1000')
-        self._desfasar(factura, pendiente=Decimal('1'))
-        vista = _DocumentoViewSinPermisos.as_view({'post': 'cartera_validar'})
-        peticion = APIRequestFactory().post(
-            '/general/documento/cartera-validar/', {'tipo': 'cobrar'}, format='json',
-        )
-
-        respuesta = vista(peticion)
-
-        self.assertEqual(respuesta.status_code, 200)
-        self.assertEqual(respuesta.data, {'ejecutado': True})
-        self.assertEqual(self._refrescado(factura).pendiente, Decimal('1000'))
-
-    def test_un_tipo_que_no_es_cobrar_ni_pagar_se_rechaza(self):
-        vista = _DocumentoViewSinPermisos.as_view({'post': 'cartera_validar'})
-        peticion = APIRequestFactory().post(
-            '/general/documento/cartera-validar/', {'tipo': 'todo'}, format='json',
-        )
-
-        respuesta = vista(peticion)
-
-        self.assertEqual(respuesta.status_code, 400)
-        self.assertIn('cobrar', respuesta.data['detail'])
-
 
 class CarteraResumenTests(TenantTestCase):
     """

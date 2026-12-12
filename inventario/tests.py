@@ -14,8 +14,9 @@ from general.models import (
     GenDocumentoTipo,
     GenItem,
 )
-from inventario.models import InvAlmacen, InvExistencia
+from inventario.models import InvAlmacen, InvExistencia, InvExistenciaLote
 from inventario.views.informe import InvInformeViewSet
+from seguridad.permissions import EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad
 
 
 class _InformeViewSinPermisos(InvInformeViewSet):
@@ -163,11 +164,17 @@ class _InformeBase(TenantTestCase):
         )
 
     def _post(self, accion, **payload):
-        payload.setdefault('informe', self.informe)
+        """
+        `accion` es `lista` o `excel`: cada informe es su propia ruta, y el Excel
+        sale de la misma con `excel: true`.
+        """
+        informe = payload.pop('informe', self.informe)
+        if accion == 'excel':
+            payload['excel'] = True
         request = APIRequestFactory().post(
-            f'/inventario/informe/{accion}/', payload, format='json',
+            f'/inventario/informe/{informe}/', payload, format='json',
         )
-        return _InformeViewSinPermisos.as_view({'post': accion})(request)
+        return _InformeViewSinPermisos.as_view({'post': informe})(request)
 
     def _lista(self, **payload):
         response = self._post('lista', **payload)
@@ -441,17 +448,65 @@ class HistorialMovimientoTests(_InformeBase):
         )
 
 
+class ExistenciaLoteTests(_InformeBase):
+    """Una fila por item que maneja lotes, almacén y lote; el que vence antes, primero."""
+
+    informe = 'existencia_lote'
+
+    def setUp(self):
+        super().setUp()
+        GenItem.objects.filter(pk=self.martillo.pk).update(maneja_lote=True)
+        self.lote_tarde = InvExistenciaLote.objects.create(
+            item=self.martillo, almacen=self.principal, lote='L2', fecha_vence=date(2027, 6, 1),
+            existencia=Decimal('6'), disponible=Decimal('6'),
+        )
+        self.lote_pronto = InvExistenciaLote.objects.create(
+            item=self.martillo, almacen=self.principal, lote='L1', fecha_vence=date(2026, 3, 1),
+            existencia=Decimal('4'), disponible=Decimal('4'),
+        )
+        # El clavo dejó de manejar lotes: lo que quedó de sus lotes no es el
+        # desglose de nada.
+        self.lote_huerfano = InvExistenciaLote.objects.create(
+            item=self.clavo, almacen=self.principal, lote='X1', existencia=Decimal('0'),
+        )
+
+    def test_solo_items_que_manejan_lote_el_que_vence_antes_primero(self):
+        self.assertEqual(
+            [fila['id'] for fila in self._lista()], [self.lote_pronto.id, self.lote_tarde.id],
+        )
+
+    def test_filtra_por_lote(self):
+        self.assertEqual(
+            self._ids(filtros=[{'propiedad': 'lote', 'operador': '=', 'valor': 'L2'}]),
+            {self.lote_tarde.id},
+        )
+
+
 class InformeContratoTests(_InformeBase):
-    """Lo que comparten los cuatro informes: la selección del informe y el Excel."""
+    """Lo que comparten los informes: el permiso, los filtros de cada uno y el Excel."""
 
     informe = 'existencia'
 
-    def test_informe_ausente_o_desconocido_es_400(self):
-        request = APIRequestFactory().post('/inventario/informe/lista/', {}, format='json')
+    def test_cada_informe_exige_su_permiso(self):
         self.assertEqual(
-            _InformeViewSinPermisos.as_view({'post': 'lista'})(request).status_code, 400,
+            InvInformeViewSet.permission_classes,
+            [EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad],
         )
-        self.assertEqual(self._post('lista', informe='no_existe').status_code, 400)
+        self.assertEqual(InvInformeViewSet.permisos_seguridad, {
+            informe: ('inventario', 'I', informe)
+            for informe in (
+                'existencia', 'existencia_almacen', 'existencia_lote',
+                'inventario_valorizado', 'historial_movimiento',
+            )
+        })
+
+    def test_excel_que_no_es_booleano_es_400(self):
+        for valor in ('si', 1, None):
+            with self.subTest(valor=valor):
+                respuesta = self._post('lista', excel=valor)
+
+                self.assertEqual(respuesta.status_code, 400)
+                self.assertIn('excel', respuesta.data['detail'])
 
     def test_un_filtro_de_otro_informe_es_400(self):
         """
@@ -524,6 +579,7 @@ class InformeContratoTests(_InformeBase):
         for informe, titulo in (
             ('existencia', 'Existencias'),
             ('existencia_almacen', 'Existencias por almacén'),
+            ('existencia_lote', 'Existencias por lote'),
             ('inventario_valorizado', 'Inventario valorizado'),
             ('historial_movimiento', 'Historial de movimientos'),
         ):
