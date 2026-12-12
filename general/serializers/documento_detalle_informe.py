@@ -45,6 +45,9 @@ class GenDocumentoDetalleInformeSerializer(serializers.ModelSerializer):
         source='documento.documento_tipo.nombre', read_only=True, allow_null=True,
     )
     contacto_id = serializers.IntegerField(source='documento.contacto_id', read_only=True)
+    contacto_numero_identificacion = serializers.CharField(
+        source='documento.contacto.numero_identificacion', read_only=True, allow_null=True,
+    )
     contacto_nombre_corto = serializers.CharField(
         source='documento.contacto.nombre_corto', read_only=True, allow_null=True,
     )
@@ -63,6 +66,7 @@ class GenDocumentoDetalleInformeSerializer(serializers.ModelSerializer):
             'documento_tipo_id',
             'documento_tipo_nombre',
             'contacto_id',
+            'contacto_numero_identificacion',
             'contacto_nombre_corto',
             'item_id',
             'item_nombre',
@@ -74,6 +78,8 @@ class GenDocumentoDetalleInformeSerializer(serializers.ModelSerializer):
             'detalle',
             'cantidad',
             'precio',
+            'subtotal',
+            'impuesto',
             'total',
             'afectado',
             'pendiente',
@@ -95,6 +101,7 @@ class GenDocumentoDetalleInformeExportarSerializer(serializers.Serializer):
         ('documento.numero', 'Documento'),
         ('documento.fecha', 'Fecha'),
         ('documento.documento_tipo.nombre', 'Tipo documento'),
+        ('documento.contacto.numero_identificacion', 'Identificación'),
         ('documento.contacto.nombre_corto', 'Contacto'),
         ('item.nombre', 'Item'),
         ('puesto.nombre', 'Puesto'),
@@ -103,6 +110,8 @@ class GenDocumentoDetalleInformeExportarSerializer(serializers.Serializer):
         ('detalle', 'Detalle'),
         ('cantidad', 'Cantidad'),
         ('precio', 'Precio'),
+        ('subtotal', 'Subtotal'),
+        ('impuesto', 'Impuesto'),
         ('total', 'Total'),
         ('afectado', 'Afectado'),
         ('pendiente', 'Pendiente'),
