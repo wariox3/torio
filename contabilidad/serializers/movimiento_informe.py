@@ -6,7 +6,7 @@ from contabilidad.models import ConMovimiento
 class ConMovimientoInformeSerializer(serializers.ModelSerializer):
     """
     Serializer estándar (plano, solo lectura) de los informes de `con_movimiento`
-    con el estándar de `GenDocumentoInformeViewSet`: un renglón por movimiento.
+    con el estándar de los informes por ruta: un renglón por movimiento.
     La invariante de cada informe la garantiza el ViewSet en `get_queryset`; aquí
     se define el contrato de columnas y la whitelist de filtros/orden que consume
     `FiltrosDinamicosMixin`.

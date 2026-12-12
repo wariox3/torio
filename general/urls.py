@@ -13,10 +13,8 @@ from general.views import (
     GenCuentaBancoViewSet,
     GenDocumentoClaseViewSet,
     GenDocumentoConceptoCorreccionViewSet,
-    GenDocumentoDetalleInformeViewSet,
     GenDocumentoDetalleViewSet,
     GenDocumentoElectronicoErrorViewSet,
-    GenDocumentoInformeViewSet,
     GenDocumentoPagoViewSet,
     GenDocumentoTipoViewSet,
     GenDocumentoViewSet,
@@ -72,12 +70,6 @@ router.register(r'cuenta-banco-tipo', GenCuentaBancoTipoViewSet, basename='cuent
 router.register(r'documento', GenDocumentoViewSet, basename='documento')
 router.register(r'documento-clase', GenDocumentoClaseViewSet, basename='documento-clase')
 router.register(r'documento-detalle', GenDocumentoDetalleViewSet, basename='documento-detalle')
-router.register(
-    r'documento-detalle-informe',
-    GenDocumentoDetalleInformeViewSet,
-    basename='documento-detalle-informe',
-)
-router.register(r'documento-informe', GenDocumentoInformeViewSet, basename='documento-informe')
 router.register(r'documento-pago', GenDocumentoPagoViewSet, basename='documento-pago')
 router.register(
     r'documento-electronico-error', GenDocumentoElectronicoErrorViewSet,

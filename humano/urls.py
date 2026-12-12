@@ -18,6 +18,7 @@ from humano.views import (
     HumCreditoViewSet,
     HumEntidadViewSet,
     HumGrupoViewSet,
+    HumInformeViewSet,
     HumLiquidacionAdicionalViewSet,
     HumLiquidacionViewSet,
     HumMotivoTerminacionViewSet,
@@ -36,6 +37,7 @@ from humano.views import (
     HumTiempoViewSet,
     HumTipoCostoViewSet,
     HumTipoCotizanteViewSet,
+    HumUtilidadViewSet,
 )
 
 router = DefaultRouter()
@@ -56,6 +58,7 @@ router.register(r'contrato-tipo', HumContratoTipoViewSet, basename='contrato-tip
 router.register(r'credito', HumCreditoViewSet, basename='credito')
 router.register(r'entidad', HumEntidadViewSet, basename='entidad')
 router.register(r'grupo', HumGrupoViewSet, basename='grupo')
+router.register(r'informe', HumInformeViewSet, basename='informe')
 router.register(r'liquidacion', HumLiquidacionViewSet, basename='liquidacion')
 router.register(r'liquidacion-adicional', HumLiquidacionAdicionalViewSet, basename='liquidacion-adicional')
 router.register(r'motivo-terminacion', HumMotivoTerminacionViewSet, basename='motivo-terminacion')
@@ -72,6 +75,7 @@ router.register(r'subtipo-cotizante', HumSubtipoCotizanteViewSet, basename='subt
 router.register(r'sucursal', HumSucursalViewSet, basename='sucursal')
 router.register(r'tarjeta', HumTarjetaViewSet, basename='tarjeta')
 router.register(r'tiempo', HumTiempoViewSet, basename='tiempo')
+router.register(r'utilidad', HumUtilidadViewSet, basename='utilidad')
 router.register(r'tipo-costo', HumTipoCostoViewSet, basename='tipo-costo')
 router.register(r'tipo-cotizante', HumTipoCotizanteViewSet, basename='tipo-cotizante')
 

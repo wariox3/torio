@@ -1,6 +1,7 @@
 import io
 from datetime import date
 from decimal import Decimal
+from unittest.mock import patch
 
 from django_tenants.test.cases import TenantTestCase
 from rest_framework import permissions
@@ -29,7 +30,9 @@ from humano.serializers import HumProgramacionSerializer
 from humano.servicios import ProgramacionError, cargar_contratos, eliminar_detalles
 from humano.servicios import contrato as contrato_servicio
 from humano.views.contrato import HumContratoViewSet
+from humano.views.informe import HumInformeViewSet
 from humano.views.tarjeta import ContratoRespuestaSerializer, HumTarjetaViewSet
+from humano.views.utilidad import HumUtilidadViewSet
 from seguridad.permissions import EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad
 from utilidades.fechas import dias_prestacionales
 
@@ -1004,11 +1007,10 @@ class ExportarProgramacionDetalleTests(TenantTestCase):
         self.assertEqual(fila['Retiro'], 'No')
 
 
-class InformesNominaTests(TenantTestCase):
+class _NominaBase(TenantTestCase):
     """
-    Informes `nomina` (`documento-informe`) y `nomina_detalle`
-    (`documento-detalle-informe`): todas las nóminas, aprobadas o no, y nada más,
-    filtrables por programación.
+    Dos nóminas de dos programaciones, una factura electrónica y nada más: la base
+    de los informes (`/humano/informe/`) y la utilidad (`/humano/utilidad/`).
     """
 
     @classmethod
@@ -1024,26 +1026,8 @@ class InformesNominaTests(TenantTestCase):
             GenDocumentoDetalle,
             GenDocumentoTipo,
         )
-        from general.views.documento_detalle_informe import (
-            GenDocumentoDetalleInformeViewSet,
-        )
-        from general.views.documento_informe import GenDocumentoInformeViewSet
         from humano.models import HumConcepto
 
-        class Vista(GenDocumentoDetalleInformeViewSet):
-            authentication_classes = []
-            permission_classes = [permissions.AllowAny]
-            throttle_classes = []
-
-        class VistaDocumento(GenDocumentoInformeViewSet):
-            authentication_classes = []
-            permission_classes = [permissions.AllowAny]
-            throttle_classes = []
-
-        self.lista = Vista.as_view({'post': 'lista'})
-        self.excel = Vista.as_view({'post': 'excel'})
-        self.lista_documento = VistaDocumento.as_view({'post': 'lista'})
-        self.excel_documento = VistaDocumento.as_view({'post': 'excel'})
         self.factory = APIRequestFactory()
 
         pais = GenPais.objects.create(id=1, nombre='Colombia')
@@ -1070,11 +1054,18 @@ class InformesNominaTests(TenantTestCase):
             for _ in range(2)
         )
         nomina = GenDocumentoTipo.objects.create(
-            id=14, nombre='NOMINA', documento_clase=GenDocumentoClase.objects.create(id=701, nombre='Nomina'),
+            id=14, nombre='NOMINA',
+            documento_clase=GenDocumentoClase.objects.create(id=701, nombre='Nomina', grupo=7),
         )
-        factura = GenDocumentoTipo.objects.create(
-            id=1, nombre='FACTURA', documento_clase=GenDocumentoClase.objects.create(id=100, nombre='Factura'),
+        self.nomina_electronica = GenDocumentoTipo.objects.create(
+            id=15, nombre='NOMINA ELECTRONICA', electronico=True,
+            documento_clase=GenDocumentoClase.objects.create(id=702, nombre='Nomina electronica', grupo=7),
         )
+        self.factura = factura = GenDocumentoTipo.objects.create(
+            id=1, nombre='FACTURA', electronico=True,
+            documento_clase=GenDocumentoClase.objects.create(id=100, nombre='Factura', grupo=1),
+        )
+        self.contacto, self.contrato = contacto, contrato
         concepto = HumConcepto.objects.create(id=1, nombre='SALARIO')
 
         def detalle(tipo, programacion=None, **campos):
@@ -1091,12 +1082,68 @@ class InformesNominaTests(TenantTestCase):
         self.de_otra = detalle(nomina, otra)
         detalle(factura)
 
-    def _post(self, vista, filtros=None, informe='nomina_detalle'):
-        datos = {'informe': informe, 'filtros': filtros or []}
-        return vista(self.factory.post('/', datos, format='json'))
+    def _documento(self, tipo, **campos):
+        from general.models import GenDocumento
+
+        campos.setdefault('estado_aprobado', True)
+        return GenDocumento.objects.create(
+            documento_tipo=tipo, fecha=date(2026, 3, 31), contacto=self.contacto, **campos,
+        )
+
+
+class _InformeViewSinPermisos(HumInformeViewSet):
+    authentication_classes = []
+    permission_classes = [permissions.AllowAny]
+    throttle_classes = []
+
+
+class _UtilidadViewSinPermisos(HumUtilidadViewSet):
+    authentication_classes = []
+    permission_classes = [permissions.AllowAny]
+    throttle_classes = []
+
+
+class InformesNominaTests(_NominaBase):
+    """
+    Informes `/humano/informe/nomina/`, `nomina-detalle/` y `nomina-electronica/`:
+    todas las nóminas, aprobadas o no, y nada más, filtrables por programación.
+    """
+
+    def _post(self, filtros=None, informe='nomina_detalle', **datos):
+        datos['filtros'] = filtros or []
+        return _InformeViewSinPermisos.as_view({'post': informe})(
+            self.factory.post('/', datos, format='json'),
+        )
+
+    def test_cada_informe_exige_su_permiso(self):
+        self.assertEqual(
+            HumInformeViewSet.permission_classes,
+            [EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad],
+        )
+        self.assertEqual(HumInformeViewSet.permisos_seguridad, {
+            'nomina': ('humano', 'I', 'nomina'),
+            'nomina_detalle': ('humano', 'I', 'nomina_detalle'),
+            'nomina_electronica': ('humano', 'I', 'nomina_electronica'),
+        })
+
+    def test_excel_que_no_es_booleano_es_400(self):
+        for informe in ('nomina', 'nomina_detalle', 'nomina_electronica'):
+            with self.subTest(informe=informe):
+                respuesta = self._post(informe=informe, excel='si')
+
+                self.assertEqual(respuesta.status_code, 400)
+                self.assertEqual(respuesta.data['detail'], '`excel` debe ser true o false.')
+
+    def test_nomina_electronica_solo_trae_las_electronicas(self):
+        electronica = self._documento(self.nomina_electronica, estado_electronico=True)
+
+        respuesta = self._post(informe='nomina_electronica')
+
+        self.assertEqual(respuesta.status_code, 200, respuesta.data)
+        self.assertEqual([fila['id'] for fila in respuesta.data['results']], [electronica.id])
 
     def test_solo_trae_detalles_de_nomina(self):
-        respuesta = self._post(self.lista)
+        respuesta = self._post()
 
         self.assertEqual(respuesta.status_code, 200, respuesta.data)
         ids = {fila['id'] for fila in respuesta.data['results']}
@@ -1108,7 +1155,7 @@ class InformesNominaTests(TenantTestCase):
             'operador': '=', 'valor': self.programacion.id,
         }]
 
-        respuesta = self._post(self.lista, filtros)
+        respuesta = self._post(filtros)
 
         self.assertEqual(respuesta.status_code, 200, respuesta.data)
         self.assertEqual([fila['id'] for fila in respuesta.data['results']], [self.de_la_programacion.id])
@@ -1124,7 +1171,7 @@ class InformesNominaTests(TenantTestCase):
             'operador': '=', 'valor': self.programacion.id,
         }]
 
-        respuesta = self._post(self.excel, filtros)
+        respuesta = self._post(filtros, excel=True)
 
         self.assertEqual(respuesta.status_code, 200)
         self.assertIn('nomina_detalles.xlsx', respuesta['Content-Disposition'])
@@ -1140,7 +1187,7 @@ class InformesNominaTests(TenantTestCase):
         self.assertEqual(fila['Devengado'], 1000)
 
     def test_nomina_solo_trae_documentos_de_nomina(self):
-        respuesta = self._post(self.lista_documento, informe='nomina')
+        respuesta = self._post(informe='nomina')
 
         self.assertEqual(respuesta.status_code, 200, respuesta.data)
         ids = {fila['id'] for fila in respuesta.data['results']}
@@ -1154,7 +1201,7 @@ class InformesNominaTests(TenantTestCase):
             'operador': '=', 'valor': self.programacion.id,
         }]
 
-        respuesta = self._post(self.excel_documento, filtros, informe='nomina')
+        respuesta = self._post(filtros, informe='nomina', excel=True)
 
         self.assertEqual(respuesta.status_code, 200)
         self.assertIn('nominas.xlsx', respuesta['Content-Disposition'])
@@ -1255,6 +1302,60 @@ class InformesNominaTests(TenantTestCase):
         self.assertEqual(Decimal(respuesta.data['porcentaje']), 75)
         self.assertEqual(respuesta.data['credito_id'], respuesta.data['credito'])
         self.assertIsNotNone(respuesta.data['credito_id'])
+
+
+class HumUtilidadEmitirElectronicoTests(_NominaBase):
+    """`/humano/utilidad/emitir-electronico/` y su `emitir/`."""
+
+    def _llamar(self, accion, datos=None):
+        return _UtilidadViewSinPermisos.as_view({'post': accion})(
+            self.factory.post('/', datos or {}, format='json'),
+        )
+
+    def test_exige_el_permiso_de_la_utilidad_en_las_dos_rutas(self):
+        permiso = ('humano', 'U', 'emitir_electronico')
+        self.assertEqual(
+            HumUtilidadViewSet.permission_classes,
+            [EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad],
+        )
+        self.assertEqual(HumUtilidadViewSet.permisos_seguridad, {
+            'emitir_electronico': permiso, 'emitir_electronico_emitir': permiso,
+        })
+
+    def test_lista_las_nominas_electronicas_que_faltan_por_emitir(self):
+        pendiente = self._documento(self.nomina_electronica)
+        self._documento(self.nomina_electronica, estado_electronico=True)
+        self._documento(self.nomina_electronica, estado_electronico_descartado=True)
+        self._documento(self.nomina_electronica, estado_aprobado=False)
+        self._documento(self.factura)  # electrónica, pero de venta
+
+        respuesta = self._llamar('emitir_electronico')
+
+        self.assertEqual(respuesta.status_code, 200, respuesta.data)
+        # Las nóminas del setUp son de nómina pero su tipo no es electrónico.
+        self.assertEqual([fila['id'] for fila in respuesta.data['results']], [pendiente.id])
+
+    @patch('general.views.modulo.factura_electronica_servicio.emitir')
+    def test_emitir_nominas_electronicas_responde_lo_del_servicio(self, emitir):
+        electronica = self._documento(self.nomina_electronica)
+        emitir.return_value = {'emitidos': [electronica.id], 'con_error': []}
+
+        respuesta = self._llamar('emitir_electronico_emitir', {'ids': [electronica.id]})
+
+        self.assertEqual(respuesta.status_code, 200, respuesta.data)
+        self.assertEqual(respuesta.data, {'emitidos': [electronica.id], 'con_error': []})
+        emitir.assert_called_once_with([electronica.id])
+
+    @patch('general.views.modulo.factura_electronica_servicio.emitir')
+    def test_un_documento_de_venta_rechaza_todo_el_lote(self, emitir):
+        electronica = self._documento(self.nomina_electronica)
+        factura = self._documento(self.factura)
+
+        respuesta = self._llamar('emitir_electronico_emitir', {'ids': [electronica.id, factura.id]})
+
+        self.assertEqual(respuesta.status_code, 400)
+        self.assertEqual(respuesta.data['detail'], f'No son documentos de nómina: {factura.id}.')
+        emitir.assert_not_called()
 
 
 class ImportarAdicionalTests(TenantTestCase):

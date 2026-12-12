@@ -444,6 +444,11 @@ RUTAS_MODULO = (
     ('/inventario/informe/existencia-lote/', {}, ('inventario', 'existencia_lote', True, 'I')),
     ('/inventario/informe/inventario-valorizado/', {}, ('inventario', 'inventario_valorizado', True, 'I')),
     ('/inventario/informe/historial-movimiento/', {}, ('inventario', 'historial_movimiento', True, 'I')),
+    ('/humano/informe/nomina/', {}, ('humano', 'nomina', True, 'I')),
+    ('/humano/informe/nomina-detalle/', {}, ('humano', 'nomina_detalle', True, 'I')),
+    ('/humano/informe/nomina-electronica/', {}, ('humano', 'nomina_electronica', True, 'I')),
+    ('/humano/utilidad/emitir-electronico/', {}, ('humano', 'emitir_electronico', True, 'U')),
+    ('/humano/utilidad/emitir-electronico/emitir/', {}, ('humano', 'emitir_electronico', True, 'U')),
 )
 
 

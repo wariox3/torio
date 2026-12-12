@@ -20,7 +20,11 @@
   { "aplicacion_id": 5, "permiso_id": 51003 },
   { "aplicacion_id": 5, "permiso_id": 51004 },
   { "aplicacion_id": 5, "permiso_id": 51005 },
+  { "aplicacion_id": 6, "permiso_id": 41001 },
+  { "aplicacion_id": 6, "permiso_id": 41002 },
+  { "aplicacion_id": 6, "permiso_id": 41003 },
   { "aplicacion_id": 6, "permiso_id": 42001 },
+  { "aplicacion_id": 6, "permiso_id": 43001 },
   { "aplicacion_id": 7, "permiso_id": 22001 },
   { "aplicacion_id": 7, "permiso_id": 22002 }
 ]

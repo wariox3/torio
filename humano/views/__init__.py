@@ -15,6 +15,7 @@ from .contrato_tipo import HumContratoTipoViewSet
 from .credito import HumCreditoViewSet
 from .entidad import HumEntidadViewSet
 from .grupo import HumGrupoViewSet
+from .informe import HumInformeViewSet
 from .liquidacion import HumLiquidacionViewSet
 from .liquidacion_adicional import HumLiquidacionAdicionalViewSet
 from .motivo_terminacion import HumMotivoTerminacionViewSet
@@ -33,3 +34,4 @@ from .tarjeta import HumTarjetaViewSet
 from .tiempo import HumTiempoViewSet
 from .tipo_costo import HumTipoCostoViewSet
 from .tipo_cotizante import HumTipoCotizanteViewSet
+from .utilidad import HumUtilidadViewSet

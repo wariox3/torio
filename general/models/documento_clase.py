@@ -6,6 +6,7 @@ class GenDocumentoClase(models.Model):
     # cada módulo (`general/views/modulo.py`).
     GRUPO_VENTA = 1
     GRUPO_COMPRA = 3
+    GRUPO_NOMINA = 7
 
     nombre = models.CharField(max_length=100)
     grupo = models.IntegerField(null=True)
