@@ -21,6 +21,7 @@
     {"id": 64001, "app": "venta",        "tipo": "P", "codigo": "regenerar_afectado",     "nombre": "Regenerar afectado",         "orden": 1},
     {"id": 72001, "app": "compra",       "tipo": "T", "codigo": "resumen",                "nombre": "Resumen compra",             "orden": 1},
     {"id": 73001, "app": "compra",       "tipo": "U", "codigo": "emitir_electronico",     "nombre": "Emitir electrónico",         "orden": 1},
+    {"id": 73002, "app": "compra",       "tipo": "U", "codigo": "recepcion",              "nombre": "Recepción electrónica",      "orden": 2},
     {"id": 74001, "app": "compra",       "tipo": "P", "codigo": "regenerar_afectado",     "nombre": "Regenerar afectado",         "orden": 1},
     {"id": 81001, "app": "cartera",      "tipo": "I", "codigo": "cobrar_pendiente",       "nombre": "Cuentas por cobrar",         "orden": 1},
     {"id": 81002, "app": "cartera",      "tipo": "I", "codigo": "cobrar_corte",           "nombre": "Cartera por cobrar al corte", "orden": 2},

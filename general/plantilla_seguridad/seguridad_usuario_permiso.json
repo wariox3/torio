@@ -6,6 +6,7 @@
   { "aplicacion_id": 1, "permiso_id": 64001 },
   { "aplicacion_id": 2, "permiso_id": 72001 },
   { "aplicacion_id": 2, "permiso_id": 73001 },
+  { "aplicacion_id": 2, "permiso_id": 73002 },
   { "aplicacion_id": 2, "permiso_id": 74001 },
   { "aplicacion_id": 3, "permiso_id": 91001 },
   { "aplicacion_id": 3, "permiso_id": 91002 },

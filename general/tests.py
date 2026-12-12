@@ -28,6 +28,7 @@ from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.test import APIRequestFactory, force_authenticate
 
 from cartera.views.tarjeta import CarTarjetaViewSet
+from compra.views.recepcion import ComRecepcionViewSet
 from compra.views.tarjeta import ComTarjetaViewSet
 from contabilidad.models import ConCentroCosto, ConComprobante, ConCuenta
 from general import tasks as tareas
@@ -106,7 +107,6 @@ from general.views.documento_detalle import GenDocumentoDetalleViewSet
 from general.views.documento_electronico_error import GenDocumentoElectronicoErrorViewSet
 from general.views.documento_pago import GenDocumentoPagoViewSet
 from general.views.electronico import GenElectronicoViewSet
-from general.views.electronico_recepcion import GenElectronicoRecepcionViewSet
 from general.views.imagen import GenImagenViewSet
 from general.views.impuesto import GenImpuestoViewSet
 from general.views.item import GenItemViewSet
@@ -1683,7 +1683,7 @@ class _ElectronicoViewSinPermisos(GenElectronicoViewSet):
     throttle_classes = []
 
 
-class _RecepcionViewSinPermisos(GenElectronicoRecepcionViewSet):
+class _RecepcionViewSinPermisos(ComRecepcionViewSet):
     """Sin auth ni permisos: acá se prueba la traducción a HTTP, no la membresía."""
     authentication_classes = []
     permission_classes = [permissions.AllowAny]
@@ -3601,7 +3601,7 @@ class FacturaElectronicaVistaTests(TenantTestCase):
         casos = [(query, 200, filtros) for query, filtros in validos] + [(query, 400, None) for query in invalidos]
         for query, esperado, filtros in casos:
             with self.subTest(query=query):
-                peticion = self.factory.get('/general/electronico/recepcion/documento/', query)
+                peticion = self.factory.get('/compra/utilidad/recepcion/documento/', query)
                 force_authenticate(peticion, user=SegUsuario(id=1))
                 with mock.patch.object(factura_electronica, 'recepcion_documento', return_value={'count': 0}) as servicio:
                     respuesta = vista(peticion)
@@ -3618,7 +3618,7 @@ class FacturaElectronicaVistaTests(TenantTestCase):
         for codigo in (201, 200):
             with self.subTest(codigo=codigo):
                 peticion = self.factory.post(
-                    '/general/electronico/recepcion/documento-cargar/',
+                    '/compra/utilidad/recepcion/documento-cargar/',
                     {'archivo': SimpleUploadedFile('factura.zip', b'PK')}, format='multipart',
                 )
                 force_authenticate(peticion, user=SegUsuario(id=1))
@@ -3633,7 +3633,7 @@ class FacturaElectronicaVistaTests(TenantTestCase):
 
     def test_recepcion_documento_cargar_sin_archivo_responde_400_con_detail(self):
         vista = _RecepcionViewSinPermisos.as_view({'post': 'documento_cargar'})
-        peticion = self.factory.post('/general/electronico/recepcion/documento-cargar/', {}, format='multipart')
+        peticion = self.factory.post('/compra/utilidad/recepcion/documento-cargar/', {}, format='multipart')
         force_authenticate(peticion, user=SegUsuario(id=1))
 
         respuesta = vista(peticion)
@@ -3663,7 +3663,7 @@ class FacturaElectronicaVistaTests(TenantTestCase):
         casos = [(query, 200, filtros) for query, filtros in validos] + [(query, 400, None) for query in invalidos]
         for query, esperado, filtros in casos:
             with self.subTest(query=query):
-                peticion = self.factory.get('/general/electronico/recepcion/correo/', query)
+                peticion = self.factory.get('/compra/utilidad/recepcion/correo/', query)
                 force_authenticate(peticion, user=SegUsuario(id=1))
                 with mock.patch.object(factura_electronica, 'recepcion_correo', return_value={'count': 0}) as servicio:
                     respuesta = vista(peticion)
@@ -3697,7 +3697,7 @@ class FacturaElectronicaVistaTests(TenantTestCase):
         casos = [(query, 200, filtros) for query, filtros in validos] + [(query, 400, None) for query in invalidos]
         for query, esperado, filtros in casos:
             with self.subTest(query=query):
-                peticion = self.factory.get('/general/electronico/recepcion/evento/', query)
+                peticion = self.factory.get('/compra/utilidad/recepcion/evento/', query)
                 force_authenticate(peticion, user=SegUsuario(id=1))
                 with mock.patch.object(factura_electronica, 'recepcion_evento', return_value={'count': 0}) as servicio:
                     respuesta = vista(peticion)
@@ -3728,7 +3728,7 @@ class FacturaElectronicaVistaTests(TenantTestCase):
         casos = [(query, 200, filtros) for query, filtros in validos] + [(query, 400, None) for query in invalidos]
         for query, esperado, filtros in casos:
             with self.subTest(query=query):
-                peticion = self.factory.get('/general/electronico/recepcion/adjunto/', query)
+                peticion = self.factory.get('/compra/utilidad/recepcion/adjunto/', query)
                 force_authenticate(peticion, user=SegUsuario(id=1))
                 with mock.patch.object(factura_electronica, 'recepcion_adjunto', return_value={'count': 0}) as servicio:
                     respuesta = vista(peticion)
@@ -3742,7 +3742,7 @@ class FacturaElectronicaVistaTests(TenantTestCase):
 
     def _adjunto_descargar(self, query, **servicio_kwargs):
         vista = _RecepcionViewSinPermisos.as_view({'get': 'adjunto_descargar'})
-        peticion = self.factory.get('/general/electronico/recepcion/adjunto-descargar/', query)
+        peticion = self.factory.get('/compra/utilidad/recepcion/adjunto-descargar/', query)
         force_authenticate(peticion, user=SegUsuario(id=1))
         with mock.patch.object(factura_electronica, 'recepcion_adjunto_descargar', **servicio_kwargs) as servicio:
             return vista(peticion), servicio
@@ -3787,7 +3787,7 @@ class FacturaElectronicaVistaTests(TenantTestCase):
         )
         for accion, funcion, datos in acciones:
             vista = _RecepcionViewSinPermisos.as_view({'post': accion})
-            url = f"/general/electronico/recepcion/{accion.replace('_', '-')}/"
+            url = f"/compra/utilidad/recepcion/{accion.replace('_', '-')}/"
             for cuerpo, esperado in (({'id': documento}, 200), ({}, 400), ({'id': 'abc'}, 400)):
                 with self.subTest(accion=accion, cuerpo=cuerpo):
                     peticion = self.factory.post(url, cuerpo, format='json')
@@ -3826,7 +3826,7 @@ class FacturaElectronicaVistaTests(TenantTestCase):
 
     def _documento_evento(self, cuerpo, **servicio_kwargs):
         vista = _RecepcionViewSinPermisos.as_view({'post': 'documento_evento'})
-        peticion = self.factory.post('/general/electronico/recepcion/documento-evento/', cuerpo, format='json')
+        peticion = self.factory.post('/compra/utilidad/recepcion/documento-evento/', cuerpo, format='json')
         force_authenticate(peticion, user=SegUsuario(id=1))
         servicio_kwargs.setdefault('return_value', {'id': 'e1', 'estado': 'pendiente'})
         with mock.patch.object(factura_electronica, 'recepcion_documento_evento', **servicio_kwargs) as servicio:

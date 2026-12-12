@@ -16,7 +16,6 @@ from .documento_electronico_error import GenDocumentoElectronicoErrorViewSet
 from .documento_pago import GenDocumentoPagoViewSet
 from .documento_tipo import GenDocumentoTipoViewSet
 from .electronico import GenElectronicoViewSet
-from .electronico_recepcion import GenElectronicoRecepcionViewSet
 from .estado import GenEstadoViewSet
 from .festivo import GenFestivoViewSet
 from .forma_pago import GenFormaPagoViewSet

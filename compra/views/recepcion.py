@@ -1,3 +1,12 @@
+"""
+Recepción electrónica de compra, bajo `/compra/utilidad/recepcion/<acción>/`: la
+bandeja de rededoc del emisor de la empresa (documentos, correos, eventos RADIAN y
+adjuntos) y lo que se hace con ella, hasta crear la compra. Toda la vista es una
+utilidad y exige un solo permiso, `compra.U.recepcion` (`GenSeguridadPermiso`).
+
+Estuvo en `/general/electronico/recepcion/` hasta 2026-12-12. Los servicios siguen
+en general (`general/servicios/factura_electronica.py`, `recepcion_compra.py`).
+"""
 from django.http import HttpResponse
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
@@ -12,6 +21,9 @@ from general.servicios import factura_electronica as servicio
 from general.servicios import recepcion_compra
 from general.models import GenItem
 from inventario.models import InvAlmacen
+from seguridad.permissions import EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad
+
+PERMISO_RECEPCION = ('compra', 'U', 'recepcion')
 
 
 class RecepcionDocumentoQuerySerializer(serializers.Serializer):
@@ -193,13 +205,18 @@ class RecepcionEventoQuerySerializer(serializers.Serializer):
 
 
 @extend_schema(tags=['ElectronicoRecepcion'])
-class GenElectronicoRecepcionViewSet(viewsets.GenericViewSet):
+@extend_schema(tags=['Compra utilidad recepción'])
+class ComRecepcionViewSet(viewsets.GenericViewSet):
     """
     La recepción de documentos electrónicos del emisor de la empresa en rededoc:
     documentos, correos, eventos RADIAN y adjuntos. En todas, el emisor lo pone el
     back desde `gen_rededoc_emisor`, nunca el front.
+
+    `permisos_seguridad` se arma al final del módulo con todas las acciones: una
+    acción nueva queda protegida sin declararla.
     """
     parser_classes = [JSONParser, MultiPartParser, FormParser]
+    permission_classes = [EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad]
 
     @extend_schema(
         summary='Documentos recibidos de proveedores',
@@ -700,3 +717,9 @@ class GenElectronicoRecepcionViewSet(viewsets.GenericViewSet):
             return Response(e.cuerpo, status=e.status)
 
         return Response(datos, status=status.HTTP_200_OK)
+
+
+# Todas las acciones de la vista exigen el mismo permiso: es una sola utilidad.
+ComRecepcionViewSet.permisos_seguridad = {
+    accion.__name__: PERMISO_RECEPCION for accion in ComRecepcionViewSet.get_extra_actions()
+}
