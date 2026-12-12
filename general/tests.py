@@ -7776,6 +7776,40 @@ class InventarioAprobarTests(TenantTestCase):
 
         self.assertIn('no tiene existencias', str(caso.exception))
 
+    def _remision_aprobable(self, item):
+        from general.servicios.documento_detalle import crear_detalle
+
+        tipo = GenDocumentoTipo.objects.create(
+            id=29, nombre='REMISION', operacion_remision=-1, documento_clase=self.clase,
+        )
+        documento = self._documento(tipo)
+        detalle = crear_detalle(documento, {
+            'tipo_registro': 'I', 'item': item, 'almacen': self.almacen,
+            'cantidad': Decimal('1'), 'precio': Decimal('100'),
+        })
+        return documento, detalle
+
+    def test_la_remision_de_un_servicio_se_aprueba_sin_mover_saldos(self):
+        servicio = GenItem.objects.create(nombre='Instalación', servicio=True, inventario=False)
+        documento, detalle = self._remision_aprobable(servicio)
+
+        documento_servicio.aprobar(documento.id)
+        self.assertEqual(detalle.operacion_remision, 0)
+        self.assertFalse(InvExistencia.objects.filter(item=servicio).exists())
+
+        documento_servicio.desaprobar(documento.id)
+        servicio.refresh_from_db()
+        self.assertEqual(servicio.disponible, Decimal('0'))
+
+    def test_la_remision_de_un_producto_sin_existencias_no_se_aprueba(self):
+        producto = GenItem.objects.create(nombre='Martillo', inventario=True)
+        documento, _ = self._remision_aprobable(producto)
+
+        with self.assertRaises(ValidationError) as caso:
+            documento_servicio.aprobar(documento.id)
+
+        self.assertIn('no tiene existencias', str(caso.exception))
+
     def test_un_item_que_admite_negativos_se_salta_la_validacion(self):
         self.item.negativo = True
         self.item.save(update_fields=['negativo'])

@@ -1066,7 +1066,8 @@ def _afectar_inventario(documento, signo):
 
     for detalle in detalles:
         if es_remision:
-            _mover_remision(detalle, signo)
+            if detalle.operacion_remision != 0:
+                _mover_remision(detalle, signo)
             continue
         if detalle.operacion_inventario == 0:
             continue

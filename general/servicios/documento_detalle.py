@@ -21,7 +21,8 @@ def asignar_operacion(detalle):
       excepción: cada línea saca de un almacén o mete en otro, así que el sentido
       lo trae la línea y acá solo se valida.
     - En remisión y su devolución el movimiento va sobre `disponible` con la
-      `operacion_remision` del tipo, lleve o no inventario el item.
+      `operacion_remision` del tipo, también solo si el item lleva inventario:
+      un servicio remisionado no compromete mercancía.
     - `cantidad_operada` es la cantidad con ese signo, que es lo que `aprobar`
       suma al saldo.
 
@@ -54,9 +55,9 @@ def asignar_operacion(detalle):
             detalle.operacion_inventario = documento_tipo.operacion_inventario
         detalle.cantidad_operada = cantidad * detalle.operacion_inventario
 
-    if documento_tipo.pk in DOCUMENTO_TIPOS_REMISION:
-        detalle.operacion_remision = documento_tipo.operacion_remision
-        detalle.cantidad_operada = cantidad * documento_tipo.operacion_remision
+        if documento_tipo.pk in DOCUMENTO_TIPOS_REMISION:
+            detalle.operacion_remision = documento_tipo.operacion_remision
+            detalle.cantidad_operada = cantidad * documento_tipo.operacion_remision
 
 
 def crear_detalle(documento, datos):
