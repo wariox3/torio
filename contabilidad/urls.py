@@ -17,15 +17,13 @@ from contabilidad.views import (
     ConExogenaDetalleViewSet,
     ConExogenaFormatoViewSet,
     ConExogenaViewSet,
+    ConInformeViewSet,
     ConInconsistenciaTipoViewSet,
     ConInconsistenciaViewSet,
     ConMetodoDepreciacionViewSet,
-    ConMovimientoInformeBaseViewSet,
-    ConMovimientoInformeResultadoViewSet,
-    ConMovimientoInformeSituacionViewSet,
-    ConMovimientoInformeViewSet,
     ConMovimientoViewSet,
     ConPeriodoViewSet,
+    ConProcesoViewSet,
     ConTarjetaViewSet,
 )
 
@@ -46,21 +44,13 @@ router.register(r'exogena', ConExogenaViewSet, basename='exogena')
 router.register(r'exogena-concepto', ConExogenaConceptoViewSet, basename='exogena-concepto')
 router.register(r'exogena-detalle', ConExogenaDetalleViewSet, basename='exogena-detalle')
 router.register(r'exogena-formato', ConExogenaFormatoViewSet, basename='exogena-formato')
+router.register(r'informe', ConInformeViewSet, basename='informe')
 router.register(r'inconsistencia', ConInconsistenciaViewSet, basename='inconsistencia')
 router.register(r'inconsistencia-tipo', ConInconsistenciaTipoViewSet, basename='inconsistencia-tipo')
 router.register(r'metodo-depreciacion', ConMetodoDepreciacionViewSet, basename='metodo-depreciacion')
 router.register(r'movimiento', ConMovimientoViewSet, basename='movimiento')
-router.register(r'movimiento-informe', ConMovimientoInformeViewSet, basename='movimiento-informe')
-router.register(
-    r'movimiento-informe-base', ConMovimientoInformeBaseViewSet, basename='movimiento-informe-base',
-)
-router.register(
-    r'movimiento-informe-resultado', ConMovimientoInformeResultadoViewSet, basename='movimiento-informe-resultado',
-)
-router.register(
-    r'movimiento-informe-situacion', ConMovimientoInformeSituacionViewSet, basename='movimiento-informe-situacion',
-)
 router.register(r'periodo', ConPeriodoViewSet, basename='periodo')
+router.register(r'proceso', ConProcesoViewSet, basename='proceso')
 router.register(r'tarjeta', ConTarjetaViewSet, basename='tarjeta')
 
 urlpatterns = router.urls

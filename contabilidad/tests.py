@@ -33,9 +33,8 @@ from contabilidad.views.comprobante import ConComprobanteViewSet
 from contabilidad.views.cuenta import ConCuentaViewSet
 from contabilidad.views.inconsistencia import ConInconsistenciaViewSet
 from contabilidad.views.periodo import ConPeriodoViewSet
-from contabilidad.views.movimiento_informe_base import ConMovimientoInformeBaseViewSet
-from contabilidad.views.movimiento_informe_resultado import ConMovimientoInformeResultadoViewSet
-from contabilidad.views.movimiento_informe_situacion import ConMovimientoInformeSituacionViewSet
+from contabilidad.views.informe import ConInformeViewSet
+from contabilidad.views.proceso import ConProcesoViewSet
 from contabilidad.views.tarjeta import ConTarjetaViewSet, PendienteContabilizarRespuestaSerializer
 from general.models import (
     GenCiudad,
@@ -58,9 +57,8 @@ from general.models import (
 from general.serializers import GenDocumentoDetalleSerializer
 from general.servicios import contabilizar
 from general.servicios import documento as documento_servicio
-from general.views.documento import GenDocumentoViewSet
 from seguridad.models import SegUsuario
-from seguridad.permissions import EsMiembroDelTenant, SuscripcionVigente
+from seguridad.permissions import EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad
 from utilidades.filtros import aplicar_filtros
 from utilidades.formatos.pagina import ANCHO_CONTENIDO
 
@@ -314,13 +312,12 @@ def _sin_permisos(viewset):
     })
 
 
-# Dónde se sirve cada informe desde que se repartió `movimiento-informe-especial`
-# (2026-11-09): el estado de resultados y el de situación financiera tienen su vista,
-# con `informe` base o formal; los demás van por `movimiento-informe-base`.
-_VISTAS_INFORME = {
-    'estado_resultados': (ConMovimientoInformeResultadoViewSet, 'movimiento-informe-resultado', 'base'),
-    'estado_resultados_formal': (ConMovimientoInformeResultadoViewSet, 'movimiento-informe-resultado', 'formal'),
-    'estado_situacion_financiera': (ConMovimientoInformeSituacionViewSet, 'movimiento-informe-situacion', 'base'),
+# La acción de `ConInformeViewSet` que sirve cada informe de las pruebas y, en los
+# estados financieros, su `formal`. Los demás informes son su propia acción.
+_ACCIONES_INFORME = {
+    'estado_resultados': ('estado_resultados', False),
+    'estado_resultados_formal': ('estado_resultados', True),
+    'estado_situacion_financiera': ('estado_situacion_financiera', False),
 }
 
 
@@ -330,8 +327,8 @@ class _InformeBase(TenantTestCase):
     clase, su grupo y su cuenta, un comprobante y dos periodos.
 
     Las pruebas van por la API y no por el servicio, porque lo que hay que fijar
-    es el contrato que ve el front: el mismo `POST /lista/` cambia de informe con
-    un parámetro.
+    es el contrato que ve el front: cada informe es su ruta en
+    `/contabilidad/informe/`, con `excel`, `totales/` y `pdf/`.
     """
 
     informe = None
@@ -401,15 +398,22 @@ class _InformeBase(TenantTestCase):
             contacto=contacto,
         )
 
-    def _post(self, accion, **payload):
-        viewset, ruta, clave = _VISTAS_INFORME.get(
-            self.informe, (ConMovimientoInformeBaseViewSet, 'movimiento-informe-base', self.informe),
-        )
-        payload.setdefault('informe', clave)
+    def _post(self, salida, **payload):
+        """
+        `salida` es `lista`, `excel`, `totales` o `pdf`: la lista y el Excel salen de
+        la ruta del informe (el Excel con `excel: true`) y los otros dos de su subruta.
+        """
+        accion, formal = _ACCIONES_INFORME.get(self.informe, (self.informe, None))
+        if formal is not None:
+            payload.setdefault('formal', formal)
+        if salida == 'excel':
+            payload['excel'] = True
+        elif salida in ('totales', 'pdf'):
+            accion = f'{accion}_{salida}'
         payload.setdefault('fecha_desde', '2026-01-01')
         payload.setdefault('fecha_hasta', '2026-01-31')
-        request = APIRequestFactory().post(f'/contabilidad/{ruta}/{accion}/', payload, format='json')
-        return _sin_permisos(viewset).as_view({'post': accion})(request)
+        request = APIRequestFactory().post('/contabilidad/informe/', payload, format='json')
+        return _sin_permisos(ConInformeViewSet).as_view({'post': accion})(request)
 
     def _lista(self, **payload):
         response = self._post('lista', **payload)
@@ -717,12 +721,6 @@ class BalancePruebaTests(_InformeBase):
 
         self.assertEqual(response.status_code, 400)
         self.assertIn('fecha_desde', response.data)
-
-    def test_rechaza_un_informe_que_no_existe(self):
-        response = self._post('lista', informe='inventado')
-
-        self.assertEqual(response.status_code, 400)
-        self.assertIn('informe', response.data)
 
     def test_el_excel_trae_el_encabezado_y_las_filas_del_informe(self):
         GenConfiguracion.objects.update_or_create(
@@ -2977,12 +2975,6 @@ class CertificadoRetencionPdfTests(_InformeBase):
             sum(1 for e in self._formato(filas).construir() if isinstance(e, PageBreak)), 0,
         )
 
-    def test_un_informe_sin_pdf_lo_dice(self):
-        respuesta = self._post('pdf', informe='balance_prueba')
-
-        self.assertEqual(respuesta.status_code, 400)
-        self.assertIn('PDF', str(respuesta.data['informe']))
-
 
 class CargarActivoTests(TenantTestCase):
     """
@@ -3268,12 +3260,6 @@ class CargarActivoTests(TenantTestCase):
             depreciacion.cargar_activos(999999)
 
 
-class _DocumentoViewSinPermisos(GenDocumentoViewSet):
-    authentication_classes = []
-    permission_classes = [permissions.AllowAny]
-    throttle_classes = []
-
-
 class AfectarActivoTests(TenantTestCase):
     """
     Lo depreciado le llega al activo cuando el documento se aprueba y se le
@@ -3519,8 +3505,8 @@ class AfectarActivoTests(TenantTestCase):
         otro = self._crear_activo(codigo='2')
         self._con_linea('100000', estado_aprobado=True)
         self._con_linea('40000', activo=otro, estado_aprobado=True)
-        vista = _DocumentoViewSinPermisos.as_view({'post': 'depreciacion_validar'})
-        peticion = APIRequestFactory().post('/general/documento/depreciacion-validar/')
+        vista = _sin_permisos(ConProcesoViewSet).as_view({'post': 'depreciacion_validar'})
+        peticion = APIRequestFactory().post('/contabilidad/proceso/depreciacion-validar/')
         force_authenticate(peticion, user=SegUsuario(id=1))
 
         respuesta = vista(peticion)
@@ -3530,12 +3516,14 @@ class AfectarActivoTests(TenantTestCase):
         self.assertEqual(self._saldos(), (Decimal('100000'), Decimal('100000')))
         self.assertEqual(self._saldos(otro), (Decimal('40000'), Decimal('160000')))
 
-    def test_depreciacion_validar_solo_pide_membresia_y_suscripcion(self):
-        """Como los demás procesos de validación mientras no tenga su ruta y su permiso."""
+    def test_depreciacion_validar_exige_el_permiso_del_proceso(self):
         self.assertEqual(
-            GenDocumentoViewSet.depreciacion_validar.kwargs['permission_classes'],
-            [EsMiembroDelTenant, SuscripcionVigente],
+            ConProcesoViewSet.permission_classes,
+            [EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad],
         )
+        self.assertEqual(ConProcesoViewSet.permisos_seguridad, {
+            'depreciacion_validar': ('contabilidad', 'P', 'depreciacion_validar'),
+        })
 
 
 class ActivoDepreciacionTests(TenantTestCase):

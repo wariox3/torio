@@ -1,8 +1,8 @@
+"""
+El estado de situación financiera, en sus dos presentaciones. La ruta y el
+permiso están en `contabilidad/views/informe.py` (`estado-situacion-financiera/`).
+"""
 from django.http import HttpResponse
-from drf_spectacular.utils import OpenApiTypes, PolymorphicProxySerializer, extend_schema, inline_serializer
-from rest_framework import serializers, viewsets
-from rest_framework.decorators import action
-from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
 from contabilidad.formatos import FormatoSituacionFinanciera
@@ -12,105 +12,38 @@ from contabilidad.serializers import (
 )
 from contabilidad.servicios import balance, balance_excel
 from contabilidad.servicios import situacion_financiera as sf
-from contabilidad.servicios.balance import CAMPOS_FILTRABLES
-from contabilidad.views.movimiento_informe_base import InformeParametrosMixin
-from utilidades.filtros import aplicar_filtros
 from utilidades.formatos.empresa import configuracion_actual, datos_empresa
-
-BASE = 'base'
-FORMAL = 'formal'
-INFORMES = (BASE, FORMAL)
-
-_InformeSituacionRequest = inline_serializer(
-    name='InformeSituacionContabilidadRequest',
-    fields={
-        'informe': serializers.ChoiceField(
-            choices=INFORMES,
-            help_text=(
-                '`base`: una fila por cuenta que movió en el rango, sin estructura. '
-                '`formal`: el estado presentado, con saldos al corte y comparativo.'
-            ),
-        ),
-        'fecha_desde': serializers.DateField(
-            required=False, help_text='Solo `base`: el formal es un corte y no la usa.',
-        ),
-        'fecha_hasta': serializers.DateField(help_text='En `formal`, la fecha de corte.'),
-        'comparar': serializers.ChoiceField(
-            choices=sf.COMPARACIONES, required=False,
-            help_text=(
-                'Solo `formal`. `cierre_anterior` (por defecto): 31 de diciembre del año '
-                'anterior. `anio_anterior`: la misma fecha un año antes. `ninguno`: sin comparativo.'
-            ),
-        ),
-        'nivel': serializers.ChoiceField(
-            choices=sf.NIVELES, required=False,
-            help_text='Solo `formal`. `cuenta` (por defecto, 4 dígitos) o `grupo` (2 dígitos).',
-        ),
-        'filtros': serializers.ListField(
-            child=serializers.DictField(), required=False,
-            help_text='Filtros dinámicos: propiedad, operador, valor.',
-        ),
-    },
-)
 
 _EXCEL = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 
 
-@extend_schema(tags=['Informe: Contabilidad'])
-class ConMovimientoInformeSituacionViewSet(InformeParametrosMixin, viewsets.GenericViewSet):
+class SituacionFinancieraMixin:
     """
-    Estado de situación financiera, en sus dos presentaciones.
+    Estado de situación financiera, en sus dos presentaciones (`formal` en el body).
 
-        base     una fila por cuenta que movió en el rango, sin acotar la clase
-                 (`balance.estado_situacion_financiera`), tal como sale de itrio.
-                 Pide `fecha_desde` y `fecha_hasta`.
-        formal   el estado presentado (`servicios.situacion_financiera`): saldos
-                 acumulados a la fecha de corte (`fecha_hasta`), en secciones de
-                 activo, pasivo y patrimonio con su parte corriente y no
-                 corriente, el resultado del ejercicio dentro del patrimonio y un
-                 corte anterior para comparar (`comparar`). `nivel` elige el
-                 detalle: cuenta o grupo.
+        formal=false  una fila por cuenta que movió en el rango, sin acotar la
+                      clase (`balance.estado_situacion_financiera`), tal como sale
+                      de itrio. Pide `fecha_desde` y `fecha_hasta`.
+        formal=true   el estado presentado (`servicios.situacion_financiera`):
+                      saldos acumulados a la fecha de corte (`fecha_hasta`), en
+                      secciones de activo, pasivo y patrimonio con su parte
+                      corriente y no corriente, el resultado del ejercicio dentro
+                      del patrimonio y un corte anterior para comparar
+                      (`comparar`). `nivel` elige el detalle: cuenta o grupo.
 
-        POST /lista/   { "informe": "base" | "formal", "fecha_hasta": "...", ... }
-        POST /excel/   idem
-        POST /pdf/     solo `formal`
-
-    `lista/` no pagina: `base` responde un arreglo de filas y `formal` un objeto
-    con `encabezado` (empresa, cortes, totales, cuadre y razones) y `filas`.
-
-    Los `filtros` se aplican antes de agrupar; en el formal, por igual a los dos
+    No pagina: la base responde un arreglo de filas y el formal un objeto con
+    `encabezado` (empresa, cortes, totales, cuadre y razones) y `filas`. Los
+    `filtros` se aplican antes de agrupar; en el formal, por igual a los dos
     cortes. Un filtro puede descuadrar el estado, y `encabezado.actual.cuadrado`
     lo dice. No acepta `ordenamientos`: sale por código de cuenta.
     """
 
-    serializer_class = ConMovimientoInformeBaseEstadoSerializer
-    # El estado se lee completo: partirlo en páginas no deja leerlo.
-    pagination_class = None
-
-    def _informe(self):
-        clave = self._parametro('informe')
-        if not clave:
-            raise ValidationError({'informe': 'Este campo es requerido.'})
-        if clave not in INFORMES:
-            raise ValidationError(
-                {'informe': f'Informe "{clave}" no existe. Opciones: {list(INFORMES)}.'}
-            )
-        return clave
-
-    def _opcion(self, clave, opciones, defecto):
-        valor = self._parametro(clave) or defecto
-        if valor not in opciones:
-            raise ValidationError({clave: f'"{valor}" no es válido. Opciones: {list(opciones)}.'})
-        return valor
-
-    def _filtrar(self, queryset):
-        return aplicar_filtros(queryset, self.request.data.get('filtros') or [], CAMPOS_FILTRABLES)
-
-    def _filas_base(self):
+    def _situacion_base(self):
         desde, hasta = self._rango()
-        return balance.filas_estado(self._filtrar(balance.estado_situacion_financiera(desde, hasta))), desde, hasta
+        filas = balance.filas_estado(self._filtrar_estado(balance.estado_situacion_financiera(desde, hasta)))
+        return filas, desde, hasta
 
-    def _formal(self):
+    def _situacion_formal(self):
         """`(filas, encabezado)` del formal."""
         corte = self._fecha('fecha_hasta')
         comparar = self._opcion('comparar', sf.COMPARACIONES, sf.CIERRE_ANTERIOR)
@@ -118,8 +51,8 @@ class ConMovimientoInformeSituacionViewSet(InformeParametrosMixin, viewsets.Gene
         anterior = sf.fecha_comparativo(corte, comparar)
 
         filas, resumen = sf.estado(
-            self._filtrar(sf.agrupar(corte)),
-            self._filtrar(sf.agrupar(anterior)) if anterior else None,
+            self._filtrar_estado(sf.agrupar(corte)),
+            self._filtrar_estado(sf.agrupar(anterior)) if anterior else None,
             nivel,
         )
         empresa = datos_empresa(configuracion_actual())
@@ -134,46 +67,21 @@ class ConMovimientoInformeSituacionViewSet(InformeParametrosMixin, viewsets.Gene
             'anterior': resumen['anterior'],
         }
 
-    @extend_schema(
-        request=_InformeSituacionRequest,
-        responses=PolymorphicProxySerializer(
-            component_name='InformeSituacionLista',
-            serializers=[
-                ConMovimientoInformeBaseEstadoSerializer(many=True),
-                ConMovimientoInformeSituacionFormalSerializer,
-            ],
-            resource_type_field_name=None,
-            many=False,
-        ),
-        description='`base` responde un arreglo de filas; `formal` un objeto con `encabezado` y `filas`.',
-    )
-    @action(detail=False, methods=['post'])
-    def lista(self, request):
+    def _situacion_responder(self, request, formal, excel):
         self._rechazar_ordenamientos(request)
-        if self._informe() == BASE:
-            filas, _, _ = self._filas_base()
-            return Response(self.get_serializer(filas, many=True).data)
-
-        filas, encabezado = self._formal()
-        return Response(ConMovimientoInformeSituacionFormalSerializer(
-            {'encabezado': encabezado, 'filas': filas},
-        ).data)
-
-    @extend_schema(
-        summary='Exportar a Excel',
-        request=_InformeSituacionRequest,
-        responses={(200, _EXCEL): OpenApiTypes.BINARY},
-    )
-    @action(detail=False, methods=['post'])
-    def excel(self, request):
-        self._rechazar_ordenamientos(request)
-        if self._informe() == BASE:
-            filas, desde, hasta = self._filas_base()
+        if not formal:
+            filas, desde, hasta = self._situacion_base()
+            if not excel:
+                return Response(ConMovimientoInformeBaseEstadoSerializer(filas, many=True).data)
             contenido, nombre = balance_excel.excel(
                 balance_excel.ESTADO_SITUACION_FINANCIERA, filas, self._empresa(), desde, hasta,
             )
         else:
-            filas, encabezado = self._formal()
+            filas, encabezado = self._situacion_formal()
+            if not excel:
+                return Response(ConMovimientoInformeSituacionFormalSerializer(
+                    {'encabezado': encabezado, 'filas': filas},
+                ).data)
             contenido, nombre = balance_excel.excel_situacion_financiera(
                 filas, encabezado['empresa'], encabezado['fecha_corte'], encabezado['fecha_anterior'],
             )
@@ -181,18 +89,10 @@ class ConMovimientoInformeSituacionViewSet(InformeParametrosMixin, viewsets.Gene
         response['Content-Disposition'] = f'attachment; filename="{nombre}"'
         return response
 
-    @extend_schema(
-        summary='Exportar a PDF',
-        description='Solo `formal`: el estado listo para firmar. `base` responde 400.',
-        request=_InformeSituacionRequest,
-        responses={(200, 'application/pdf'): OpenApiTypes.BINARY},
-    )
-    @action(detail=False, methods=['post'])
-    def pdf(self, request):
+    def _situacion_pdf(self, request):
+        """Solo el formal: el estado listo para firmar."""
         self._rechazar_ordenamientos(request)
-        if self._informe() != FORMAL:
-            raise ValidationError({'informe': 'Solo el informe `formal` tiene salida en PDF.'})
-        filas, encabezado = self._formal()
+        filas, encabezado = self._situacion_formal()
         contenido, nombre = FormatoSituacionFinanciera(
             filas, configuracion_actual(), encabezado['fecha_corte'], encabezado['fecha_anterior'],
         ).pdf()

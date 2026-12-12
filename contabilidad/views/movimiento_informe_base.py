@@ -1,13 +1,15 @@
+"""
+Los informes agregados sobre ConMovimiento (balances, auxiliares, bases y
+certificado de retención) y los parámetros que comparten todos los informes de
+contabilidad. Las rutas y los permisos están en `contabilidad/views/informe.py`.
+"""
 from django.http import HttpResponse
 from django.utils import timezone
-from drf_spectacular.utils import OpenApiTypes, extend_schema, inline_serializer
-from rest_framework import serializers, viewsets
-from rest_framework.decorators import action
+from rest_framework import serializers
 from rest_framework.exceptions import ParseError, UnsupportedMediaType, ValidationError
 from rest_framework.response import Response
 
 from contabilidad.formatos import FormatoCertificadoRetencion
-from contabilidad.models import ConMovimiento
 from contabilidad.serializers import (
     ConMovimientoInformeBaseAuxiliarContactoSerializer,
     ConMovimientoInformeBaseAuxiliarCuentaSerializer,
@@ -23,7 +25,6 @@ from contabilidad.serializers import (
 from contabilidad.servicios import balance, balance_excel
 from general.models import GenConfiguracion
 from utilidades.filtros import aplicar_filtros
-from utilidades.mixins import FiltrosDinamicosMixin
 
 # Registro de informes sobre ConMovimiento.
 # A diferencia de los informes de `general`, que filtran filas y declaran su
@@ -110,37 +111,12 @@ INFORMES = {
     },
 }
 
-_INFORME_DEFAULT = 'balance_prueba'
-
-_InformeRequest = inline_serializer(
-    name='InformeContabilidadRequest',
-    fields={
-        'informe': serializers.ChoiceField(choices=sorted(INFORMES)),
-        'fecha_desde': serializers.DateField(),
-        'fecha_hasta': serializers.DateField(),
-        'solo_con_saldo': serializers.BooleanField(
-            required=False,
-            help_text=(
-                'Por defecto `false`: sale el plan de cuentas completo, incluidas '
-                'las cuentas que nunca movieron. Con `true` se omiten las cuentas '
-                'que quedan en ceros en las cuatro columnas, y sus terceros.'
-            ),
-        ),
-        'filtros': serializers.ListField(
-            child=serializers.DictField(), required=False,
-            help_text='Mismos filtros dinámicos de `lista`: propiedad, operador, valor.',
-        ),
-    },
-)
-
-
 class InformeParametrosMixin:
     """
     Lectura de los parámetros que comparten los informes de contabilidad
-    (`movimiento-informe-base`, `movimiento-informe-resultado` y
-    `movimiento-informe-situacion`): cada valor se
-    busca en el body y, si no está, en el query string; el rango es obligatorio
-    y los informes salen por código de cuenta, sin `ordenamientos`.
+    (`/contabilidad/informe/`): cada valor se busca en el body y, si no está, en
+    el query string; el rango es obligatorio y los informes salen por código de
+    cuenta, sin `ordenamientos`.
     """
 
     def _parametro(self, clave):
@@ -193,11 +169,20 @@ class InformeParametrosMixin:
         configuracion = GenConfiguracion.objects.first()
         return configuracion.gen_empresa_razon_social if configuracion else ''
 
+    def _opcion(self, clave, opciones, defecto):
+        valor = self._parametro(clave) or defecto
+        if valor not in opciones:
+            raise ValidationError({clave: f'"{valor}" no es válido. Opciones: {list(opciones)}.'})
+        return valor
 
-@extend_schema(tags=['Informe: Contabilidad'])
-class ConMovimientoInformeBaseViewSet(InformeParametrosMixin, FiltrosDinamicosMixin, viewsets.GenericViewSet):
+    def _filtrar_estado(self, queryset):
+        """Los `filtros` del body sobre el agregado de un estado financiero."""
+        return aplicar_filtros(queryset, self.request.data.get('filtros') or [], balance.CAMPOS_FILTRABLES)
+
+
+class InformeBaseMixin:
     """
-    Punto único de informes agregados sobre ConMovimiento.
+    Los siete informes de `INFORMES`, cada uno en su ruta.
 
     Cinco son jerárquicos: el mismo esqueleto —el plan de cuentas con el
     movimiento de un rango— con más o menos detalle colgando de cada auxiliar.
@@ -215,17 +200,6 @@ class ConMovimientoInformeBaseViewSet(InformeParametrosMixin, FiltrosDinamicosMi
         bases                     los asientos sobre cuentas que exigen base
         certificado_retencion     lo retenido a cada tercero, por cuenta
 
-    Los estados financieros tienen su propio viewset: el de resultados en
-    `ConMovimientoInformeResultadoViewSet` y el de situación financiera en
-    `ConMovimientoInformeSituacionViewSet`.
-
-    El informe se elige con el parámetro `informe` (body o query string) y el
-    corte con `fecha_desde` / `fecha_hasta`, ambos obligatorios.
-
-        POST /lista/     { "informe": "...", "fecha_desde": "...", "fecha_hasta": "...", "filtros": [...] }
-        POST /excel/     idem
-        POST /totales/   idem → totales del informe completo, sin paginar
-
     Cada auxiliar del plan viene precedido por las filas de subtotal de su clase,
     grupo y cuenta, y el campo `tipo` dice qué es cada fila. `totales/` suma solo
     las de tipo `AUXILIAR`: tanto los subtotales como el detalle están hechos de
@@ -239,28 +213,11 @@ class ConMovimientoInformeBaseViewSet(InformeParametrosMixin, FiltrosDinamicosMi
     contarlos como movimiento del periodo duplicaría el resultado del año en la
     columna de diciembre. Los dos informes planos sí los traen.
 
-    `solo_con_saldo` (por defecto `false`) omite las cuentas que quedan en ceros,
-    con su detalle. En los informes planos no aplica y se ignora.
-
     El informe sale siempre ordenado por código de cuenta y no acepta
     `ordenamientos`: dentro de una cuenta el orden lo fija el informe —los
     terceros por contacto, los movimientos por fecha y número— y reordenar por
     encima despegaría el detalle de su cuenta.
     """
-
-    def _informe(self):
-        # Generación de esquema (drf-spectacular): no hay request real, usar default.
-        if getattr(self, 'swagger_fake_view', False):
-            return INFORMES[_INFORME_DEFAULT]
-
-        clave = self._parametro('informe')
-        if not clave:
-            raise ValidationError({'informe': 'Este campo es requerido.'})
-        if clave not in INFORMES:
-            raise ValidationError(
-                {'informe': f'Informe "{clave}" no existe. Opciones: {sorted(INFORMES)}.'}
-            )
-        return INFORMES[clave]
 
     def _solo_con_saldo(self):
         valor = self._parametro('solo_con_saldo')
@@ -271,25 +228,18 @@ class ConMovimientoInformeBaseViewSet(InformeParametrosMixin, FiltrosDinamicosMi
         except ValidationError as error:
             raise ValidationError({'solo_con_saldo': error.detail})
 
-    def get_serializer_class(self):
-        return self._informe()['serializer']
-
-    def get_queryset(self):
-        if getattr(self, 'swagger_fake_view', False):
-            return ConMovimiento.objects.none()
-        return self._informe()['agrupar'](*self._rango())
-
-    def _filas(self, request):
+    def _base_filas(self, request, clave):
         """
-        Filas jerarquizadas del informe. Es lo que sirven las tres acciones, para
-        que ninguna pueda entregar un número distinto de las otras.
+        Filas jerarquizadas del informe. Es lo que sirven la lista, el Excel, los
+        totales y el PDF, para que ninguno pueda entregar un número distinto.
         """
         self._rechazar_ordenamientos(request)
-        informe = self._informe()
+        informe = INFORMES[clave]
         filtros = request.data.get('filtros') or []
-        campos_filtrables = self._config_lista('campos_filtrables', set())
+        campos_filtrables = getattr(informe['serializer'], 'campos_filtrables', set())
+        desde, hasta = self._rango()
 
-        agrupado = aplicar_filtros(self.get_queryset_lista(), filtros, campos_filtrables)
+        agrupado = aplicar_filtros(informe['agrupar'](desde, hasta), filtros, campos_filtrables)
 
         detalle = informe['detalle']
         if detalle is None:
@@ -300,82 +250,36 @@ class ConMovimientoInformeBaseViewSet(InformeParametrosMixin, FiltrosDinamicosMi
         # lo explica.
         movimiento = ()
         if informe['movimiento'] is not None:
-            movimiento = aplicar_filtros(
-                informe['movimiento'](*self._rango()), filtros, campos_filtrables,
-            )
+            movimiento = aplicar_filtros(informe['movimiento'](desde, hasta), filtros, campos_filtrables)
         return balance.jerarquizar(agrupado, movimiento, detalle, self._solo_con_saldo())
 
-    @extend_schema(request=_InformeRequest)
-    @action(detail=False, methods=['post'])
-    def lista(self, request):
-        filas = self._filas(request)
-        pagina = self.paginate_queryset(filas)
-        return self.get_paginated_response(self.get_serializer(pagina, many=True).data)
-
-    @extend_schema(
-        summary='Exportar a Excel',
-        request=_InformeRequest,
-        responses={
-            (200, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'): (
-                OpenApiTypes.BINARY
-            ),
-        },
-    )
-    @action(detail=False, methods=['post'])
-    def excel(self, request):
-        filas = self._filas(request)
+    def _base_responder(self, request, clave, excel):
+        """La página JSON del informe o, con `excel`, su .xlsx con bloque de título."""
+        filas = self._base_filas(request, clave)
+        if not excel:
+            pagina = self.paginate_queryset(filas)
+            return self.get_paginated_response(INFORMES[clave]['serializer'](pagina, many=True).data)
         desde, hasta = self._rango()
-        contenido, nombre = balance_excel.excel(
-            self._informe()['excel'], filas, self._empresa(), desde, hasta,
-        )
+        contenido, nombre = balance_excel.excel(INFORMES[clave]['excel'], filas, self._empresa(), desde, hasta)
         response = HttpResponse(
-            contenido,
-            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            contenido, content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         )
         response['Content-Disposition'] = f'attachment; filename="{nombre}"'
         return response
 
-    @extend_schema(
-        summary='Exportar a PDF',
-        description=(
-            'Solo `certificado_retencion`: devuelve un PDF con una hoja por '
-            'tercero. Los demás informes responden 400.'
-        ),
-        request=_InformeRequest,
-        responses={(200, 'application/pdf'): OpenApiTypes.BINARY},
-    )
-    @action(detail=False, methods=['post'])
-    def pdf(self, request):
-        formato = self._informe().get('pdf')
-        if formato is None:
-            raise ValidationError({
-                'informe': 'Este informe no tiene salida en PDF.',
-            })
+    def _base_totales(self, request, clave):
+        serializer = INFORMES[clave]['totales']
+        totales = balance.totalizar(self._base_filas(request, clave), serializer.tipo_fila, serializer.columnas)
+        return Response(serializer(totales).data)
+
+    def _base_pdf(self, request, clave):
         desde, hasta = self._rango()
-        contenido, nombre = formato(
-            self._filas(request), self._configuracion(), desde, hasta,
+        contenido, nombre = INFORMES[clave]['pdf'](
+            self._base_filas(request, clave), self._configuracion(), desde, hasta,
         ).pdf()
         response = HttpResponse(contenido, content_type='application/pdf')
         response['Content-Disposition'] = f'attachment; filename="{nombre}"'
         return response
-
-    @extend_schema(
-        summary='Totales del informe',
-        description=(
-            'Devuelve los totales del informe completo (sin paginar), sumando las '
-            'filas de tipo `AUXILIAR`. En un balance cuadrado el total de débitos '
-            'iguala al de créditos y los dos saldos dan cero.'
-        ),
-        request=_InformeRequest,
-        responses=ConMovimientoInformeBaseBalanceTotalesSerializer,
-    )
-    @action(detail=False, methods=['post'])
-    def totales(self, request):
-        serializer = self._informe()['totales']
-        totales = balance.totalizar(
-            self._filas(request), serializer.tipo_fila, serializer.columnas,
-        )
-        return Response(serializer(totales).data)
 
     @staticmethod
     def _configuracion():

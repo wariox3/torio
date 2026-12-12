@@ -14,13 +14,11 @@ from .exogena import ConExogenaViewSet
 from .exogena_concepto import ConExogenaConceptoViewSet
 from .exogena_detalle import ConExogenaDetalleViewSet
 from .exogena_formato import ConExogenaFormatoViewSet
+from .informe import ConInformeViewSet
 from .inconsistencia import ConInconsistenciaViewSet
 from .inconsistencia_tipo import ConInconsistenciaTipoViewSet
 from .metodo_depreciacion import ConMetodoDepreciacionViewSet
 from .movimiento import ConMovimientoViewSet
-from .movimiento_informe import ConMovimientoInformeViewSet
-from .movimiento_informe_base import ConMovimientoInformeBaseViewSet
-from .movimiento_informe_resultado import ConMovimientoInformeResultadoViewSet
-from .movimiento_informe_situacion import ConMovimientoInformeSituacionViewSet
 from .periodo import ConPeriodoViewSet
+from .proceso import ConProcesoViewSet
 from .tarjeta import ConTarjetaViewSet
