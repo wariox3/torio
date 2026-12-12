@@ -303,26 +303,6 @@ class GenDocumentoDetalleViewSet(
         pendientes = lotes_pendientes(self.get_object())
         return Response(GenDocumentoDetalleLotePendienteSerializer(pendientes, many=True).data)
 
-    @action(detail=False, methods=['post'], url_path='regenerar-afectado')
-    def regenerar_afectado(self, request):
-        """Recalcula afectado y pendiente de todos los detalles a partir de sus afectaciones."""
-        with transaction.atomic():
-            afectaciones = dict(
-                GenDocumentoDetalle.objects
-                .filter(documento_detalle_afectado__isnull=False)
-                .values_list('documento_detalle_afectado_id')
-                .annotate(total=Sum('total'))
-            )
-
-            detalles = list(GenDocumentoDetalle.objects.all())
-            for detalle in detalles:
-                detalle.afectado = afectaciones.get(detalle.pk, 0)
-                detalle.pendiente = detalle.calcular_pendiente()
-
-            GenDocumentoDetalle.objects.bulk_update(detalles, ['afectado', 'pendiente'])
-
-        return Response({'actualizados': len(detalles)}, status=status.HTTP_200_OK)
-
     @extend_schema(request=RegenerarHorasRequestSerializer)
     @action(detail=False, methods=['post'], url_path='regenerar-horas')
     def regenerar_horas(self, request):

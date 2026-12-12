@@ -18,24 +18,6 @@ from utilidades.mixins import ExportarExcelMixin, FiltrosDinamicosMixin
 # con `serializer` / `exportar` si lo necesita. `titulo` va encima de la tabla
 # en el Excel (`ExportarExcelMixin`).
 INFORMES = {
-    'pendiente_facturar': {
-        'titulo': 'Pendiente por facturar',
-        'filtro': Q(
-            pendiente__gt=0,
-            documento__documento_tipo_id=35,
-            documento__estado_aprobado=True,
-        ),
-    },
-    # Sin los tipos de operación cero (pedidos, remisiones): son de venta pero no
-    # son la venta, que llega con la factura.
-    'venta_item': {
-        'titulo': 'Ventas por ítem',
-        'filtro': Q(
-            documento__documento_tipo__venta=True,
-            documento__estado_aprobado=True,
-            documento__estado_anulado=False,
-        ) & ~Q(documento__documento_tipo__operacion=0),
-    },
     # Todas las nóminas, aprobadas o no: así se revisa una programación generada
     # antes de aprobarla. El estado queda como filtro (`documento__estado_aprobado`).
     'nomina_detalle': {
@@ -46,7 +28,7 @@ INFORMES = {
     },
 }
 
-_INFORME_DEFAULT = 'pendiente_facturar'
+_INFORME_DEFAULT = 'nomina_detalle'
 
 
 @extend_schema(tags=['Informe: Documento detalle'])

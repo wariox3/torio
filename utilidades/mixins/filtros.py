@@ -30,6 +30,22 @@ BusquedaRequest = inline_serializer(
 )
 
 
+def filtrar_ordenar(queryset, datos, campos_filtrables, ordenamiento_default=()):
+    """
+    Aplica los `filtros` y `ordenamientos` del body (`datos`) al queryset, contra
+    la lista blanca `campos_filtrables`. Sin ordenamientos, `ordenamiento_default`.
+
+    Es lo que hacen `lista` y `excel` antes de responder; lo usan también las
+    vistas que no heredan los mixins (los informes por ruta).
+    """
+    ordenamientos = datos.get('ordenamientos') or []
+    queryset = aplicar_filtros(queryset, datos.get('filtros') or [], campos_filtrables)
+    queryset = aplicar_ordenamientos(queryset, ordenamientos, campos_filtrables)
+    if not ordenamientos and ordenamiento_default:
+        queryset = queryset.order_by(*ordenamiento_default)
+    return queryset
+
+
 class FiltrosDinamicosMixin:
     """
     Agrega la acción `POST /<recurso>/lista/` con filtros dinámicos y paginación.
@@ -73,18 +89,12 @@ class FiltrosDinamicosMixin:
     )
     @action(detail=False, methods=['post'])
     def lista(self, request):
-        filtros = request.data.get('filtros') or []
-        ordenamientos = request.data.get('ordenamientos') or []
-
-        campos_filtrables = self._config_lista('campos_filtrables', set())
-        qs = self.get_queryset_lista()
-        qs = aplicar_filtros(qs, filtros, campos_filtrables)
-        qs = aplicar_ordenamientos(qs, ordenamientos, campos_filtrables)
-        if not ordenamientos:
-            default = self._config_lista('ordenamiento_default_lista', ())
-            if default:
-                qs = qs.order_by(*default)
-
+        qs = filtrar_ordenar(
+            self.get_queryset_lista(),
+            request.data,
+            self._config_lista('campos_filtrables', set()),
+            self._config_lista('ordenamiento_default_lista', ()),
+        )
         pagina = self.paginate_queryset(qs)
         serializador = self.get_serializer(pagina, many=True)
         return self.get_paginated_response(serializador.data)

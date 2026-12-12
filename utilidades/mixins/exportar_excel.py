@@ -13,9 +13,8 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 from rest_framework.decorators import action
 
-from utilidades.filtros import aplicar_filtros, aplicar_ordenamientos
 from utilidades.formatos import configuracion_actual, datos_empresa
-from utilidades.mixins.filtros import BusquedaRequest
+from utilidades.mixins.filtros import BusquedaRequest, filtrar_ordenar
 
 # Fuente cross-platform (Arial está en Windows/Mac y en Linux con msttcorefonts).
 # El default de openpyxl es Calibri, que no viene en LibreOffice por defecto.
@@ -64,6 +63,62 @@ def _crear_workbook():
     wb = Workbook()
     wb._fonts[0] = _FUENTE_NORMAL
     return wb
+
+
+def respuesta_excel(qs, serializer, titulo=None):
+    """
+    El .xlsx de `qs` con las columnas de `serializer` (ver
+    `ExportarExcelMixin`), ya filtrado y ordenado. Con `titulo`, el bloque de
+    título encima de la tabla.
+
+    Es el cuerpo de la acción `excel`; lo usan también las vistas que no heredan
+    el mixin (los informes por ruta).
+    """
+    wb = _crear_workbook()
+    ws = wb.active
+    ws.title = getattr(serializer, 'hoja', None) or 'Datos'
+
+    campos = serializer.campos_excel
+    fila_encabezados = _FILAS_TITULO + 1 if titulo else 1
+
+    # El ancho de cada columna se ajusta a su contenido: se mide al escribir.
+    anchos = [_largo(encabezado) for _, encabezado in campos]
+    for col, (_, encabezado) in enumerate(campos, start=1):
+        celda = ws.cell(row=fila_encabezados, column=col, value=encabezado)
+        celda.font = _FUENTE_ENCABEZADO
+        celda.fill = _FONDO_ENCABEZADO
+
+    # chunk_size es obligatorio en .iterator() cuando el queryset trae
+    # prefetch_related (Django lo exige para acotar la memoria de los prefetch).
+    registros = 0
+    for fila, obj in enumerate(qs.iterator(chunk_size=2000), start=fila_encabezados + 1):
+        registros += 1
+        for col, (campo, _) in enumerate(campos, start=1):
+            valor = serializer.valor_excel(obj, campo)
+            celda = ws.cell(row=fila, column=col, value=valor)
+            celda.font = _FUENTE_NORMAL
+            anchos[col - 1] = max(anchos[col - 1], _largo(valor))
+
+    if titulo:
+        # Va al final porque la tercera fila lleva la cantidad de registros,
+        # que se cuenta al escribirlos: así no se hace un `count()` aparte.
+        _escribir_titulo(ws, titulo, len(campos), registros)
+
+    # El título no cuenta: va combinado sobre todas las columnas.
+    for col, ancho in enumerate(anchos, start=1):
+        ws.column_dimensions[get_column_letter(col)].width = min(max(ancho, _ANCHO_MINIMO) + 2, _ANCHO_MAXIMO)
+
+    buf = BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+
+    nombre = getattr(serializer, 'nombre_archivo', None) or qs.model._meta.model_name
+    response = HttpResponse(
+        buf.getvalue(),
+        content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    )
+    response['Content-Disposition'] = f'attachment; filename="{nombre}.xlsx"'
+    return response
 
 
 class ExportarExcelMixin:
@@ -127,80 +182,29 @@ class ExportarExcelMixin:
     @action(detail=False, methods=['post'])
     def excel(self, request):
         serializer = self.get_serializer_exportar()
-        filtros = request.data.get('filtros') or []
-        ordenamientos = request.data.get('ordenamientos') or []
-
-        qs = self.get_queryset_excel()
-        campos_filtrables = self._config_lista('campos_filtrables', set())
-        qs = aplicar_filtros(qs, filtros, campos_filtrables)
-        qs = aplicar_ordenamientos(qs, ordenamientos, campos_filtrables)
-        if not ordenamientos:
-            default = self._config_lista('ordenamiento_default_lista', ())
-            if default:
-                qs = qs.order_by(*default)
-
-        wb = _crear_workbook()
-        ws = wb.active
-        ws.title = getattr(serializer, 'hoja', None) or 'Datos'
-
-        campos = serializer.campos_excel
-        titulo = self.get_titulo_excel(serializer)
-        fila_encabezados = _FILAS_TITULO + 1 if titulo else 1
-
-        # El ancho de cada columna se ajusta a su contenido: se mide al escribir.
-        anchos = [_largo(encabezado) for _, encabezado in campos]
-        for col, (_, encabezado) in enumerate(campos, start=1):
-            celda = ws.cell(row=fila_encabezados, column=col, value=encabezado)
-            celda.font = _FUENTE_ENCABEZADO
-            celda.fill = _FONDO_ENCABEZADO
-
-        # chunk_size es obligatorio en .iterator() cuando el queryset trae
-        # prefetch_related (Django lo exige para acotar la memoria de los prefetch).
-        registros = 0
-        for fila, obj in enumerate(qs.iterator(chunk_size=2000), start=fila_encabezados + 1):
-            registros += 1
-            for col, (campo, _) in enumerate(campos, start=1):
-                valor = serializer.valor_excel(obj, campo)
-                celda = ws.cell(row=fila, column=col, value=valor)
-                celda.font = _FUENTE_NORMAL
-                anchos[col - 1] = max(anchos[col - 1], _largo(valor))
-
-        if titulo:
-            # Va al final porque la tercera fila lleva la cantidad de registros,
-            # que se cuenta al escribirlos: así no se hace un `count()` aparte.
-            self._escribir_titulo(ws, titulo, len(campos), registros)
-
-        # El título no cuenta: va combinado sobre todas las columnas.
-        for col, ancho in enumerate(anchos, start=1):
-            ws.column_dimensions[get_column_letter(col)].width = min(max(ancho, _ANCHO_MINIMO) + 2, _ANCHO_MAXIMO)
-
-        buf = BytesIO()
-        wb.save(buf)
-        buf.seek(0)
-
-        nombre = getattr(serializer, 'nombre_archivo', None) or qs.model._meta.model_name
-        response = HttpResponse(
-            buf.getvalue(),
-            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        qs = filtrar_ordenar(
+            self.get_queryset_excel(),
+            request.data,
+            self._config_lista('campos_filtrables', set()),
+            self._config_lista('ordenamiento_default_lista', ()),
         )
-        response['Content-Disposition'] = f'attachment; filename="{nombre}.xlsx"'
-        return response
+        return respuesta_excel(qs, serializer, self.get_titulo_excel(serializer))
 
-    @staticmethod
-    def _escribir_titulo(ws, titulo, columnas, registros):
-        """Las tres filas del bloque, cada una combinada a lo ancho de la tabla."""
-        empresa = datos_empresa(configuracion_actual())
-        nit = f'NIT {empresa["nit"]}' if empresa['nit'] else ''
-        generado = timezone.localtime().strftime('%Y/%m/%d %H:%M')
-        filas = (
-            (titulo, _FUENTE_TITULO),
-            (' · '.join(parte for parte in (empresa['razon_social'], nit) if parte), _FUENTE_EMPRESA),
-            (f'Generado: {generado} · {registros} registro{"" if registros == 1 else "s"}', _FUENTE_GENERADO),
-        )
-        for numero, (texto, fuente) in enumerate(filas, start=1):
-            celda = ws.cell(row=numero, column=1, value=texto)
-            celda.font = fuente
-            celda.alignment = _CENTRADO
-            if columnas > 1:
-                ws.merge_cells(start_row=numero, start_column=1, end_row=numero, end_column=columnas)
-        ws.row_dimensions[1].height = 22
+
+def _escribir_titulo(ws, titulo, columnas, registros):
+    """Las tres filas del bloque, cada una combinada a lo ancho de la tabla."""
+    empresa = datos_empresa(configuracion_actual())
+    nit = f'NIT {empresa["nit"]}' if empresa['nit'] else ''
+    generado = timezone.localtime().strftime('%Y/%m/%d %H:%M')
+    filas = (
+        (titulo, _FUENTE_TITULO),
+        (' · '.join(parte for parte in (empresa['razon_social'], nit) if parte), _FUENTE_EMPRESA),
+        (f'Generado: {generado} · {registros} registro{"" if registros == 1 else "s"}', _FUENTE_GENERADO),
+    )
+    for numero, (texto, fuente) in enumerate(filas, start=1):
+        celda = ws.cell(row=numero, column=1, value=texto)
+        celda.font = fuente
+        celda.alignment = _CENTRADO
+        if columnas > 1:
+            ws.merge_cells(start_row=numero, start_column=1, end_row=numero, end_column=columnas)
+    ws.row_dimensions[1].height = 22

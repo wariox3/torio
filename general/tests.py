@@ -8028,6 +8028,29 @@ class AnularTests(TenantTestCase):
         self.assertEqual(impuesto.base, Decimal('0'))
         self.assertEqual(impuesto.total, Decimal('0'))
 
+    def test_anular_deja_en_cero_debito_credito_y_lo_de_nomina(self):
+        """
+        `debito`/`credito` los suma `recalcular_totales` de las líneas, y anular las
+        pone en cero con `update()`, que no lo dispara: hay que ponerlos a mano
+        (egreso 141 de demo). Igual las provisiones y bases de una nómina.
+        """
+        documento = self._documento(
+            estado_aprobado=True, debito=Decimal('952548'), credito=Decimal('952548'),
+            cantidad_total=Decimal('3'), base_prestacion_vacacion=Decimal('900000'),
+            provision_cesantia=Decimal('85345'), provision_interes=Decimal('10241'),
+            provision_prima=Decimal('85345'), provision_vacacion=Decimal('37530'),
+        )
+
+        documento_servicio.anular(documento.id)
+
+        documento.refresh_from_db()
+        for campo in (
+            'debito', 'credito', 'cantidad_total', 'base_prestacion_vacacion',
+            'provision_cesantia', 'provision_interes', 'provision_prima', 'provision_vacacion',
+        ):
+            with self.subTest(campo=campo):
+                self.assertEqual(getattr(documento, campo), Decimal('0'))
+
     def test_anular_conserva_el_numero_y_el_aprobado(self):
         """El consecutivo ya se gastó: el documento sigue existiendo, sin valor."""
         factura = self._factura_aprobada()
@@ -11398,6 +11421,44 @@ class ActualizarElectronicoTests(_CorregirAprobadoBase):
 
                 documento.refresh_from_db()
                 self.assertEqual(documento.numero, numero)
+
+    def test_de_un_anulado_corrige_la_fecha_y_la_contable_la_sigue(self):
+        """Aunque vinieran separadas, y sin mirar la vigencia de la resolución."""
+        documento = self._documento(
+            estado_anulado=True, fecha=date(1906, 12, 12), fecha_contable=date(1906, 11, 30),
+            fecha_vence=date(1906, 12, 12),
+        )
+
+        respuesta = self._llamar({'id': documento.id, 'fecha': '2031-03-05'})
+
+        self.assertEqual(respuesta.status_code, 200, respuesta.data)
+        documento.refresh_from_db()
+        self.assertEqual(documento.fecha, date(2031, 3, 5))
+        self.assertEqual(documento.fecha_contable, date(2031, 3, 5))
+        self.assertEqual(documento.fecha_vence, date(1906, 12, 12))
+        self.assertEqual(documento.numero, 110)
+
+    def test_de_un_anulado_solo_se_corrige_la_fecha(self):
+        documento = self._documento(estado_anulado=True)
+        for cuerpo in (
+            {'numero': 120},
+            {'fecha_vence': '2026-07-01'},
+            {'fecha': '2026-06-20', 'numero': 120},
+        ):
+            with self.subTest(cuerpo=cuerpo):
+                self._rechaza({'id': documento.id, **cuerpo}, 'solo se corrige su fecha')
+
+        documento.refresh_from_db()
+        self.assertEqual(documento.fecha, date(2026, 6, 10))
+        self.assertEqual(documento.numero, 110)
+
+    def test_un_anulado_contabilizado_no_se_corrige(self):
+        documento = self._documento(estado_anulado=True, estado_contabilizado=True)
+
+        self._rechaza({'id': documento.id, 'fecha': '2026-06-20'}, 'está contabilizado')
+
+        documento.refresh_from_db()
+        self.assertEqual(documento.fecha, date(2026, 6, 10))
 
     def test_tambien_sirve_para_un_documento_sin_aprobar(self):
         documento = self._documento(estado_aprobado=False, numero=None)

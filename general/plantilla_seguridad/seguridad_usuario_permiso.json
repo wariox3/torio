@@ -1,5 +1,9 @@
 [
+  { "aplicacion_id": 1, "permiso_id": 61001 },
+  { "aplicacion_id": 1, "permiso_id": 61002 },
   { "aplicacion_id": 1, "permiso_id": 62001 },
+  { "aplicacion_id": 1, "permiso_id": 63001 },
+  { "aplicacion_id": 1, "permiso_id": 64001 },
   { "aplicacion_id": 2, "permiso_id": 72001 },
   { "aplicacion_id": 3, "permiso_id": 92001 },
   { "aplicacion_id": 4, "permiso_id": 82001 },

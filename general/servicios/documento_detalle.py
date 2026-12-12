@@ -1,5 +1,7 @@
 from decimal import Decimal
 
+from django.db import transaction
+from django.db.models import Sum
 from rest_framework.exceptions import ValidationError
 
 from general.models import GenDocumentoDetalle
@@ -74,3 +76,42 @@ def crear_detalle(documento, datos):
     detalle.calcular()
     detalle.save()
     return detalle
+
+
+def regenerar_afectado(grupo):
+    """
+    Recalcula `afectado` y `pendiente` de los detalles de los documentos cuya
+    clase es del `grupo` dado, desde las líneas que los afectan. Devuelve cuántos
+    detalles recorrió.
+
+    Solo cuentan las líneas de documentos aprobados y no anulados, que es lo que
+    aplica `aprobar` (`_agrupar_afectados`): una nota en borrador no descuenta
+    nada. La línea que afecta puede ser de cualquier módulo; lo que se acota al
+    grupo es el detalle afectado.
+
+    No toca `cantidad_afectada` ni `cantidad_pendiente`, ni los saldos del
+    encabezado.
+    """
+    with transaction.atomic():
+        afectaciones = dict(
+            GenDocumentoDetalle.objects
+            .filter(
+                documento_detalle_afectado__documento__documento_tipo__documento_clase__grupo=grupo,
+                documento__estado_aprobado=True,
+                documento__estado_anulado=False,
+            )
+            .values_list('documento_detalle_afectado_id')
+            .annotate(total=Sum('total'))
+        )
+
+        detalles = list(
+            GenDocumentoDetalle.objects
+            .filter(documento__documento_tipo__documento_clase__grupo=grupo)
+            .select_for_update()
+        )
+        for detalle in detalles:
+            detalle.afectado = afectaciones.get(detalle.pk, Decimal('0'))
+            detalle.pendiente = detalle.calcular_pendiente()
+
+        GenDocumentoDetalle.objects.bulk_update(detalles, ['afectado', 'pendiente'], batch_size=2000)
+    return len(detalles)

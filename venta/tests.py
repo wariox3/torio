@@ -2,6 +2,7 @@ from datetime import date
 from decimal import Decimal
 from io import BytesIO
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django_tenants.test.cases import TenantTestCase
@@ -16,6 +17,7 @@ from general.models import (
     GenCuentaBancoTipo,
     GenDocumento,
     GenDocumentoClase,
+    GenDocumentoDetalle,
     GenDocumentoPago,
     GenDocumentoTipo,
     GenSede,
@@ -24,8 +26,16 @@ from general.serializers import GenDocumentoCrearSerializer
 from general.servicios import documento as documento_servicio
 from general.servicios.factura_electronica import CAJERO_POS, _cajero_pos
 from seguridad.models import SegUsuario
+from seguridad.permissions import EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad
 from venta.models import VenCaja, VenTurno
-from venta.views import VenCajaViewSet, VenTurnoDetalleViewSet, VenTurnoViewSet
+from venta.views import (
+    VenCajaViewSet,
+    VenInformeViewSet,
+    VenProcesoViewSet,
+    VenTurnoDetalleViewSet,
+    VenTurnoViewSet,
+    VenUtilidadViewSet,
+)
 
 
 class _CajaViewSinPermisos(VenCajaViewSet):
@@ -532,3 +542,284 @@ class VenTurnoTests(TenantTestCase):
         self._llamar('post', 'cerrar', '/venta/turno/cerrar/', {'id': turno.id, 'contados': []})
 
         self.assertEqual(self._imprimir(turno).status_code, 200)
+
+
+# --------------------------------------------------------------------------- #
+# Informes, utilidades y procesos de venta: una ruta por cada uno, con su permiso
+# --------------------------------------------------------------------------- #
+
+class _InformeViewSinPermisos(VenInformeViewSet):
+    authentication_classes = []
+    permission_classes = [permissions.AllowAny]
+    throttle_classes = []
+
+
+class _UtilidadViewSinPermisos(VenUtilidadViewSet):
+    authentication_classes = []
+    permission_classes = [permissions.AllowAny]
+    throttle_classes = []
+
+
+class _ProcesoViewSinPermisos(VenProcesoViewSet):
+    authentication_classes = []
+    permission_classes = [permissions.AllowAny]
+    throttle_classes = []
+
+
+class _VentaRutasBase(TenantTestCase):
+    """Tipos de venta (grupo 1) y de compra (grupo 3) para ver qué entra y qué no."""
+
+    @classmethod
+    def setup_tenant(cls, tenant):
+        tenant.nombre = 'Test venta rutas'
+        tenant.celular = '+573000000000'
+        tenant.correo = 'rutas@test.com'
+
+    def setUp(self):
+        self.factory = APIRequestFactory()
+        clase_factura = GenDocumentoClase.objects.create(id=100, nombre='Factura venta', grupo=1)
+        clase_nota = GenDocumentoClase.objects.create(id=101, nombre='Nota credito venta', grupo=1)
+        clase_remision = GenDocumentoClase.objects.create(id=107, nombre='Remision', grupo=1)
+        clase_pedido = GenDocumentoClase.objects.create(id=110, nombre='Pedido servicio', grupo=1)
+        clase_compra = GenDocumentoClase.objects.create(id=300, nombre='Compra', grupo=3)
+        self.factura = GenDocumentoTipo.objects.create(
+            id=1, nombre='FACTURA', venta=True, electronico=True, operacion=1, documento_clase=clase_factura,
+        )
+        self.factura_no_electronica = GenDocumentoTipo.objects.create(
+            id=3, nombre='CUENTA COBRO', venta=True, operacion=1, documento_clase=clase_factura,
+        )
+        self.nota = GenDocumentoTipo.objects.create(
+            id=2, nombre='NOTA CREDITO', venta=True, electronico=True, operacion=-1, documento_clase=clase_nota,
+        )
+        self.remision = GenDocumentoTipo.objects.create(
+            id=30, nombre='REMISION', venta=True, operacion=0, documento_clase=clase_remision,
+        )
+        self.pedido = GenDocumentoTipo.objects.create(
+            id=35, nombre='PEDIDO SERVICIO', venta=True, operacion=0, documento_clase=clase_pedido,
+        )
+        self.compra = GenDocumentoTipo.objects.create(
+            id=5, nombre='COMPRA', compra=True, electronico=True, operacion=-1, documento_clase=clase_compra,
+        )
+
+    def _documento(self, tipo, **overrides):
+        datos = {'documento_tipo': tipo, 'fecha': date(2026, 12, 1), 'estado_aprobado': True}
+        datos.update(overrides)
+        return GenDocumento.objects.create(**datos)
+
+    def _detalle(self, documento, total='1000', **overrides):
+        return GenDocumentoDetalle.objects.create(documento=documento, total=Decimal(total), **overrides)
+
+    def _llamar(self, vista_cls, accion, datos=None):
+        vista = vista_cls.as_view({'post': accion})
+        peticion = self.factory.post('/venta/x/', datos or {}, format='json')
+        force_authenticate(peticion, user=SegUsuario(id=1))
+        return vista(peticion)
+
+    @staticmethod
+    def _ids(respuesta):
+        return sorted(fila['id'] for fila in respuesta.data['results'])
+
+
+class VenInformeTests(_VentaRutasBase):
+    """`/venta/informe/venta-item/` y `/venta/informe/pendiente-facturar/`."""
+
+    def test_exige_el_permiso_de_cada_informe(self):
+        self.assertEqual(
+            VenInformeViewSet.permission_classes,
+            [EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad],
+        )
+        self.assertEqual(VenInformeViewSet.permisos_seguridad, {
+            'venta_item': ('venta', 'I', 'venta_item'),
+            'pendiente_facturar': ('venta', 'I', 'pendiente_facturar'),
+        })
+
+    def test_venta_item_solo_lineas_de_venta_aprobadas_y_vigentes(self):
+        entra = self._detalle(self._documento(self.factura))
+        self._detalle(self._documento(self.factura, estado_aprobado=False))
+        self._detalle(self._documento(self.factura, estado_anulado=True))
+        self._detalle(self._documento(self.remision))  # operación cero: no es la venta
+        self._detalle(self._documento(self.compra))
+
+        respuesta = self._llamar(_InformeViewSinPermisos, 'venta_item')
+
+        self.assertEqual(respuesta.status_code, 200, respuesta.data)
+        self.assertEqual(self._ids(respuesta), [entra.id])
+
+    def test_venta_item_aplica_los_filtros_del_body(self):
+        primera = self._detalle(self._documento(self.factura, contacto=None, numero=1))
+        self._detalle(self._documento(self.factura, numero=2))
+
+        respuesta = self._llamar(_InformeViewSinPermisos, 'venta_item', {
+            'filtros': [{'propiedad': 'documento__numero', 'operador': '=', 'valor': 1}],
+        })
+
+        self.assertEqual(respuesta.status_code, 200, respuesta.data)
+        self.assertEqual(self._ids(respuesta), [primera.id])
+
+    def test_pendiente_facturar_solo_pedidos_aprobados_con_saldo(self):
+        entra = self._detalle(self._documento(self.pedido))
+        self._detalle(self._documento(self.pedido), afectado=Decimal('1000'))  # ya facturado
+        self._detalle(self._documento(self.pedido, estado_aprobado=False))
+        self._detalle(self._documento(self.factura))
+
+        respuesta = self._llamar(_InformeViewSinPermisos, 'pendiente_facturar')
+
+        self.assertEqual(respuesta.status_code, 200, respuesta.data)
+        self.assertEqual(self._ids(respuesta), [entra.id])
+
+    def test_con_excel_responde_el_xlsx_con_el_titulo(self):
+        self._detalle(self._documento(self.factura))
+        self._detalle(self._documento(self.compra))
+        casos = {'venta_item': 'Ventas por ítem', 'pendiente_facturar': 'Pendiente por facturar'}
+        for accion, titulo in casos.items():
+            with self.subTest(accion=accion):
+                respuesta = self._llamar(_InformeViewSinPermisos, accion, {'excel': True})
+
+                self.assertEqual(respuesta.status_code, 200)
+                self.assertIn('spreadsheetml', respuesta['Content-Type'])
+                hoja = load_workbook(BytesIO(respuesta.content)).active
+                self.assertEqual(hoja['A1'].value, titulo)
+
+    def test_excel_que_no_es_booleano_da_400(self):
+        for valor in ('si', 1, None):
+            with self.subTest(valor=valor):
+                respuesta = self._llamar(_InformeViewSinPermisos, 'venta_item', {'excel': valor})
+
+                self.assertEqual(respuesta.status_code, 400)
+                self.assertIn('excel', respuesta.data['detail'])
+
+
+class VenUtilidadEmitirElectronicoTests(_VentaRutasBase):
+    """`/venta/utilidad/emitir-electronico/` y su `emitir/`."""
+
+    def test_exige_el_permiso_de_la_utilidad_en_las_dos_rutas(self):
+        permiso = ('venta', 'U', 'emitir_electronico')
+        self.assertEqual(
+            VenUtilidadViewSet.permission_classes,
+            [EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad],
+        )
+        self.assertEqual(VenUtilidadViewSet.permisos_seguridad, {
+            'emitir_electronico': permiso, 'emitir_electronico_emitir': permiso,
+        })
+
+    def test_lista_lo_que_falta_emitir_de_venta(self):
+        entra = self._documento(self.factura)
+        nota = self._documento(self.nota)
+        self._documento(self.factura, estado_aprobado=False)
+        self._documento(self.factura, estado_anulado=True)  # sigue aprobado: no debe salir
+        self._documento(self.factura, estado_electronico=True)
+        self._documento(self.factura, estado_electronico_descartado=True)
+        self._documento(self.factura_no_electronica)
+        self._documento(self.compra)
+
+        respuesta = self._llamar(_UtilidadViewSinPermisos, 'emitir_electronico')
+
+        self.assertEqual(respuesta.status_code, 200, respuesta.data)
+        self.assertEqual(self._ids(respuesta), sorted([entra.id, nota.id]))
+
+    def test_la_lista_aplica_los_filtros_del_body_sobre_la_base(self):
+        factura = self._documento(self.factura)
+        self._documento(self.nota)
+
+        respuesta = self._llamar(_UtilidadViewSinPermisos, 'emitir_electronico', {
+            'filtros': [{'propiedad': 'documento_tipo_id', 'operador': '=', 'valor': self.factura.id}],
+        })
+
+        self.assertEqual(respuesta.status_code, 200, respuesta.data)
+        self.assertEqual(self._ids(respuesta), [factura.id])
+
+    @patch('venta.views.utilidad.factura_electronica_servicio.emitir')
+    def test_emitir_documentos_de_venta_responde_lo_del_servicio(self, emitir):
+        factura = self._documento(self.factura)
+        nota = self._documento(self.nota)
+        emitir.return_value = {'emitidos': [factura.id], 'con_error': [nota.id]}
+
+        respuesta = self._llamar(_UtilidadViewSinPermisos, 'emitir_electronico_emitir', {
+            'ids': [factura.id, nota.id],
+        })
+
+        self.assertEqual(respuesta.status_code, 200, respuesta.data)
+        self.assertEqual(respuesta.data, {'emitidos': [factura.id], 'con_error': [nota.id]})
+        emitir.assert_called_once_with([factura.id, nota.id])
+
+    @patch('venta.views.utilidad.factura_electronica_servicio.emitir')
+    def test_un_documento_de_otro_modulo_rechaza_todo_el_lote(self, emitir):
+        factura = self._documento(self.factura)
+        compra = self._documento(self.compra)
+
+        respuesta = self._llamar(_UtilidadViewSinPermisos, 'emitir_electronico_emitir', {
+            'ids': [factura.id, compra.id],
+        })
+
+        self.assertEqual(respuesta.status_code, 400)
+        self.assertEqual(respuesta.data['detail'], f'No son documentos de venta: {compra.id}.')
+        emitir.assert_not_called()
+
+    @patch('venta.views.utilidad.factura_electronica_servicio.emitir')
+    def test_emitir_sin_ids_da_400(self, emitir):
+        for cuerpo in ({}, {'ids': []}):
+            with self.subTest(cuerpo=cuerpo):
+                respuesta = self._llamar(_UtilidadViewSinPermisos, 'emitir_electronico_emitir', cuerpo)
+
+                self.assertEqual(respuesta.status_code, 400)
+                self.assertIn('detail', respuesta.data)
+        emitir.assert_not_called()
+
+
+class VenProcesoRegenerarAfectadoTests(_VentaRutasBase):
+    """`/venta/proceso/regenerar-afectado/`."""
+
+    def test_exige_el_permiso_del_proceso(self):
+        self.assertEqual(
+            VenProcesoViewSet.permission_classes,
+            [EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad],
+        )
+        self.assertEqual(VenProcesoViewSet.permisos_seguridad, {
+            'regenerar_afectado': ('venta', 'P', 'regenerar_afectado'),
+        })
+
+    def _descuadrar(self, detalle, afectado):
+        GenDocumentoDetalle.objects.filter(pk=detalle.pk).update(afectado=Decimal(afectado), pendiente=Decimal('0'))
+
+    def test_suma_solo_lo_de_documentos_aprobados_y_no_anulados(self):
+        linea = self._detalle(self._documento(self.factura))
+        self._detalle(self._documento(self.nota), total='300', documento_detalle_afectado=linea)
+        self._detalle(self._documento(self.nota), total='100', documento_detalle_afectado=linea)
+        self._detalle(  # borrador: al aprobar todavía no descuenta
+            self._documento(self.nota, estado_aprobado=False), total='200', documento_detalle_afectado=linea,
+        )
+        self._detalle(
+            self._documento(self.nota, estado_anulado=True), total='50', documento_detalle_afectado=linea,
+        )
+        self._descuadrar(linea, '999')
+
+        respuesta = self._llamar(_ProcesoViewSinPermisos, 'regenerar_afectado')
+
+        self.assertEqual(respuesta.status_code, 200, respuesta.data)
+        linea.refresh_from_db()
+        self.assertEqual(linea.afectado, Decimal('400'))
+        self.assertEqual(linea.pendiente, Decimal('600'))
+
+    def test_una_linea_sin_afectaciones_vuelve_a_su_total(self):
+        linea = self._detalle(self._documento(self.pedido))
+        self._descuadrar(linea, '700')
+
+        self._llamar(_ProcesoViewSinPermisos, 'regenerar_afectado')
+
+        linea.refresh_from_db()
+        self.assertEqual(linea.afectado, Decimal('0'))
+        self.assertEqual(linea.pendiente, Decimal('1000'))
+
+    def test_no_toca_las_lineas_de_otros_modulos(self):
+        compra = self._detalle(self._documento(self.compra))
+        self._descuadrar(compra, '700')
+        venta = self._detalle(self._documento(self.factura))
+
+        respuesta = self._llamar(_ProcesoViewSinPermisos, 'regenerar_afectado')
+
+        self.assertEqual(respuesta.data, {'actualizados': 1})
+        compra.refresh_from_db()
+        self.assertEqual(compra.afectado, Decimal('700'))
+        self.assertEqual(compra.pendiente, Decimal('0'))
+        venta.refresh_from_db()
+        self.assertEqual(venta.pendiente, Decimal('1000'))

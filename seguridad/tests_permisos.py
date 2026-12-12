@@ -166,15 +166,16 @@ class PermisosBase(TestCase):
             return GenModelo.objects.get(clase=clase)
 
     @staticmethod
-    def _permiso(app, codigo):
+    def _permiso(app, codigo, tipo='T'):
         with schema_context(ESQUEMA):
-            return GenSeguridadPermiso.objects.get(app=app, tipo='T', codigo=codigo)
+            return GenSeguridadPermiso.objects.get(app=app, tipo=tipo, codigo=codigo)
 
     def _miembro(self, email='miembro.permisos@ejemplo.com', modelos=None, permisos=(), grupos=(),
                  aplicaciones=(), **membresia):
         """
         `modelos`: {clase: {acción: bool}} propios del usuario. `permisos`: [(app,
-        código, permitir)] propios. `grupos`: [{'modelos': …, 'permisos': …}], cada uno
+        código, permitir)] propios, con un cuarto elemento para un tipo distinto de
+        tarjeta (`'I'`, `'U'`, `'P'`). `grupos`: [{'modelos': …, 'permisos': …}], cada uno
         un `GenSeguridadGrupo` nuevo con esas filas.
         """
         usuario = _usuario(email)
@@ -186,18 +187,18 @@ class PermisosBase(TestCase):
                 GenSeguridadUsuarioModelo.objects.create(
                     usuario_id=usuario.pk, modelo=self._modelo(clase), **acciones,
                 )
-            for app, codigo, permitir in permisos:
+            for app, codigo, permitir, *tipo in permisos:
                 GenSeguridadUsuarioPermiso.objects.create(
-                    usuario_id=usuario.pk, permiso=self._permiso(app, codigo), permitir=permitir,
+                    usuario_id=usuario.pk, permiso=self._permiso(app, codigo, *tipo), permitir=permitir,
                 )
             for indice, grupo_datos in enumerate(grupos):
                 grupo = GenSeguridadGrupo.objects.create(nombre=f'{email} {indice}')
                 GenSeguridadUsuarioGrupo.objects.create(usuario_id=usuario.pk, grupo=grupo)
                 for clase, acciones in grupo_datos.get('modelos', {}).items():
                     GenSeguridadGrupoModelo.objects.create(grupo=grupo, modelo=self._modelo(clase), **acciones)
-                for app, codigo, permitir in grupo_datos.get('permisos', ()):
+                for app, codigo, permitir, *tipo in grupo_datos.get('permisos', ()):
                     GenSeguridadGrupoPermiso.objects.create(
-                        grupo=grupo, permiso=self._permiso(app, codigo), permitir=permitir,
+                        grupo=grupo, permiso=self._permiso(app, codigo, *tipo), permitir=permitir,
                     )
         return usuario, fila
 
@@ -415,6 +416,60 @@ class PermisoDeTarjetaTests(PermisosBase):
 
     def test_quien_tiene_todo_las_ve_sin_filas(self):
         self.assertEqual(self._get(RUTA_RESUMEN_NEGOCIO, Escenario.owner).status_code, 200)
+
+
+# --------------------------------------------------------------------------- #
+# Informes, utilidades y procesos de venta: cada ruta, su permiso
+# --------------------------------------------------------------------------- #
+
+# (ruta, cuerpo, permiso). El cuerpo vacío de `emitir/` no llega a emitir nada:
+# con permiso responde 400 por los `ids`.
+RUTAS_VENTA = (
+    ('/venta/informe/venta-item/', {}, ('venta', 'venta_item', True, 'I')),
+    ('/venta/informe/pendiente-facturar/', {}, ('venta', 'pendiente_facturar', True, 'I')),
+    ('/venta/utilidad/emitir-electronico/', {}, ('venta', 'emitir_electronico', True, 'U')),
+    ('/venta/utilidad/emitir-electronico/emitir/', {}, ('venta', 'emitir_electronico', True, 'U')),
+    ('/venta/proceso/regenerar-afectado/', {}, ('venta', 'regenerar_afectado', True, 'P')),
+)
+
+
+class PermisoDeRutasVentaTests(PermisosBase):
+
+    def test_sin_el_permiso_403(self):
+        usuario, _ = self._miembro()
+        for ruta, cuerpo, _permiso in RUTAS_VENTA:
+            with self.subTest(ruta=ruta):
+                respuesta = self._post(ruta, cuerpo, usuario)
+
+                self.assertEqual(respuesta.status_code, 403)
+                self.assertEqual(respuesta.json()['detail'], 'Sin permisos.')
+
+    def test_con_su_permiso_propio_o_de_grupo_entra(self):
+        for indice, (ruta, cuerpo, permiso) in enumerate(RUTAS_VENTA):
+            for caso, filas in {'propio': {'permisos': [permiso]}, 'grupo': {'grupos': [{'permisos': [permiso]}]}}.items():
+                with self.subTest(ruta=ruta, caso=caso):
+                    usuario, fila = self._miembro(f'{caso}.{indice}.rutas.venta@ejemplo.com', **filas)
+
+                    self.assertNotEqual(self._post(ruta, cuerpo, usuario).status_code, 403)
+                    fila.delete()
+
+    def test_el_permiso_de_una_ruta_no_abre_las_otras(self):
+        usuario, _ = self._miembro(permisos=[('venta', 'venta_item', True, 'I')])
+
+        self.assertEqual(self._post('/venta/informe/venta-item/', {}, usuario).status_code, 200)
+        for ruta, cuerpo, _permiso in RUTAS_VENTA[1:]:
+            with self.subTest(ruta=ruta):
+                self.assertEqual(self._post(ruta, cuerpo, usuario).status_code, 403)
+
+    def test_la_tarjeta_de_venta_no_abre_sus_informes(self):
+        usuario, _ = self._miembro(permisos=[('venta', 'resumen', True)])
+
+        self.assertEqual(self._post('/venta/informe/venta-item/', {}, usuario).status_code, 403)
+
+    def test_quien_tiene_todo_entra_sin_filas(self):
+        for ruta, cuerpo, _permiso in RUTAS_VENTA:
+            with self.subTest(ruta=ruta):
+                self.assertNotEqual(self._post(ruta, cuerpo, Escenario.owner).status_code, 403)
 
 
 class PermisosDelUsuarioTests(PermisosBase):

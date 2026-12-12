@@ -36,7 +36,7 @@ from contabilidad.views.periodo import ConPeriodoViewSet
 from contabilidad.views.movimiento_informe_base import ConMovimientoInformeBaseViewSet
 from contabilidad.views.movimiento_informe_resultado import ConMovimientoInformeResultadoViewSet
 from contabilidad.views.movimiento_informe_situacion import ConMovimientoInformeSituacionViewSet
-from contabilidad.views.tarjeta import ConTarjetaViewSet
+from contabilidad.views.tarjeta import ConTarjetaViewSet, PendienteContabilizarRespuestaSerializer
 from general.models import (
     GenCiudad,
     GenConfiguracion,
@@ -1745,7 +1745,10 @@ class TarjetaEstadoResultadosTests(_InformeBase):
 
 
 class TarjetaPendienteContabilizarTests(TenantTestCase):
-    """Cuántos documentos faltan por contabilizar, de toda la vida: sin periodo."""
+    """
+    Cuántos documentos faltan por contabilizar: sin `periodo_id`, los de toda la
+    vida; con él, los de ese mes por `fecha_contable`.
+    """
 
     def setUp(self):
         super().setUp()
@@ -1762,13 +1765,16 @@ class TarjetaPendienteContabilizarTests(TenantTestCase):
         datos.update(extra)
         return GenDocumento.objects.create(**datos)
 
-    def _get(self, params=None):
+    def _llamar(self, params=None):
         request = APIRequestFactory().get('/contabilidad/tarjeta/pendiente-contabilizar/', params or {})
-        response = _TarjetaViewSinPermisos.as_view({'get': 'pendiente_contabilizar'})(request)
-        self.assertEqual(response.status_code, 200)
+        return _TarjetaViewSinPermisos.as_view({'get': 'pendiente_contabilizar'})(request)
+
+    def _get(self, params=None):
+        response = self._llamar(params)
+        self.assertEqual(response.status_code, 200, response.data)
         return response.data
 
-    def test_cuenta_los_pendientes_de_cualquier_fecha(self):
+    def test_sin_periodo_cuenta_los_pendientes_de_cualquier_fecha(self):
         self._documento()
         self._documento(fecha_contable=date(2019, 3, 1))
         self._documento(fecha_contable=date(2027, 1, 1))
@@ -1779,16 +1785,39 @@ class TarjetaPendienteContabilizarTests(TenantTestCase):
         self._documento(estado_contabilizado=True)
         self._documento(documento_tipo=self.tipo_sin_contabilidad)
 
-        self.assertEqual(self._get(), {'cantidad': 4})
+        self.assertEqual(self._get(), {'periodo_id': None, 'cantidad': 4})
 
-    def test_un_periodo_en_la_consulta_no_cambia_nada(self):
-        """El front lo mandaba: ahora se ignora."""
-        self._documento(fecha_contable=date(2019, 3, 1))
+    def test_con_periodo_cuenta_solo_los_de_ese_mes(self):
+        self._documento(fecha_contable=date(2026, 10, 1))
+        self._documento(fecha_contable=date(2026, 10, 31))
+        self._documento(fecha_contable=date(2026, 9, 30))
+        self._documento(fecha_contable=date(2026, 11, 1))
+        self._documento(fecha_contable=date(2025, 10, 15))  # mismo mes, otro año
+        self._documento(fecha_contable=None)
+        self._documento(fecha_contable=date(2026, 10, 15), estado_contabilizado=True)
 
-        self.assertEqual(self._get({'periodo_id': 202610}), {'cantidad': 1})
+        self.assertEqual(self._get({'periodo_id': 202610}), {'periodo_id': 202610, 'cantidad': 2})
+
+    def test_diciembre_termina_el_31(self):
+        self._documento(fecha_contable=date(2026, 12, 31))
+        self._documento(fecha_contable=date(2027, 1, 1))
+
+        self.assertEqual(self._get({'periodo_id': 202612}), {'periodo_id': 202612, 'cantidad': 1})
+
+    def test_periodo_invalido_da_400(self):
+        # El 13 es el de ajustes y cierre: no corresponde a ninguna fecha.
+        for periodo in ('202613', '202600', '99', 'abc'):
+            with self.subTest(periodo=periodo):
+                response = self._llamar({'periodo_id': periodo})
+
+                self.assertEqual(response.status_code, 400)
+                self.assertIn('detail', response.data)
 
     def test_la_respuesta_es_la_que_documenta_swagger(self):
-        self.assertEqual(set(tarjeta_servicio.pendiente_contabilizar()), {'cantidad'})
+        campos = set(PendienteContabilizarRespuestaSerializer().fields)
+
+        self.assertEqual(set(tarjeta_servicio.pendiente_contabilizar()), campos)
+        self.assertEqual(set(tarjeta_servicio.pendiente_contabilizar(202610)), campos)
 
 
 class _ContabilizarBase(TenantTestCase):
