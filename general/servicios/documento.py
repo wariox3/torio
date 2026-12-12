@@ -1645,7 +1645,8 @@ def actualizar_electronico(documento_id, datos):
 
     Son los datos con los que el documento viaja a la DIAN, así que se pueden
     corregir aunque esté aprobado, pero no después de enviado. Tampoco
-    contabilizado: sus movimientos ya llevan ese número y esa fecha.
+    contabilizado: sus movimientos ya llevan ese número y esa fecha. De un
+    anulado solo la fecha, y `fecha_contable` queda igual a ella.
 
     `datos` trae solo lo que cambia. El consecutivo del tipo no se mueve: acá se
     corrige un documento, no la secuencia.
@@ -1655,12 +1656,21 @@ def actualizar_electronico(documento_id, datos):
             documento = GenDocumento.objects.select_for_update().get(pk=documento_id)
         except GenDocumento.DoesNotExist:
             raise NotFound('Documento no encontrado.')
-        if documento.estado_anulado:
-            raise ValidationError('El documento está anulado.')
         if documento.estado_contabilizado:
             raise ValidationError('El documento está contabilizado.')
         if documento.estado_electronico_enviado:
             raise ValidationError('El documento ya fue enviado electrónicamente.')
+
+        # De un anulado solo se corrige la fecha (una mal digitada no deja
+        # contabilizarlo: su periodo no existe), y la contable va siempre con
+        # ella. Nunca va a la DIAN ni tiene saldo: las reglas de resolución y
+        # vencimiento no aplican.
+        if documento.estado_anulado:
+            if set(datos) != {'fecha'}:
+                raise ValidationError('El documento está anulado: solo se corrige su fecha.')
+            documento.fecha = documento.fecha_contable = datos['fecha']
+            documento.save(update_fields=['fecha', 'fecha_contable'])
+            return documento
 
         campos = [campo for campo in CAMPOS_ACTUALIZAR_ELECTRONICO if campo in datos]
         # `fecha_contable` sigue a `fecha` mientras nadie las haya separado, igual
