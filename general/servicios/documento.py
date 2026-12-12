@@ -1197,6 +1197,8 @@ _CAMPOS_EN_CERO_DOCUMENTO = (
     'subtotal', 'total', 'total_bruto', 'base_impuesto', 'descuento', 'impuesto',
     'impuesto_operado', 'impuesto_retencion', 'pendiente', 'salario',
     'base_cotizacion', 'base_prestacion', 'deduccion', 'devengado',
+    'debito', 'credito', 'cantidad_total', 'base_prestacion_vacacion',
+    'provision_cesantia', 'provision_interes', 'provision_prima', 'provision_vacacion',
 )
 
 # `operacion_*` y `cantidad_operada` van en cero para que el detalle deje de
