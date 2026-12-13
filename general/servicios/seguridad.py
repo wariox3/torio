@@ -20,8 +20,7 @@ from pathlib import Path
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import BigIntegerField, Case, CharField, Exists, F, OuterRef, Q, Value, When
-from django.db.models.functions import Cast
+from django.db.models import Q
 from rest_framework.exceptions import PermissionDenied
 
 from general.models import (
@@ -50,8 +49,8 @@ PREFIJOS = {'leer': 'view', 'crear': 'add', 'editar': 'change', 'eliminar': 'del
 ACCIONES = tuple(PREFIJOS)
 
 # Los documentos se permiten por tipo y tienen dos acciones más. `aprobar` cubre también
-# emitir y notificar; `anular`, también desaprobar. Contabilizar no está: es el proceso
-# `contabilidad.P.contabilizar`, para todos los tipos a la vez.
+# emitir y notificar; `anular`, también desaprobar. Contabilizar no está:
+# no lleva permiso.
 ACCIONES_DOCUMENTO = (*ACCIONES, 'aprobar', 'anular')
 
 
@@ -182,35 +181,6 @@ def exigir_documentos(usuario, accion, documento_ids):
         usuario, accion,
         *GenDocumento.objects.filter(pk__in=documento_ids)
         .order_by().values_list('documento_tipo_id', flat=True).distinct(),
-    )
-
-
-def es_documento(modelo):
-    """¿Este `GenModelo` es `GenDocumento`? Sus adjuntos e imágenes siguen su permiso."""
-    return (modelo.app, modelo.clase) == ('general', 'GenDocumento')
-
-
-def filtrar_adjuntos(queryset, usuario):
-    """
-    Quita de `queryset` (`GenArchivo`, `GenImagen`) lo de los documentos que el usuario no
-    puede leer. Lo de los demás modelos queda igual.
-    """
-    if usuario.is_superuser:
-        return queryset
-    # `objeto_id` es texto y en otros modelos puede no ser un número: el `Case` evita
-    # convertirlo en las filas que no son de un documento.
-    return queryset.annotate(
-        _documento_id=Cast(
-            Case(
-                When(modelo__aplicacion__codigo='general', modelo__clase='GenDocumento', then=F('objeto_id')),
-                default=Value(None),
-                output_field=CharField(),
-            ),
-            BigIntegerField(),
-        ),
-    ).filter(
-        Q(_documento_id__isnull=True)
-        | Exists(filtrar_documentos(GenDocumento.objects.filter(pk=OuterRef('_documento_id')), usuario)),
     )
 
 

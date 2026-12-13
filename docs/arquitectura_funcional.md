@@ -7,6 +7,7 @@ contenedor, con datos aislados; adentro todo se agrupa por **aplicaciones**
 **Regla: nada se sale de esta arquitectura.** Toda ruta nueva es uno de los siete
 componentes de una aplicación (o parte de uno, como sus detalles) y lleva el permiso de ese
 componente. Los catálogos, adjuntos, configuración y seguridad de General son la base común.
+Excepciones por decisión: los adjuntos, las imágenes y contabilizar no validan permisos.
 Lo que todavía no cumple está en la sección 5.
 
 ## 1. Componentes

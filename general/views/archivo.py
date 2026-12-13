@@ -10,7 +10,6 @@ from rest_framework.response import Response
 from general.models import GenArchivo
 from general.serializers.archivo import GenArchivoCrearSerializer, GenArchivoSerializer
 from general.servicios.archivo import descargar_archivo, eliminar_archivo, subir_archivo
-from general.servicios.seguridad import es_documento, exigir_documentos, filtrar_adjuntos
 
 _LISTAR_PARAMS = [
     OpenApiParameter('modelo', int, description='ID de gen_modelo'),
@@ -26,12 +25,14 @@ class GenArchivoViewSet(
     mixins.DestroyModelMixin,
     viewsets.GenericViewSet,
 ):
+    # Sin permisos, a propósito: los ve y los cambia cualquier miembro, también los de un
+    # documento que no puede leer.
     serializer_class = GenArchivoSerializer
     queryset = GenArchivo.objects.select_related('archivo_tipo', 'modelo__aplicacion')
     parser_classes = [MultiPartParser, FormParser]
 
     def get_queryset(self):
-        qs = filtrar_adjuntos(super().get_queryset(), self.request.user)
+        qs = super().get_queryset()
         params = self.request.query_params
         if (modelo := params.get('modelo')):
             qs = qs.filter(modelo_id=modelo)
@@ -40,11 +41,6 @@ class GenArchivoViewSet(
         if (archivo_tipo := params.get('archivo_tipo')):
             qs = qs.filter(archivo_tipo_id=archivo_tipo)
         return qs
-
-    def _exigir_editar(self, modelo, objeto_id):
-        """Lo de un documento lo cambia quien puede editar ese tipo."""
-        if es_documento(modelo):
-            exigir_documentos(self.request.user, 'editar', [objeto_id])
 
     @extend_schema(parameters=_LISTAR_PARAMS)
     def list(self, request, *args, **kwargs):
@@ -55,7 +51,6 @@ class GenArchivoViewSet(
         entrada = GenArchivoCrearSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
         datos = entrada.validated_data
-        self._exigir_editar(datos['modelo'], datos['objeto_id'])
         archivo_tipo = datos['archivo_tipo']
 
         instancia = subir_archivo(
@@ -92,5 +87,4 @@ class GenArchivoViewSet(
         return respuesta
 
     def perform_destroy(self, instance):
-        self._exigir_editar(instance.modelo, instance.objeto_id)
         eliminar_archivo(instance)

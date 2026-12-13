@@ -14,7 +14,6 @@ from seguridad.models import SegUsuarioCliente
 
 # Permisos nuevos de algo que antes se hacía sin un permiso propio: permiso -> su aplicación.
 PERMISOS_NUEVOS = {
-    24002: 7,  # Contabilizar y descontabilizar
     53001: 5,  # Corregir fechas de lote
     64002: 1,  # Generar recurrentes de venta
     74002: 2,  # Generar recurrentes de compra

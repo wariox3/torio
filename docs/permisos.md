@@ -220,13 +220,13 @@ fila del usuario y las de sus grupos, con seis acciones:
 |---|---|
 | `leer` | Lista, consulta, Excel, imprimir, XML |
 | `crear` | Crear, importar, generar y cambiarle el tipo a uno |
-| `editar` | Encabezado, detalles, pagos, adjuntos e imágenes |
+| `editar` | Encabezado, detalles y pagos |
 | `eliminar` | Borrar y desgenerar |
 | `aprobar` | Aprobar, emitir y notificar |
 | `anular` | Anular y desaprobar el documento, y anular un pago |
 
-Contabilizar y descontabilizar van aparte, en `contabilidad.P.contabilizar` (24002): lo
-hace el contador sobre todos los tipos.
+**Contabilizar, descontabilizar, los adjuntos y las imágenes no validan permisos**, por
+decisión (2026-12-13): los usa cualquier miembro, sobre cualquier tipo de documento.
 
 `GenDocumentoTipo.aplicacion` (FK a `GenAplicacion`) dice de qué aplicación es cada tipo,
 para agruparlos en pantalla. `GenAplicacion` es el espejo de `CtnAplicacion` en el
@@ -244,13 +244,13 @@ servicios: los mismos servicios los usan procesos con su propio permiso (nómina
 de compras, emisión por módulo) y tareas sin usuario.
 
 - **Leer** filtra (`filtrar_documentos`): lista, Excel, impresión, detalles, pagos, errores
-  de emisión, adjuntos e imágenes solo traen lo de los tipos permitidos. Un documento que
+  de emisión solo traen lo de los tipos permitidos. Un documento que
   no se puede leer responde 404.
 - **Lo demás** exige (`exigir_documentos`, `exigir_documento_tipo`) con el tipo que el
   documento tiene guardado, y responde 403 diciendo los tipos que faltan. En un lote, uno
   no permitido lo rechaza entero.
-- **`actualizar-contabilidad`** lo hace quien puede editar el tipo o quien puede
-  contabilizar.
+- **`actualizar-contabilidad`** lo hace quien puede leer el tipo: el contador corrige lo
+  contable sin poder editar el documento.
 - **Al importar**, el tipo va en cada fila del Excel: la que no se puede crear sale como
   error de esa fila.
 

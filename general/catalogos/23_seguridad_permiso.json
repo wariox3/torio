@@ -16,7 +16,6 @@
     {"id": 22002, "aplicacion_id": 7,   "tipo": "T", "codigo": "pendiente_contabilizar", "nombre": "Pendiente por contabilizar", "orden": 2},
     {"id": 23001, "aplicacion_id": 7,   "tipo": "U", "codigo": "saldo_inicial",          "nombre": "Saldos iniciales",           "orden": 1},
     {"id": 24001, "aplicacion_id": 7,   "tipo": "P", "codigo": "depreciacion_validar",   "nombre": "Validar depreciación",       "orden": 1},
-    {"id": 24002, "aplicacion_id": 7,   "tipo": "P", "codigo": "contabilizar",           "nombre": "Contabilizar y descontabilizar", "orden": 2},
     {"id": 25001, "aplicacion_id": 7,   "tipo": "F", "codigo": "conciliacion",           "nombre": "Conciliación",               "orden": 1},
     {"id": 25002, "aplicacion_id": 7,   "tipo": "F", "codigo": "exogena",                "nombre": "Exógena",                    "orden": 2},
     {"id": 32001, "aplicacion_id": 8,   "tipo": "T", "codigo": "analitica_horas",        "nombre": "Analítica de horas",         "orden": 1},

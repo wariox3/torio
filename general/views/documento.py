@@ -38,7 +38,6 @@ from general.servicios.seguridad import (
     exigir_documento_tipo,
     exigir_documentos,
     filtrar_documentos,
-    tiene_permiso,
     tipos_documento_permitidos,
 )
 from general.views.proceso import PERMISO_ANALITICA_HORAS, AnaliticaHorasMixin, GenerarRecurrenteMixin
@@ -173,8 +172,7 @@ class GenDocumentoViewSet(
     # que no use `get_queryset` tiene que exigir la suya.
     permission_classes = [EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad]
     permisos_seguridad = {
-        'contabilizar': ('contabilidad', 'P', 'contabilizar'),
-        'descontabilizar': ('contabilidad', 'P', 'contabilizar'),
+        # `contabilizar` y `descontabilizar` no llevan permiso, a propósito.
         'analitica_horas': PERMISO_ANALITICA_HORAS,
     }
 
@@ -601,12 +599,8 @@ class GenDocumentoViewSet(
         serializer.is_valid(raise_exception=True)
         datos = dict(serializer.validated_data)
         documento_id = datos.pop('id')
-        # También quien contabiliza: corrige lo contable sin poder editar el documento.
-        if not (
-            request.user.is_superuser
-            or tiene_permiso(request.user.pk, 'contabilidad', 'P', 'contabilizar')
-        ):
-            exigir_documentos(request.user, 'editar', [documento_id])
+        # `leer` y no `editar`: el contador corrige lo contable sin poder editar el documento.
+        exigir_documentos(request.user, 'leer', [documento_id])
         if 'sede' not in datos and not datos.get('detalles'):
             return Response(
                 {'detail': 'Debe enviar sede o detalles.'},
