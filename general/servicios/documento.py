@@ -1001,10 +1001,11 @@ def desaprobar(documento_id):
             raise ValidationError(
                 'La nómina está en una nómina electrónica: desgenérela antes de desaprobar.'
             )
-        # Una remisión que ya se facturó no se desaprueba: la factura ya sacó esa
-        # cantidad de `remision`, y devolverla acá la contaría dos veces.
-        if documento.documento_tipo_id == DOCUMENTO_TIPO_REMISION:
-            _validar_sin_afectar(documento)
+        # Un documento que otro ya cruzó no se desaprueba. Una factura cobrada volvería
+        # a salir completa por cobrar al reaprobarla (`_asignar_cartera` no mira lo
+        # afectado), y una remisión facturada devolvería dos veces lo que la factura ya
+        # sacó de `remision`. Primero se deshace el documento que lo cruzó.
+        _validar_sin_afectar(documento)
 
         # Deshacer una entrada saca mercancía que quizá ya se despachó: se valida
         # antes de mover nada.
@@ -1217,8 +1218,8 @@ _CAMPOS_EN_CERO_IMPUESTO = ('base', 'total', 'total_operado')
 
 def _validar_sin_afectar(documento):
     """
-    Un documento que otro vigente ya cruzó no se anula: ese otro quedaría
-    descargando un saldo que dejó de existir.
+    Un documento que otro vigente ya cruzó no se anula ni se desaprueba: ese otro
+    quedaría descargando un saldo que dejó de existir.
 
     Se pregunta por los documentos que lo afectan y no por `GenDocumento.afectado`,
     porque una nota crédito se afecta a sí misma al aprobarse
