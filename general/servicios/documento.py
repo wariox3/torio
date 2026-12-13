@@ -635,11 +635,13 @@ def _asignar_cartera(documento):
     """
     Una factura o una compra nacen a crédito: al aprobarse quedan con saldo.
 
-    Este es el único punto del proyecto donde se escribe `GenDocumento.pendiente`.
+    Se resta también `afectado`, que en un documento nuevo es cero: uno migrado puede
+    traer lo ya cobrado sin el documento que lo cobró, y al desaprobarlo y volverlo a
+    aprobar saldría completo por cobrar.
     """
     if documento.documento_tipo.documento_clase_id not in DOCUMENTO_CLASES_CON_CARTERA:
         return []
-    documento.pendiente = documento.total - documento.pago
+    documento.pendiente = documento.total - (documento.afectado + documento.pago)
     return ['pendiente']
 
 
@@ -1002,9 +1004,9 @@ def desaprobar(documento_id):
                 'La nómina está en una nómina electrónica: desgenérela antes de desaprobar.'
             )
         # Un documento que otro ya cruzó no se desaprueba. Una factura cobrada volvería
-        # a salir completa por cobrar al reaprobarla (`_asignar_cartera` no mira lo
-        # afectado), y una remisión facturada devolvería dos veces lo que la factura ya
-        # sacó de `remision`. Primero se deshace el documento que lo cruzó.
+        # a quedar editable, con un total que podría no cubrir lo ya cobrado, y una
+        # remisión facturada devolvería dos veces lo que la factura ya sacó de
+        # `remision`. Primero se deshace el documento que lo cruzó.
         _validar_sin_afectar(documento)
 
         # Deshacer una entrada saca mercancía que quizá ya se despachó: se valida
@@ -1324,12 +1326,14 @@ def anular(documento_id):
 # Qué NO se copia al clonar un documento. Son los campos que identifican al
 # documento (`numero`, `fecha_validacion`), los que describen su ciclo de vida
 # (`estado_*`) y los de la factura electrónica (`cue`, `qr`, `evento_*`): el
-# clon nace sin numerar, sin aprobar y sin nada de la DIAN. `fecha` y
+# clon nace sin numerar, sin aprobar y sin nada de la DIAN. Tampoco los saldos de
+# cartera (`pago`, `afectado`, `pendiente`): son de lo que se le cobró al origen. `fecha` y
 # `fecha_contable` se excluyen y las fija quien clona, porque el periodo del
 # documento nuevo no es el del que salió.
 _EXCLUIR_DOCUMENTO = {
     'id', 'numero', 'fecha', 'fecha_contable', 'fecha_validacion',
     'documento_tipo', 'documento_referencia',
+    'pago', 'afectado', 'pendiente',
     'cue', 'qr', 'referencia_cue', 'referencia_numero', 'referencia_prefijo',
     'electronico_id', 'electronico_recepcion_id',
     'evento_documento', 'evento_recepcion', 'evento_aceptacion',

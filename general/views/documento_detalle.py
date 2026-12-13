@@ -138,8 +138,9 @@ class GenDocumentoDetalleViewSet(
             serializer = self.get_serializer(detalle, data=request.data, partial=True)
             serializer.is_valid(raise_exception=True)
             datos = dict(serializer.validated_data)
-            if datos.get('documento'):
-                exigir_documento_tipo(request.user, 'editar', datos['documento'].documento_tipo_id)
+            # Una línea no se muda de documento: el destino podría estar aprobado, y
+            # sus totales no se recalculan acá.
+            datos.pop('documento', None)
             impuestos = datos.pop('impuestos_ids', None)
             lotes = datos.pop('documentos_detalles_lotes_documento_detalle_rel', None)
             item_id_anterior, cantidad_anterior = detalle.item_id, detalle.cantidad
