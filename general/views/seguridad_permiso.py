@@ -2,6 +2,7 @@ from django.db.models import Q
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import mixins, serializers, viewsets
 from rest_framework.decorators import action
+from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
 from general.models import GenSeguridadPermiso
@@ -15,10 +16,11 @@ from utilidades.paginacion import SeleccionarPaginacion
 
 _SELECCIONAR_PARAMS = [
     OpenApiParameter('search', str, description='Buscar por nombre o código'),
-    OpenApiParameter('app', str, description='Filtrar por app (general, humano…)'),
+    OpenApiParameter('app', str, description='Filtrar por código de aplicación (general, humano…)'),
+    OpenApiParameter('aplicacion_id', int, description='Filtrar por aplicación'),
     OpenApiParameter(
         'tipo', str,
-        description='Filtrar por tipo: I informe, T tarjeta, U utilidad, P proceso; '
+        description='Filtrar por tipo: I informe, T tarjeta, U utilidad, P proceso, F función; '
         'acepta varios separados por coma (I,T)',
     ),
 ]
@@ -67,10 +69,12 @@ class GenSeguridadPermisoViewSet(
     mixins.RetrieveModelMixin,
     viewsets.GenericViewSet,
 ):
-    """Catálogo de informes, tarjetas, utilidades y procesos. Solo lectura."""
+    """Catálogo de informes, tarjetas, utilidades, procesos y funciones. Solo lectura."""
 
     serializer_class = GenSeguridadPermisoSerializer
-    queryset = GenSeguridadPermiso.objects.order_by('app', 'tipo', 'orden', 'id')
+    queryset = GenSeguridadPermiso.objects.select_related('aplicacion').order_by(
+        'aplicacion_id', 'tipo', 'orden', 'id',
+    )
 
     @extend_schema(
         summary='Permisos del usuario autenticado',
@@ -81,12 +85,13 @@ class GenSeguridadPermisoViewSet(
             'todos los modelos A y M con todo, `documentos` todos los tipos con todo y '
             '`permisos` todo el catálogo.\n'
             '- `modelos`: los modelos con al menos una acción, con `leer`, `crear`, '
-            '`editar` y `eliminar`. Los que todavía no validan permisos (documentos) '
-            'salen con todo.\n'
+            '`editar` y `eliminar`. `GenDocumento` sale siempre con todo: lo que manda '
+            'para él es `documentos`.\n'
             '- `documentos`: los tipos de documento con al menos una acción, con `leer`, '
-            '`crear`, `editar`, `eliminar`, `aprobar` y `anular`. **Todavía no se exigen**: '
-            'el front no debe ocultar nada con ellos.\n'
-            '- `permisos`: los informes, tarjetas, utilidades y procesos permitidos.'
+            '`crear`, `editar`, `eliminar`, `aprobar` y `anular`. La API los exige: uno '
+            'que no está, o una acción en false, responde 403.\n'
+            '- `permisos`: los informes, tarjetas, utilidades, procesos y funciones '
+            'permitidos. Las funciones (`F`) salen acá y no en `modelos`.'
         ),
         responses=_PermisosUsuarioRespuestaSerializer,
     )
@@ -100,13 +105,20 @@ class GenSeguridadPermisoViewSet(
     )
     @action(detail=False, methods=['get'], pagination_class=SeleccionarPaginacion)
     def seleccionar(self, request):
-        qs = GenSeguridadPermiso.objects.order_by('app', 'tipo', 'orden', 'id')
+        qs = GenSeguridadPermiso.objects.select_related('aplicacion').order_by(
+            'aplicacion_id', 'tipo', 'orden', 'id',
+        )
         search = request.query_params.get('search', '').strip()
         if search:
             qs = qs.filter(Q(nombre__icontains=search) | Q(codigo__icontains=search))
         app = request.query_params.get('app', '').strip()
         if app:
-            qs = qs.filter(app=app)
+            qs = qs.filter(aplicacion__codigo=app)
+        aplicacion_id = request.query_params.get('aplicacion_id', '').strip()
+        if aplicacion_id:
+            if not aplicacion_id.isdecimal():
+                raise ValidationError({'detail': '`aplicacion_id` debe ser un entero.'})
+            qs = qs.filter(aplicacion_id=aplicacion_id)
         tipos = [t.strip() for t in request.query_params.get('tipo', '').split(',') if t.strip()]
         if tipos:
             qs = qs.filter(tipo__in=tipos)

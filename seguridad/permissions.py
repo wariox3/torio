@@ -172,9 +172,6 @@ class _DjangoModelPermissionsConVer(DjangoModelPermissions):
     """
     DjangoModelPermissions no exige nada en GET por defecto; acá sí exige
     `view_<modelo>`, también para las `ACCIONES_LECTURA` aunque vayan por POST.
-
-    El modelo es el del queryset, salvo que el viewset declare `modelo_permiso`: un
-    detalle que se decide con el permiso de su padre.
     """
 
     perms_map = {
@@ -191,7 +188,7 @@ class _DjangoModelPermissionsConVer(DjangoModelPermissions):
             return True
 
         metodo = 'GET' if getattr(view, 'action', None) in ACCIONES_LECTURA else request.method
-        modelo = getattr(view, 'modelo_permiso', None) or self._queryset(view).model
+        modelo = self._queryset(view).model
         return request.user.has_perms(self.get_required_permissions(metodo, modelo))
 
 
@@ -224,12 +221,17 @@ class TienePermisoModelo(EsMiembroDelTenant):
 
 class TienePermisoSeguridad(permissions.BasePermission):
     """
-    Exige el informe, tarjeta, utilidad o proceso (`GenSeguridadPermiso`) que la vista
+    Exige el informe, tarjeta, utilidad, proceso o función (`GenSeguridadPermiso`) que la vista
     declare para la acción en `permisos_seguridad`::
 
         permisos_seguridad = {'resumen_negocio': ('general', 'T', 'resumen_negocio')}
 
-    Una acción que no está en el dict no exige nada acá. Va después de la membresía y
+    Si todo el viewset es de una función, la declara en `permiso_seguridad` y vale para
+    todas sus acciones, menos `seleccionar`::
+
+        permiso_seguridad = ('humano', 'F', 'programacion')
+
+    Una acción sin permiso declarado no exige nada acá. Va después de la membresía y
     la suscripción en `permission_classes`. Propietario, administrador y soporte lo
     tienen todo.
     """
@@ -237,7 +239,10 @@ class TienePermisoSeguridad(permissions.BasePermission):
     message = 'Sin permisos.'
 
     def has_permission(self, request, view):
-        permiso = getattr(view, 'permisos_seguridad', {}).get(getattr(view, 'action', None))
+        accion = getattr(view, 'action', None)
+        permiso = getattr(view, 'permisos_seguridad', {}).get(accion)
+        if permiso is None and accion not in ACCIONES_SIN_PERMISO_MODELO:
+            permiso = getattr(view, 'permiso_seguridad', None)
         if permiso is None or request.user.is_superuser:
             return True
 

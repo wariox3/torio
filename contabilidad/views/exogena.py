@@ -7,7 +7,7 @@ from rest_framework.response import Response
 
 from contabilidad.models import ConExogena, ConExogenaDetalle, ConExogenaFormato
 from contabilidad.serializers import ConExogenaDetalleSerializer, ConExogenaSerializer
-from seguridad.permissions import TienePermisoModelo
+from seguridad.permissions import EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad
 from utilidades.mixins import FiltrosDinamicosMixin
 
 
@@ -30,7 +30,8 @@ class ConExogenaViewSet(
     """
 
     serializer_class = ConExogenaSerializer
-    permission_classes = [TienePermisoModelo]
+    permission_classes = [EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad]
+    permiso_seguridad = ('contabilidad', 'F', 'exogena')
 
     def get_queryset(self):
         return ConExogena.objects.order_by('-anio')

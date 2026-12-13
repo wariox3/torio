@@ -166,7 +166,9 @@ def eliminar_imagenes_de(clase, objeto_id) -> None:
     from general.models import GenImagen
 
     imagenes = GenImagen.objects.filter(
-        modelo__app=clase._meta.app_label, modelo__clase=clase.__name__, objeto_id=str(objeto_id),
+        modelo__aplicacion__codigo=clase._meta.app_label,
+        modelo__clase=clase.__name__,
+        objeto_id=str(objeto_id),
     )
     for imagen_uuid in list(imagenes.values_list('uuid', flat=True)):
         _borrar_juego(imagen_uuid)
@@ -194,7 +196,7 @@ def anotar_imagen_principal(qs):
 
     clase = qs.model
     principal = GenImagen.objects.filter(
-        modelo__app=clase._meta.app_label,
+        modelo__aplicacion__codigo=clase._meta.app_label,
         modelo__clase=clase.__name__,
         objeto_id=Cast(OuterRef('pk'), CharField()),
         principal=True,
@@ -214,7 +216,7 @@ def uuid_principal(instancia):
     if not hasattr(instancia, 'imagen_principal_uuid'):
         clase = type(instancia)
         instancia.imagen_principal_uuid = GenImagen.objects.filter(
-            modelo__app=clase._meta.app_label,
+            modelo__aplicacion__codigo=clase._meta.app_label,
             modelo__clase=clase.__name__,
             objeto_id=str(instancia.pk),
             principal=True,

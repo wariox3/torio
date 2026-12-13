@@ -65,7 +65,7 @@ def _id_modelo(modelo_cls) -> int | None:
         from general.models import GenModelo
         try:
             _modelos_cache[clave] = GenModelo.objects.get(
-                app=modelo_cls._meta.app_label, clase=modelo_cls.__name__
+                aplicacion__codigo=modelo_cls._meta.app_label, clase=modelo_cls.__name__,
             ).pk
         except GenModelo.DoesNotExist:
             return None

@@ -26,7 +26,7 @@ from humano.servicios import (
     generar_plano,
     recalcular_entidades,
 )
-from seguridad.permissions import TienePermisoModelo
+from seguridad.permissions import EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad
 from utilidades.mixins import (
     ExportarExcelMixin,
     FiltrosDinamicosMixin,
@@ -62,7 +62,8 @@ class HumAporteViewSet(
     serializer_class = HumAporteSerializer
     serializer_class_exportar = HumAporteExportarSerializer
     serializer_class_importar = HumAporteImportarSerializer
-    permission_classes = [TienePermisoModelo]
+    permission_classes = [EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad]
+    permiso_seguridad = ('humano', 'F', 'aporte')
 
     def get_queryset(self):
         qs = HumAporte.objects.select_related(

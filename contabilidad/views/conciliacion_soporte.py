@@ -12,6 +12,7 @@ from contabilidad.serializers import (
     ConConciliacionSoporteImportarSerializer,
     ConConciliacionSoporteSerializer,
 )
+from seguridad.permissions import EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad
 from utilidades.mixins import ExportarExcelMixin, FiltrosDinamicosMixin, ImportarExcelMixin
 from utilidades.throttles import ImportarUsuarioTenantThrottle
 
@@ -40,6 +41,8 @@ class ConConciliacionSoporteViewSet(
 ):
     serializer_class = ConConciliacionSoporteSerializer
     serializer_class_exportar = ConConciliacionSoporteExportarSerializer
+    permission_classes = [EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad]
+    permiso_seguridad = ('contabilidad', 'F', 'conciliacion')
 
     def get_queryset(self):
         return ConConciliacionSoporte.objects.select_related(

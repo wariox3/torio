@@ -1,13 +1,14 @@
 {
   "model": "general.GenAplicacion",
   "data": [
-    {"id": 1, "nombre": "Venta"},
-    {"id": 2, "nombre": "Compra"},
-    {"id": 3, "nombre": "Tesoreria"},
-    {"id": 4, "nombre": "Cartera"},
-    {"id": 5, "nombre": "Inventario"},
-    {"id": 6, "nombre": "Humano"},
-    {"id": 7, "nombre": "Contabilidad"},
-    {"id": 8, "nombre": "Turno"}
+    {"id": 1, "codigo": "venta", "nombre": "Venta"},
+    {"id": 2, "codigo": "compra", "nombre": "Compra"},
+    {"id": 3, "codigo": "tesoreria", "nombre": "Tesoreria"},
+    {"id": 4, "codigo": "cartera", "nombre": "Cartera"},
+    {"id": 5, "codigo": "inventario", "nombre": "Inventario"},
+    {"id": 6, "codigo": "humano", "nombre": "Humano"},
+    {"id": 7, "codigo": "contabilidad", "nombre": "Contabilidad"},
+    {"id": 8, "codigo": "turno", "nombre": "Turno"},
+    {"id": 100, "codigo": "general", "nombre": "General"}
   ]
 }

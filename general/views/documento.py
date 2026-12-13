@@ -38,8 +38,15 @@ from general.servicios import contabilizar as contabilizar_servicio
 from general.servicios import documento as documento_servicio
 from general.servicios import documento_imprimir
 from general.servicios import factura_electronica as factura_electronica_servicio
+from general.servicios.seguridad import (
+    exigir_documento_tipo,
+    exigir_documentos,
+    filtrar_documentos,
+    tiene_permiso,
+    tipos_documento_permitidos,
+)
 from humano.servicios import nomina_electronica as nomina_electronica_servicio
-from seguridad.permissions import EsMiembroDelTenant, SuscripcionVigente
+from seguridad.permissions import EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad
 from utilidades.throttles import ImportarUsuarioTenantThrottle
 from utilidades.filtros import aplicar_filtros
 from utilidades.mixins import (
@@ -159,8 +166,15 @@ class GenDocumentoViewSet(
     serializer_class = GenDocumentoSerializer
     serializer_class_exportar = GenDocumentoExportarSerializer
     serializer_class_importar = GenDocumentoImportarSerializer
-    # Sin `TienePermisoModelo` por ahora (`GenModelo.CLASES_SIN_VALIDACION`).
-    permission_classes = [EsMiembroDelTenant, SuscripcionVigente]
+    # Sin `TienePermisoModelo`: el permiso es por tipo de documento (`docs/permisos.md`
+    # §10). Lo que se lee sale de `get_queryset`, ya filtrado; cada acción que escribe
+    # exige la suya con `exigir_documentos` o `exigir_documento_tipo`. Una acción nueva
+    # que no use `get_queryset` tiene que exigir la suya.
+    permission_classes = [EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad]
+    permisos_seguridad = {
+        'contabilizar': ('contabilidad', 'P', 'contabilizar'),
+        'descontabilizar': ('contabilidad', 'P', 'contabilizar'),
+    }
 
     def get_serializer_class(self):
         if self.action == 'create':
@@ -168,8 +182,11 @@ class GenDocumentoViewSet(
         return GenDocumentoSerializer
 
     def get_queryset(self):
-        select = GenDocumentoSerializer.select_related_lista
-        return GenDocumento.objects.select_related(*select)
+        return filtrar_documentos(self._documentos(), self.request.user)
+
+    @staticmethod
+    def _documentos():
+        return GenDocumento.objects.select_related(*GenDocumentoSerializer.select_related_lista)
 
     def get_serializer_exportar(self):
         """
@@ -198,8 +215,12 @@ class GenDocumentoViewSet(
         """
         origen = self.request.query_params if self.request.method == 'GET' else self.request.data
         valor = origen.get('documento_tipo_id')
+        # Solo `importar` crea; la plantilla no trae datos de nadie.
+        general = GenDocumentoImportarSerializer()
+        if self.action == 'importar':
+            general.tipos_permitidos = tipos_documento_permitidos(self.request.user, 'crear')
         if valor in (None, ''):
-            return GenDocumentoImportarSerializer()
+            return general
         try:
             documento_tipo = GenDocumentoTipo.objects.get(pk=int(valor))
         except (TypeError, ValueError):
@@ -208,7 +229,9 @@ class GenDocumentoViewSet(
             raise ValidationError({'detail': f'No existe el tipo de documento {valor}.'})
         clase = IMPORTAR_POR_CLASE.get(documento_tipo.documento_clase_id)
         if clase is None:
-            return GenDocumentoImportarSerializer()
+            return general
+        if self.action == 'importar':
+            exigir_documento_tipo(self.request.user, 'crear', documento_tipo.pk)
         return clase(documento_tipo)
 
     @extend_schema(
@@ -251,8 +274,22 @@ class GenDocumentoViewSet(
         serializer = self.get_serializer_exportar()
         return self.get_queryset().select_related(*serializer.select_related_excel)
 
+    def perform_create(self, serializer):
+        exigir_documento_tipo(
+            self.request.user, 'crear', serializer.validated_data['documento_tipo'].pk,
+        )
+        serializer.save()
+
+    def perform_update(self, serializer):
+        # Cambiarle el tipo es crear uno de ese otro tipo.
+        tipo = serializer.validated_data.get('documento_tipo')
+        if tipo is not None and tipo.pk != serializer.instance.documento_tipo_id:
+            exigir_documento_tipo(self.request.user, 'crear', tipo.pk)
+        serializer.save()
+
     def update(self, request, *args, **kwargs):
         instancia = self.get_object()
+        exigir_documento_tipo(request.user, 'editar', instancia.documento_tipo_id)
         if not instancia.es_mutable():
             raise ValidationError('El documento no es modificable.')
         return super().update(request, *args, **kwargs)
@@ -263,6 +300,7 @@ class GenDocumentoViewSet(
                 documento = GenDocumento.objects.select_for_update().get(pk=kwargs['pk'])
             except GenDocumento.DoesNotExist:
                 raise NotFound('Documento no encontrado.')
+            exigir_documento_tipo(request.user, 'eliminar', documento.documento_tipo_id)
             if not documento.es_mutable():
                 raise ValidationError('El documento no es modificable.')
             # Una nómina electrónica (desaprobada y sin enviar) suelta sus nóminas
@@ -353,6 +391,7 @@ class GenDocumentoViewSet(
                 'Solo se genera la nómina electrónica. Para las plantillas recurrentes use '
                 'documento/generar-recurrente/.'
             )})
+        exigir_documento_tipo(request.user, 'crear', nomina_electronica_servicio.DOCUMENTO_TIPO_NOMINA_ELECTRONICA)
         try:
             generados = nomina_electronica_servicio.generar(anio, mes)
         except nomina_electronica_servicio.NominaElectronicaError as e:
@@ -381,6 +420,7 @@ class GenDocumentoViewSet(
             raise ValidationError({'detail': 'Los campos documento_tipo, anio y mes son requeridos.'})
         if str(documento_tipo) != str(nomina_electronica_servicio.DOCUMENTO_TIPO_NOMINA_ELECTRONICA):
             raise ValidationError({'detail': 'Solo se desgenera la nómina electrónica.'})
+        exigir_documento_tipo(request.user, 'eliminar', nomina_electronica_servicio.DOCUMENTO_TIPO_NOMINA_ELECTRONICA)
         try:
             resultado = nomina_electronica_servicio.desgenerar(anio, mes)
         except nomina_electronica_servicio.NominaElectronicaError as e:
@@ -421,6 +461,10 @@ class GenDocumentoViewSet(
         serializer.is_valid(raise_exception=True)
         datos = serializer.validated_data
         tipo_origen = datos.get('documento_tipo_origen')
+        exigir_documento_tipo(request.user, 'crear', datos['documento_tipo_destino'].pk)
+        if tipo_origen:
+            exigir_documento_tipo(request.user, 'leer', tipo_origen.pk)
+        exigir_documentos(request.user, 'leer', datos.get('documento_ids') or [])
         generados = documento_servicio.generar_recurrente(
             documento_tipo_destino_id=datos['documento_tipo_destino'].pk,
             anio=datos['anio'],
@@ -456,7 +500,9 @@ class GenDocumentoViewSet(
             except ValueError:
                 raise ValidationError({'detail': f'El parámetro {parametro} debe ser un número entero.'})
 
-        qs = GenDocumento.objects.select_related('documento_tipo', 'resolucion').filter(
+        qs = filtrar_documentos(GenDocumento.objects.all(), request.user).select_related(
+            'documento_tipo', 'resolucion',
+        ).filter(
             contacto_id=parametros['contacto_id'],
             documento_tipo__documento_clase_id=parametros['documento_clase_id'],
             estado_aprobado=True,
@@ -490,6 +536,7 @@ class GenDocumentoViewSet(
     def aprobar(self, request):
         serializer = DocumentoAccionRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        exigir_documentos(request.user, 'aprobar', [serializer.validated_data['id']])
         documento = documento_servicio.aprobar(serializer.validated_data['id'])
         salida = GenDocumentoSerializer(documento)
         return Response(salida.data, status=status.HTTP_200_OK)
@@ -499,6 +546,7 @@ class GenDocumentoViewSet(
     def desaprobar(self, request):
         serializer = DocumentoAccionRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        exigir_documentos(request.user, 'anular', [serializer.validated_data['id']])
         documento = documento_servicio.desaprobar(serializer.validated_data['id'])
         salida = GenDocumentoSerializer(documento)
         return Response(salida.data, status=status.HTTP_200_OK)
@@ -524,6 +572,7 @@ class GenDocumentoViewSet(
     def anular(self, request):
         serializer = DocumentoAccionRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        exigir_documentos(request.user, 'anular', [serializer.validated_data['id']])
         documento = documento_servicio.anular(serializer.validated_data['id'])
         salida = GenDocumentoSerializer(documento)
         return Response(salida.data, status=status.HTTP_200_OK)
@@ -555,6 +604,7 @@ class GenDocumentoViewSet(
     def actualizar_electronico(self, request):
         serializer = DocumentoActualizarElectronicoRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        exigir_documentos(request.user, 'editar', [serializer.validated_data['id']])
         datos = dict(serializer.validated_data)
         documento_id = datos.pop('id')
         if not datos:
@@ -564,7 +614,7 @@ class GenDocumentoViewSet(
                 status=status.HTTP_400_BAD_REQUEST,
             )
         documento = documento_servicio.actualizar_electronico(documento_id, datos)
-        salida = GenDocumentoSerializer(self.get_queryset().get(pk=documento.pk))
+        salida = GenDocumentoSerializer(self._documentos().get(pk=documento.pk))
         return Response(salida.data, status=status.HTTP_200_OK)
 
     @extend_schema(
@@ -597,6 +647,12 @@ class GenDocumentoViewSet(
         serializer.is_valid(raise_exception=True)
         datos = dict(serializer.validated_data)
         documento_id = datos.pop('id')
+        # También quien contabiliza: corrige lo contable sin poder editar el documento.
+        if not (
+            request.user.is_superuser
+            or tiene_permiso(request.user.pk, 'contabilidad', 'P', 'contabilizar')
+        ):
+            exigir_documentos(request.user, 'editar', [documento_id])
         if 'sede' not in datos and not datos.get('detalles'):
             return Response(
                 {'detail': 'Debe enviar sede o detalles.'},
@@ -609,7 +665,7 @@ class GenDocumentoViewSet(
                 {'detail': str(e), 'errores': e.errores},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        salida = GenDocumentoSerializer(self.get_queryset().get(pk=documento.pk))
+        salida = GenDocumentoSerializer(self._documentos().get(pk=documento.pk))
         return Response(salida.data, status=status.HTTP_200_OK)
 
     @extend_schema(
@@ -634,6 +690,7 @@ class GenDocumentoViewSet(
     def cargar_activo(self, request):
         serializer = DocumentoAccionRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        exigir_documentos(request.user, 'editar', [serializer.validated_data['id']])
         documento = depreciacion_servicio.cargar_activos(serializer.validated_data['id'])
         salida = GenDocumentoSerializer(documento)
         return Response(salida.data, status=status.HTTP_200_OK)
@@ -694,6 +751,7 @@ class GenDocumentoViewSet(
     def emitir(self, request):
         serializer = DocumentoIdsRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        exigir_documentos(request.user, 'aprobar', serializer.validated_data['ids'])
         try:
             datos = factura_electronica_servicio.emitir(serializer.validated_data['ids'])
         except factura_electronica_servicio.ErrorFacturaElectronica as e:
@@ -720,6 +778,7 @@ class GenDocumentoViewSet(
     def notificar(self, request):
         serializer = DocumentoIdsRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        exigir_documentos(request.user, 'aprobar', serializer.validated_data['ids'])
         try:
             notificados = factura_electronica_servicio.notificar(serializer.validated_data['ids'])
         except factura_electronica_servicio.ErrorFacturaElectronica as e:
@@ -740,6 +799,7 @@ class GenDocumentoViewSet(
     def electronico_log(self, request):
         serializer = DocumentoAccionRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        exigir_documentos(request.user, 'leer', [serializer.validated_data['id']])
         try:
             log = factura_electronica_servicio.electronico_log(serializer.validated_data['id'])
         except factura_electronica_servicio.ErrorFacturaElectronica as e:
@@ -763,6 +823,7 @@ class GenDocumentoViewSet(
     def electronico_xml(self, request):
         serializer = DocumentoAccionRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        exigir_documentos(request.user, 'leer', [serializer.validated_data['id']])
         try:
             contenido, nombre = factura_electronica_servicio.electronico_xml(
                 serializer.validated_data['id'],
@@ -791,6 +852,7 @@ class GenDocumentoViewSet(
     def electronico_evento_radian(self, request):
         serializer = DocumentoAccionRequestSerializer(data=request.query_params)
         serializer.is_valid(raise_exception=True)
+        exigir_documentos(request.user, 'leer', [serializer.validated_data['id']])
         try:
             datos = factura_electronica_servicio.electronico_evento_radian(serializer.validated_data['id'])
         except factura_electronica_servicio.ErrorFacturaElectronica as e:
@@ -822,6 +884,7 @@ class GenDocumentoViewSet(
     )
     @action(detail=False, methods=['get'], url_path='analitica-horas')
     def analitica_horas(self, request):
+        exigir_documento_tipo(request.user, 'leer', 35)
         # Recuerda: en el modelo `horas` = planeado y `horas_programadas` = ejecutado.
         # Validación de parámetros inline.
         fecha_desde = None

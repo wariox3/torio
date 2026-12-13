@@ -7,13 +7,21 @@ class GenSeguridadGrupoModeloSerializer(serializers.ModelSerializer):
     # Config consumida por FiltrosDinamicosMixin
     campos_filtrables = {
         'id', 'grupo_id', 'modelo_id', 'leer', 'crear', 'editar', 'eliminar',
-        'modelo__app', 'modelo__nombre', 'modelo__tipo',
+        'modelo__aplicacion_id', 'modelo__aplicacion__codigo', 'modelo__nombre', 'modelo__tipo',
     }
-    select_related_lista = ('grupo', 'modelo')
-    ordenamiento_default_lista = ('grupo__nombre', 'modelo__app', 'modelo__nombre', 'id')
+    select_related_lista = ('grupo', 'modelo__aplicacion')
+    ordenamiento_default_lista = ('grupo__nombre', 'modelo__aplicacion_id', 'modelo__nombre', 'id')
 
     grupo_nombre = serializers.CharField(source='grupo.nombre', read_only=True, allow_null=True)
-    modelo_app = serializers.CharField(source='modelo.app', read_only=True, allow_null=True)
+    modelo_app = serializers.CharField(
+        source='modelo.aplicacion.codigo', read_only=True, allow_null=True,
+    )
+    modelo_aplicacion_id = serializers.IntegerField(
+        source='modelo.aplicacion_id', read_only=True, allow_null=True,
+    )
+    modelo_aplicacion_nombre = serializers.CharField(
+        source='modelo.aplicacion.nombre', read_only=True, allow_null=True,
+    )
     modelo_nombre = serializers.CharField(source='modelo.nombre', read_only=True, allow_null=True)
     modelo_tipo = serializers.CharField(source='modelo.tipo', read_only=True, allow_null=True)
 
@@ -25,6 +33,8 @@ class GenSeguridadGrupoModeloSerializer(serializers.ModelSerializer):
             'grupo_nombre',
             'modelo',
             'modelo_app',
+            'modelo_aplicacion_id',
+            'modelo_aplicacion_nombre',
             'modelo_nombre',
             'modelo_tipo',
             'leer',

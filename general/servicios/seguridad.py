@@ -20,9 +20,12 @@ from pathlib import Path
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import BigIntegerField, Case, CharField, Exists, F, OuterRef, Q, Value, When
+from django.db.models.functions import Cast
+from rest_framework.exceptions import PermissionDenied
 
 from general.models import (
+    GenDocumento,
     GenDocumentoTipo,
     GenModelo,
     GenSeguridadGrupoDocumento,
@@ -52,6 +55,29 @@ ACCIONES = tuple(PREFIJOS)
 ACCIONES_DOCUMENTO = (*ACCIONES, 'aprobar', 'anular')
 
 
+# Las funciones (`docs/arquitectura_funcional.md`): clase del modelo -> su permiso. No se
+# permiten por modelo: quien tiene el permiso hace todo en sus rutas.
+FUNCIONES = {
+    'HumProgramacion': ('humano', 'F', 'programacion'),
+    'HumAporte': ('humano', 'F', 'aporte'),
+    'HumLiquidacion': ('humano', 'F', 'liquidacion'),
+    'ConConciliacion': ('contabilidad', 'F', 'conciliacion'),
+    'ConExogena': ('contabilidad', 'F', 'exogena'),
+}
+
+
+def _permisos_seguridad(usuario_id):
+    """Los `GenSeguridadPermiso` del usuario, por él o por sus grupos."""
+    return GenSeguridadPermiso.objects.filter(
+        Q(pk__in=GenSeguridadUsuarioPermiso.objects.filter(
+            usuario_id=usuario_id, permitir=True,
+        ).values('permiso_id'))
+        | Q(pk__in=GenSeguridadGrupoPermiso.objects.filter(
+            grupo__usuarios__usuario_id=usuario_id, permitir=True,
+        ).values('permiso_id')),
+    )
+
+
 def permisos_usuario(usuario_id):
     """
     Lo que el usuario puede hacer en el contenedor, como `app.accion_modelo`: los
@@ -59,7 +85,7 @@ def permisos_usuario(usuario_id):
 
     Se suman sus modelos y los de sus grupos; un `False` no quita lo que otra fila dé.
     """
-    campos = ('modelo__app', 'modelo__clase', *ACCIONES)
+    campos = ('modelo__aplicacion__codigo', 'modelo__clase', *ACCIONES)
     propios = GenSeguridadUsuarioModelo.objects.filter(
         usuario_id=usuario_id,
     ).values_list(*campos).order_by()
@@ -76,18 +102,110 @@ def permisos_usuario(usuario_id):
 
 def tiene_permiso(usuario_id, app, tipo, codigo):
     """
-    ¿El usuario tiene el informe, tarjeta, utilidad o proceso (`GenSeguridadPermiso`)?
+    ¿El usuario tiene el informe, tarjeta, utilidad, proceso o función (`GenSeguridadPermiso`)?
 
     Lo da su propia fila o la de alguno de sus grupos, con `permitir`. Quien tiene todo
     (propietario, administrador, soporte) no pasa por acá. Un permiso que no está en el
     catálogo del contenedor no lo tiene nadie más.
     """
-    filtro = {'permiso__app': app, 'permiso__tipo': tipo, 'permiso__codigo': codigo, 'permitir': True}
+    filtro = {
+        'permiso__aplicacion__codigo': app,
+        'permiso__tipo': tipo,
+        'permiso__codigo': codigo,
+        'permitir': True,
+    }
     return (
         GenSeguridadUsuarioPermiso.objects.filter(usuario_id=usuario_id, **filtro).exists()
         or GenSeguridadGrupoPermiso.objects.filter(
             grupo__usuarios__usuario_id=usuario_id, **filtro,
         ).exists()
+    )
+
+
+def _tipos_documento(usuario, accion):
+    """Los `GenDocumentoTipo` sobre los que el usuario tiene `accion`, por él o por sus grupos."""
+    return GenDocumentoTipo.objects.filter(
+        Q(pk__in=GenSeguridadUsuarioDocumento.objects.filter(
+            usuario_id=usuario.pk, **{accion: True},
+        ).values('documento_tipo_id'))
+        | Q(pk__in=GenSeguridadGrupoDocumento.objects.filter(
+            grupo__usuarios__usuario_id=usuario.pk, **{accion: True},
+        ).values('documento_tipo_id')),
+    ).order_by()
+
+
+def tipos_documento_permitidos(usuario, accion):
+    """
+    Los ids de tipo de documento sobre los que el usuario tiene `accion`
+    (`ACCIONES_DOCUMENTO`), o `None` si los tiene todos (propietario, administrador,
+    soporte).
+    """
+    if usuario.is_superuser:
+        return None
+    return frozenset(_tipos_documento(usuario, accion).values_list('pk', flat=True))
+
+
+def filtrar_documentos(queryset, usuario, campo='documento_tipo_id'):
+    """
+    Deja en `queryset` solo lo de los documentos que el usuario puede leer. `campo` es
+    el camino al tipo: `documento__documento_tipo_id` en sus detalles o sus pagos.
+    """
+    if usuario.is_superuser:
+        return queryset
+    return queryset.filter(**{f'{campo}__in': _tipos_documento(usuario, 'leer').values('pk')})
+
+
+def exigir_documento_tipo(usuario, accion, *tipo_ids):
+    """`PermissionDenied` (403) si al usuario le falta `accion` sobre alguno de los tipos."""
+    permitidos = tipos_documento_permitidos(usuario, accion)
+    if permitidos is None:
+        return
+    negados = set(tipo_ids) - permitidos
+    if negados:
+        nombres = GenDocumentoTipo.objects.filter(pk__in=negados).order_by('pk').values_list('nombre', flat=True)
+        raise PermissionDenied(f'No tienes permiso para {accion} documentos de tipo: {", ".join(nombres)}.')
+
+
+def exigir_documentos(usuario, accion, documento_ids):
+    """
+    Como `exigir_documento_tipo`, con el tipo que cada documento tiene guardado. Uno no
+    permitido rechaza el lote entero. Los que no existen los reporta quien los procesa.
+    """
+    if usuario.is_superuser:
+        return
+    exigir_documento_tipo(
+        usuario, accion,
+        *GenDocumento.objects.filter(pk__in=documento_ids)
+        .order_by().values_list('documento_tipo_id', flat=True).distinct(),
+    )
+
+
+def es_documento(modelo):
+    """¿Este `GenModelo` es `GenDocumento`? Sus adjuntos e imágenes siguen su permiso."""
+    return (modelo.app, modelo.clase) == ('general', 'GenDocumento')
+
+
+def filtrar_adjuntos(queryset, usuario):
+    """
+    Quita de `queryset` (`GenArchivo`, `GenImagen`) lo de los documentos que el usuario no
+    puede leer. Lo de los demás modelos queda igual.
+    """
+    if usuario.is_superuser:
+        return queryset
+    # `objeto_id` es texto y en otros modelos puede no ser un número: el `Case` evita
+    # convertirlo en las filas que no son de un documento.
+    return queryset.annotate(
+        _documento_id=Cast(
+            Case(
+                When(modelo__aplicacion__codigo='general', modelo__clase='GenDocumento', then=F('objeto_id')),
+                default=Value(None),
+                output_field=CharField(),
+            ),
+            BigIntegerField(),
+        ),
+    ).filter(
+        Q(_documento_id__isnull=True)
+        | Exists(filtrar_documentos(GenDocumento.objects.filter(pk=OuterRef('_documento_id')), usuario)),
     )
 
 
@@ -109,14 +227,15 @@ def permisos_del_usuario(usuario_id, todo=False):
     - `modelos`: cada modelo A o M con sus cuatro acciones, sumadas las filas del
       usuario y de sus grupos. Un modelo sin ninguna acción no sale. Los de
       `GenModelo.CLASES_SIN_VALIDACION` salen con todo, porque su vista no lo exige.
-    - `documentos`: cada tipo de documento con sus seis acciones, sumadas igual. Todavía
-      nada las exige: son las que tendrá cuando los documentos validen permisos.
-    - `permisos`: los informes, tarjetas, utilidades y procesos permitidos.
+    - `documentos`: cada tipo de documento con sus seis acciones, sumadas igual.
+    - `permisos`: los informes, tarjetas, utilidades, procesos y funciones permitidos.
 
     Con `todo` (propietario, administrador, soporte) salen todos los modelos y tipos de
     documento con todo, y todo el catálogo.
     """
-    con_permiso = GenModelo.objects.filter(tipo__in=GenModelo.TIPOS_CON_PERMISO)
+    con_permiso = GenModelo.objects.filter(
+        tipo__in=GenModelo.TIPOS_CON_PERMISO,
+    ).exclude(clase__in=FUNCIONES)
     todas = dict.fromkeys(ACCIONES, True)
 
     if todo:
@@ -129,10 +248,12 @@ def permisos_del_usuario(usuario_id, todo=False):
     else:
         campos = ('modelo_id', *ACCIONES)
         filas = [
-            *GenSeguridadUsuarioModelo.objects.filter(usuario_id=usuario_id).values_list(*campos),
+            *GenSeguridadUsuarioModelo.objects.filter(
+                usuario_id=usuario_id,
+            ).exclude(modelo__clase__in=FUNCIONES).values_list(*campos),
             *GenSeguridadGrupoModelo.objects.filter(
                 grupo__usuarios__usuario_id=usuario_id,
-            ).values_list(*campos),
+            ).exclude(modelo__clase__in=FUNCIONES).values_list(*campos),
         ]
         modelos = _sumar_acciones(filas, ACCIONES)
         for modelo_id in con_permiso.filter(
@@ -149,12 +270,7 @@ def permisos_del_usuario(usuario_id, todo=False):
             ],
             ACCIONES_DOCUMENTO,
         )
-        permisos = GenSeguridadPermiso.objects.filter(
-            Q(genseguridadusuariopermiso__usuario_id=usuario_id,
-              genseguridadusuariopermiso__permitir=True)
-            | Q(genseguridadgrupopermiso__grupo__usuarios__usuario_id=usuario_id,
-                genseguridadgrupopermiso__permitir=True),
-        ).distinct()
+        permisos = _permisos_seguridad(usuario_id)
 
     tipos = GenDocumentoTipo.objects.select_related('aplicacion').in_bulk(documentos)
     clases = dict(GenModelo.objects.filter(pk__in=modelos).values_list('pk', 'clase'))
@@ -178,7 +294,9 @@ def permisos_del_usuario(usuario_id, todo=False):
         ],
         'permisos': [
             {'permiso_id': p.pk, 'app': p.app, 'tipo': p.tipo, 'codigo': p.codigo}
-            for p in permisos.order_by('app', 'tipo', 'orden', 'id')
+            for p in permisos.select_related('aplicacion').order_by(
+                'aplicacion_id', 'tipo', 'orden', 'id',
+            )
         ],
     }
 
@@ -202,7 +320,7 @@ def _permisos_por_aplicacion():
 def asignar_permisos_iniciales(usuario_id, aplicacion_ids):
     """Los permisos con los que arranca un invitado, según sus aplicaciones."""
     _asignar_modelos(usuario_id, aplicacion_ids)
-    _asignar_documentos(usuario_id, aplicacion_ids)
+    asignar_permisos_documento(usuario_id, aplicacion_ids)
     _asignar_permisos(usuario_id, aplicacion_ids)
 
 
@@ -241,7 +359,7 @@ def _acciones_de_plantilla(filas, aplicacion_ids, campo_id, nombres):
     )
 
 
-def _asignar_documentos(usuario_id, aplicacion_ids):
+def asignar_permisos_documento(usuario_id, aplicacion_ids):
     """
     Crea los `GenSeguridadUsuarioDocumento` del usuario según sus aplicaciones, con las
     mismas reglas que `_asignar_modelos`.

@@ -32,9 +32,6 @@
   { "aplicacion_id": 6, "modelo_id": 40026, "leer": true, "crear": true, "editar": true, "eliminar": true },
   { "aplicacion_id": 6, "modelo_id": 40025, "leer": true, "crear": true, "editar": true, "eliminar": true },
   { "aplicacion_id": 6, "modelo_id": 40027, "leer": true, "crear": true, "editar": true, "eliminar": true },
-  { "aplicacion_id": 6, "modelo_id": 40029, "leer": true, "crear": true, "editar": true, "eliminar": true },
-  { "aplicacion_id": 6, "modelo_id": 40028, "leer": true, "crear": true, "editar": true, "eliminar": true },
-  { "aplicacion_id": 6, "modelo_id": 40024, "leer": true, "crear": true, "editar": true, "eliminar": true },
 
   { "aplicacion_id": 7, "modelo_id": 10001, "leer": true, "crear": true, "editar": true, "eliminar": true },
   { "aplicacion_id": 7, "modelo_id": 20002, "leer": true, "crear": true, "editar": true, "eliminar": true },
@@ -42,8 +39,6 @@
   { "aplicacion_id": 7, "modelo_id": 20011, "leer": true, "crear": true, "editar": true, "eliminar": true },
   { "aplicacion_id": 7, "modelo_id": 20010, "leer": true, "crear": true, "editar": true, "eliminar": true },
   { "aplicacion_id": 7, "modelo_id": 20012, "leer": true, "crear": true, "editar": true, "eliminar": true },
-  { "aplicacion_id": 7, "modelo_id": 20013, "leer": true, "crear": true, "editar": true, "eliminar": true },
-  { "aplicacion_id": 7, "modelo_id": 20020, "leer": true, "crear": true, "editar": true, "eliminar": true },
 
   { "aplicacion_id": 8, "modelo_id": 30002, "leer": true, "crear": true, "editar": true, "eliminar": true },
   { "aplicacion_id": 8, "modelo_id": 30003, "leer": true, "crear": true, "editar": true, "eliminar": true },

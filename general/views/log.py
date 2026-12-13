@@ -17,7 +17,7 @@ _LISTAR_PARAMS = [
 @extend_schema(tags=['Log'])
 class GenLogViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
     serializer_class = GenLogSerializer
-    queryset = GenLog.objects.select_related('accion', 'modelo').order_by('-fecha')
+    queryset = GenLog.objects.select_related('accion', 'modelo__aplicacion').order_by('-fecha')
 
     @extend_schema(parameters=_LISTAR_PARAMS)
     def list(self, request, *args, **kwargs):

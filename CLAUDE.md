@@ -67,10 +67,14 @@ own tables — `GenSeguridadUsuarioModelo` plus the `GenSeguridadGrupoModelo` of
 `GenSeguridadUsuarioGrupo` (`general/servicios/seguridad.py::permisos_usuario`) — as
 leer/crear/editar/eliminar per `GenModelo`. Documents go per `GenDocumentoTipo` instead, with two
 more actions (aprobar, anular): `GenSeguridadUsuarioDocumento`/`GenSeguridadGrupoDocumento`,
-assigned but **not enforced yet** (`docs/permisos.md` §10). **Not** django-tenant-users'
+enforced in the views with `filtrar_documentos` (reads) and `exigir_documentos`/
+`exigir_documento_tipo` (writes) from that same module — a new document action must call
+one of them (`docs/permisos.md` §10). **Not** django-tenant-users'
 `UserTenantPermissions` (still created, empty, only for library compatibility), nor
-`auth.Group`/`auth.Permission` (the product groups were removed on 2026-12-02). A viewset whose model isn't in `GenModelo`
-can declare `modelo_permiso`. Reports, cards, utilities and processes use the catalog
+`auth.Group`/`auth.Permission` (the product groups were removed on 2026-12-02). The five
+*functions* (programación, aporte, liquidación, conciliación, exógena; `GenModelo` type `F`)
+are not permitted per model: their `GenSeguridadPermiso` type `F` opens every action of
+their viewsets and their details (`permiso_seguridad = (app, 'F', codigo)`). Reports, cards, utilities and processes use the catalog
 `GenSeguridadPermiso` (yes/no) through `TienePermisoSeguridad` and the view's
 `permisos_seguridad = {action: (app, tipo, codigo)}`; today every home card. In the
 public schema the library behaviour is untouched (`EsStaff`, `createsuperuser`). Permissions **add up**, never

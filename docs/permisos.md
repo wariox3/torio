@@ -41,8 +41,8 @@ public.seg_usuario_cliente                 (usuario + contenedor)
 | `seg_usuario_cliente.soporte` | Staff de la plataforma dando soporte. **También basta para tener todos los permisos** (`has_perm`, pendientes, `is_superuser` de la API), pero no cuenta en `es_superusuario`: no modifica ni elimina el contenedor. |
 | `gen_seguridad_usuario_modelo` | Lo que el usuario puede hacer sobre un modelo. |
 | `gen_seguridad_grupo`, `gen_seguridad_grupo_modelo`, `gen_seguridad_usuario_grupo` | Los grupos de la empresa, lo que permiten sobre cada modelo y quién está en ellos. |
-| `gen_seguridad_usuario_documento`, `gen_seguridad_grupo_documento` | Lo que se puede hacer sobre los documentos de un tipo. Todavía nada los exige (sección 10). |
-| `gen_seguridad_permiso` y `gen_seguridad_*_permiso` | Informes, tarjetas, utilidades y procesos (sí/no). Todavía nada los consulta. |
+| `gen_seguridad_usuario_documento`, `gen_seguridad_grupo_documento` | Lo que se puede hacer sobre los documentos de un tipo (sección 10). |
+| `gen_seguridad_permiso` y `gen_seguridad_*_permiso` | Informes, tarjetas, utilidades, procesos y funciones (sí/no). |
 
 `UserTenantPermissions` se sigue creando en cada schema (`add_user`, `crear_contenedor`),
 **vacío**, solo porque la librería lo espera. Nada lo lee para autorizar dentro de un
@@ -60,11 +60,13 @@ usuario inactivo                         → ningún permiso
 ```
 
 - Los permisos **se suman, nunca se restan**: un `false` no quita lo que dé otra fila.
-- El modelo es el de `GenModelo` (`app` + `clase`). Sobre uno que no esté ahí, `has_perm`
+- El modelo es el de `GenModelo` (`aplicacion.codigo` + `clase`). Sobre uno que no esté ahí, `has_perm`
   solo le responde que sí a quien tiene todo.
-- El permiso es por modelo, no por tipo de documento. Por eso `GenDocumento` todavía **no
-  valida permisos** (`GenModelo.CLASES_SIN_VALIDACION`): cualquier miembro usa cualquier
-  documento, sea factura, compra o nómina. Sus permisos van por tipo (sección 10).
+- `GenDocumento` no usa el permiso por modelo (`GenModelo.CLASES_SIN_VALIDACION`): factura,
+  compra y nómina son el mismo modelo, así que se permite por tipo de documento (sección 10).
+- Las **funciones** (programación, aporte, liquidación, conciliación, exógena) no se permiten
+  por modelo (`GenModelo` tipo `F`): tienen su permiso en `GenSeguridadPermiso` (sección 5) y
+  no salen en `modelos`.
 - El menú y los pendientes salen de las aplicaciones (sección 7).
 
 ### En el público
@@ -107,9 +109,6 @@ volver a leer el usuario (`SegUsuario.objects.get(pk=...)`).
 | `PUT`, `PATCH` | `editar` | `change_<modelo>` |
 | `DELETE` | `eliminar` | `delete_<modelo>` |
 
-Un viewset puede decidirse con el permiso de otro modelo declarando `modelo_permiso`
-(`ConExogenaDetalle` usa el de `ConExogena`).
-
 Excepción: las acciones de `ACCIONES_LECTURA` (`lista` de `FiltrosDinamicosMixin` y `excel`
 de `ExportarExcelMixin`) van por `POST` porque el cuerpo lleva los filtros, pero exigen
 `view_<modelo>`.
@@ -122,7 +121,7 @@ Los catálogos configurables de nómina (conceptos, conceptos de nómina, config
 aportes y de provisiones) llevan `EscribeSuperusuario`: los lee cualquier miembro y los
 escribe quien tiene todo.
 
-### Informes, tarjetas, utilidades y procesos
+### Informes, tarjetas, utilidades, procesos y funciones
 
 `TienePermisoSeguridad` exige un permiso del catálogo `GenSeguridadPermiso` a las acciones
 que la vista declare en `permisos_seguridad` (`{acción: (app, tipo, código)}`). Lo da la
@@ -130,6 +129,11 @@ fila propia del usuario (`gen_seguridad_usuario_permiso`) o la de alguno de sus 
 (`gen_seguridad_grupo_permiso`), con `permitir`; propietario, administrador y soporte lo
 tienen todo. Sin él responde 403 con `detail: "Sin permisos."`. Hoy lo usan todas las tarjetas de
 inicio (`<app>/views/tarjeta.py`), con su permiso en `general/catalogos/23_seguridad_permiso.json`.
+
+Una **función** (tipo `F`) declara `permiso_seguridad = (app, 'F', código)` para el viewset
+entero, y también en los de sus detalles: con el permiso se hace todo en esas rutas y sin él
+nada, salvo `seleccionar`. `GET /general/modelo/<id>/permiso/` responde las cuatro acciones
+según ese permiso.
 
 Las vistas que se quedan con los permisos por defecto (`EsMiembroDelTenant` +
 `SuscripcionVigente`) **no miran permisos**: cualquier miembro del contenedor las usa. Ver
@@ -208,28 +212,66 @@ fila del usuario y las de sus grupos, con seis acciones:
 | Acción | Qué cubre |
 |---|---|
 | `leer` | Lista, consulta, Excel, imprimir, XML |
-| `crear` | Crear, importar, generar |
-| `editar` | Encabezado, detalles y pagos |
-| `eliminar` | Borrar |
+| `crear` | Crear, importar, generar y cambiarle el tipo a uno |
+| `editar` | Encabezado, detalles, pagos, adjuntos e imágenes |
+| `eliminar` | Borrar y desgenerar |
 | `aprobar` | Aprobar, emitir y notificar |
-| `anular` | Anular y desaprobar |
+| `anular` | Anular y desaprobar el documento, y anular un pago |
 
 Contabilizar y descontabilizar van aparte, en `contabilidad.P.contabilizar` (24002): lo
 hace el contador sobre todos los tipos.
 
 `GenDocumentoTipo.aplicacion` (FK a `GenAplicacion`) dice de qué aplicación es cada tipo,
 para agruparlos en pantalla. `GenAplicacion` es el espejo de `CtnAplicacion` en el
-contenedor, con los mismos ids: una aplicación nueva va en los dos catálogos
+contenedor, con los mismos ids más General (100). También apuntan a ella `GenModelo` y
+`GenSeguridadPermiso`; su `codigo` es la etiqueta de la app de Django con la que se arman
+los permisos de `has_perm`. Una aplicación nueva va en los dos catálogos
 (`contenedor/catalogos/` y `general/catalogos/00_aplicacion.json`). Es una sola por tipo; la plantilla de invitados puede
 dar un tipo con más de una (contrato y pedido de servicio son de venta y también los recibe
 Turno).
 
-**Entrega 1 (hecha):** tablas, API, plantilla de invitados
-(`seguridad_usuario_documento.json`) y la lista `documentos` de
-`GET /general/seguridad-permiso/usuario/`. **Nada se exige todavía**, para poder asignar
-los permisos de los miembros actuales antes; el front no debe ocultar nada con esa lista.
+### Cómo se exige
 
-**Entrega 2 (pendiente):** exigirlos. Al leer se filtra el queryset por tipo; al actuar se
-valida el tipo real del documento, y un lote con uno no permitido se rechaza entero.
-Detalles, pagos y adjuntos siguen a su documento. Lo que genera otro proceso (nómina, POS,
-recepción de compras) conserva su propio permiso.
+Todo está en `general/servicios/seguridad.py` y se llama desde las vistas, no desde los
+servicios: los mismos servicios los usan procesos con su propio permiso (nómina, recepción
+de compras, emisión por módulo) y tareas sin usuario.
+
+- **Leer** filtra (`filtrar_documentos`): lista, Excel, impresión, detalles, pagos, errores
+  de emisión, adjuntos e imágenes solo traen lo de los tipos permitidos. Un documento que
+  no se puede leer responde 404.
+- **Lo demás** exige (`exigir_documentos`, `exigir_documento_tipo`) con el tipo que el
+  documento tiene guardado, y responde 403 diciendo los tipos que faltan. En un lote, uno
+  no permitido lo rechaza entero.
+- **`actualizar-contabilidad`** lo hace quien puede editar el tipo o quien puede
+  contabilizar.
+- **Al importar**, el tipo va en cada fila del Excel: la que no se puede crear sale como
+  error de esa fila.
+
+Los informes no miran estos permisos: cada uno tiene el suyo (`GenSeguridadPermiso`).
+
+### Leer lo de otra aplicación
+
+La plantilla de invitados (`seguridad_usuario_documento.json`) da todas las acciones sobre
+los tipos de la aplicación, y solo `leer` sobre los que necesita de otras:
+
+| Aplicación | Lee además | Para qué |
+|---|---|---|
+| Cartera | Los tipos con `cobrar` | Cruzarlos en el pago |
+| Tesorería | Los tipos con `pagar`, nóminas incluidas | Cruzarlos en el egreso |
+| Contabilidad | Los tipos con `contabilidad`, nóminas incluidas | Verlos para contabilizarlos |
+
+### Miembros anteriores
+
+`asignar_permisos_documento` copia la plantilla a los miembros que no tienen ningún permiso
+por documento, según sus aplicaciones, y a los de Contabilidad les da
+`contabilidad.P.contabilizar`. Sin `--aplicar` solo muestra qué haría. Hay que correrlo al
+desplegar, después de `migrate` y `cargar_datos_tenant`: hasta entonces esos miembros no ven
+documentos.
+
+## 11. Pasar los miembros a las funciones
+
+Antes, las funciones se permitían por modelo. `asignar_permisos_funcion` pasa al permiso de
+función a los usuarios y grupos que tenían las cuatro acciones sobre su modelo, y borra esa
+fila, que ya no cuenta. Quien tenía solo algunas queda sin la función y sale en el listado:
+dársela le daría más de lo que tenía, y eso lo decide el propietario. Sin `--aplicar` solo
+muestra qué haría. Va después de `migrate` y `cargar_datos_tenant`.

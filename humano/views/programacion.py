@@ -29,7 +29,7 @@ from humano.servicios import (
     generar_programacion,
 )
 from humano.tasks import correo_nomina, notificar_nomina
-from seguridad.permissions import TienePermisoModelo
+from seguridad.permissions import EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad
 from utilidades.mixins import (
     ExportarExcelMixin,
     FiltrosDinamicosMixin,
@@ -89,7 +89,8 @@ class HumProgramacionViewSet(
     serializer_class = HumProgramacionSerializer
     serializer_class_exportar = HumProgramacionExportarSerializer
     serializer_class_importar = HumProgramacionImportarSerializer
-    permission_classes = [TienePermisoModelo]
+    permission_classes = [EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad]
+    permiso_seguridad = ('humano', 'F', 'programacion')
 
     def get_queryset(self):
         qs = HumProgramacion.objects.select_related(

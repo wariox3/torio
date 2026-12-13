@@ -72,6 +72,8 @@ class GenDocumentoImportarSerializer(serializers.Serializer):
         ('documento_referencia.id', 'Documento referencia'),
     )
     campos_requeridos = {'documento_tipo.id', 'fecha'}
+    # Los tipos que puede crear quien importa; la vista lo pone. None: todos.
+    tipos_permitidos = None
 
     LIMITE_ERRORES = 100
     BATCH_BULK_CREATE = 500
@@ -125,6 +127,8 @@ class GenDocumentoImportarSerializer(serializers.Serializer):
                 documento_tipo = mapa_documento_tipo.get(dt_id)
                 if documento_tipo is None:
                     raise ValueError(f'Tipo de documento con id={dt_id} no existe')
+                if self.tipos_permitidos is not None and dt_id not in self.tipos_permitidos:
+                    raise ValueError(f'No tienes permiso para crear documentos de tipo: {documento_tipo.nombre}.')
 
                 contacto = self._fk_opcional(datos.get('contacto.id'), mapa_contacto, 'Contacto')
                 plazo_pago = self._fk_opcional(datos.get('plazo_pago.id'), mapa_plazo_pago, 'Plazo pago')

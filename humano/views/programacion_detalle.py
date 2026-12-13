@@ -19,6 +19,7 @@ from humano.serializers import (
     HumProgramacionDetalleSerializer,
 )
 from humano.serializers.programacion_detalle_importar_horas import CAMPOS_HORAS
+from seguridad.permissions import EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad
 from utilidades.mixins import (
     ExportarExcelMixin,
     FiltrosDinamicosMixin,
@@ -61,6 +62,8 @@ class HumProgramacionDetalleViewSet(
 ):
     serializer_class = HumProgramacionDetalleSerializer
     serializer_class_exportar = HumProgramacionDetalleExportarSerializer
+    permission_classes = [EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad]
+    permiso_seguridad = ('humano', 'F', 'programacion')
 
     def get_queryset(self):
         return HumProgramacionDetalle.objects.select_related(

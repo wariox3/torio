@@ -20,6 +20,7 @@ from general.servicios import (
     crear_detalle,
     sincronizar_impuestos,
 )
+from general.servicios.seguridad import exigir_documento_tipo, filtrar_documentos
 from general.servicios.documento_lote import ajustar_lotes, lotes_pendientes, sincronizar_lotes
 from turno.models import TurProgramacion
 from utilidades.filtros import aplicar_filtros, aplicar_ordenamientos
@@ -85,6 +86,7 @@ class GenDocumentoDetalleViewSet(
         qs = GenDocumentoDetalle.objects.select_related(
             *GenDocumentoDetalleSerializer.select_related_lista
         ).prefetch_related(*GenDocumentoDetalleSerializer.prefetch_related_lista)
+        qs = filtrar_documentos(qs, self.request.user, 'documento__documento_tipo_id')
         documento_id = self.request.query_params.get('documento_id')
         if documento_id:
             qs = qs.filter(documento_id=documento_id)
@@ -95,11 +97,15 @@ class GenDocumentoDetalleViewSet(
         return super().list(request, *args, **kwargs)
 
     def _bloquear_documento(self, documento_id):
-        """Bloquea un documento por su PK (FOR UPDATE) y valida que sea modificable."""
+        """
+        Bloquea un documento por su PK (FOR UPDATE) y valida que el usuario pueda
+        editarlo y que sea modificable.
+        """
         try:
             documento = GenDocumento.objects.select_for_update().get(pk=documento_id)
         except GenDocumento.DoesNotExist:
             raise NotFound('Documento no encontrado.')
+        exigir_documento_tipo(self.request.user, 'editar', documento.documento_tipo_id)
         if not documento.es_mutable():
             raise ValidationError('El documento no es modificable.')
         return documento
@@ -136,6 +142,8 @@ class GenDocumentoDetalleViewSet(
             serializer = self.get_serializer(detalle, data=request.data, partial=True)
             serializer.is_valid(raise_exception=True)
             datos = dict(serializer.validated_data)
+            if datos.get('documento'):
+                exigir_documento_tipo(request.user, 'editar', datos['documento'].documento_tipo_id)
             impuestos = datos.pop('impuestos_ids', None)
             lotes = datos.pop('documentos_detalles_lotes_documento_detalle_rel', None)
             item_id_anterior, cantidad_anterior = detalle.item_id, detalle.cantidad
@@ -218,6 +226,9 @@ class GenDocumentoDetalleViewSet(
             documento = GenDocumento.objects.select_related('documento_tipo').get(pk=pk)
         except GenDocumento.DoesNotExist:
             raise NotFound('Documento no encontrado.')
+        exigir_documento_tipo(
+            self.request.user, 'editar' if exigir_mutable else 'leer', documento.documento_tipo_id,
+        )
         if exigir_mutable and not documento.es_mutable():
             raise ValidationError('El documento no es modificable.')
         return documento
@@ -277,7 +288,10 @@ class GenDocumentoDetalleViewSet(
         ordenamientos = request.data.get('ordenamientos') or []
 
         qs = (
-            GenDocumentoDetalle.objects.filter(pendiente__gt=0)
+            filtrar_documentos(
+                GenDocumentoDetalle.objects.filter(pendiente__gt=0),
+                request.user, 'documento__documento_tipo_id',
+            )
             .select_related(*serializer_cls.select_related_lista)
             .prefetch_related(*serializer_cls.prefetch_related_lista)
         )
@@ -317,6 +331,7 @@ class GenDocumentoDetalleViewSet(
         serializer.is_valid(raise_exception=True)
         anio = serializer.validated_data['anio']
         mes = serializer.validated_data['mes']
+        exigir_documento_tipo(request.user, 'editar', DOCUMENTO_TIPO_REGENERAR_HORAS)
 
         with transaction.atomic():
             agregados = {

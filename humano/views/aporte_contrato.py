@@ -5,6 +5,7 @@ from rest_framework.response import Response
 from humano.models import HumAporteContrato
 from humano.serializers import HumAporteContratoExportarSerializer, HumAporteContratoSerializer
 from humano.servicios import AporteError, eliminar_contrato_aporte
+from seguridad.permissions import EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad
 from utilidades.mixins import ExportarExcelMixin, FiltrosDinamicosMixin
 
 
@@ -19,6 +20,8 @@ class HumAporteContratoViewSet(
 ):
     serializer_class = HumAporteContratoSerializer
     serializer_class_exportar = HumAporteContratoExportarSerializer
+    permission_classes = [EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad]
+    permiso_seguridad = ('humano', 'F', 'aporte')
 
     def get_queryset(self):
         return HumAporteContrato.objects.select_related(

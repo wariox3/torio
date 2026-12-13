@@ -7,6 +7,7 @@ from humano.models import HumLiquidacionAdicional
 from humano.serializers import HumLiquidacionAdicionalSerializer
 from humano.serializers.liquidacion import MENSAJE_LIQUIDACION_CERRADA
 from humano.servicios import actualizar_totales
+from seguridad.permissions import EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad
 from utilidades.mixins import FiltrosDinamicosMixin
 
 
@@ -20,6 +21,8 @@ class HumLiquidacionAdicionalViewSet(
     viewsets.GenericViewSet,
 ):
     serializer_class = HumLiquidacionAdicionalSerializer
+    permission_classes = [EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad]
+    permiso_seguridad = ('humano', 'F', 'liquidacion')
 
     def get_queryset(self):
         return HumLiquidacionAdicional.objects.select_related(

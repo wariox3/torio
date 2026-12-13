@@ -7,7 +7,7 @@ from general.servicios.archivo import validar_archivo, validar_objeto
 class GenArchivoSerializer(serializers.ModelSerializer):
     archivo_tipo_codigo = serializers.CharField(source='archivo_tipo.codigo', read_only=True)
     archivo_tipo_nombre = serializers.CharField(source='archivo_tipo.nombre', read_only=True)
-    modelo_app = serializers.CharField(source='modelo.app', read_only=True)
+    modelo_app = serializers.CharField(source='modelo.aplicacion.codigo', read_only=True)
     modelo_clase = serializers.CharField(source='modelo.clase', read_only=True)
 
     class Meta:

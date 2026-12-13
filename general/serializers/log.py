@@ -6,7 +6,7 @@ from general.models import GenLog
 class GenLogSerializer(serializers.ModelSerializer):
     accion_codigo = serializers.CharField(source='accion.codigo', read_only=True)
     accion_nombre = serializers.CharField(source='accion.nombre', read_only=True)
-    modelo_app = serializers.CharField(source='modelo.app', read_only=True)
+    modelo_app = serializers.CharField(source='modelo.aplicacion.codigo', read_only=True)
     modelo_clase = serializers.CharField(source='modelo.clase', read_only=True)
     modelo_nombre = serializers.CharField(source='modelo.nombre', read_only=True)
 

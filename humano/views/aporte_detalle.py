@@ -3,6 +3,7 @@ from rest_framework import mixins, viewsets
 
 from humano.models import HumAporteDetalle
 from humano.serializers import HumAporteDetalleExportarSerializer, HumAporteDetalleSerializer
+from seguridad.permissions import EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad
 from utilidades.mixins import ExportarExcelMixin, FiltrosDinamicosMixin
 
 
@@ -16,6 +17,8 @@ class HumAporteDetalleViewSet(
 ):
     serializer_class = HumAporteDetalleSerializer
     serializer_class_exportar = HumAporteDetalleExportarSerializer
+    permission_classes = [EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad]
+    permiso_seguridad = ('humano', 'F', 'aporte')
 
     def get_queryset(self):
         return HumAporteDetalle.objects.select_related(

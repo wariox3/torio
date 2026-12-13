@@ -23,7 +23,7 @@ from humano.servicios import (
     generar_liquidacion,
     liquidar,
 )
-from seguridad.permissions import TienePermisoModelo
+from seguridad.permissions import EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad
 from utilidades.mixins import (
     ExportarExcelMixin,
     FiltrosDinamicosMixin,
@@ -60,7 +60,8 @@ class HumLiquidacionViewSet(
     serializer_class = HumLiquidacionSerializer
     serializer_class_exportar = HumLiquidacionExportarSerializer
     serializer_class_importar = HumLiquidacionImportarSerializer
-    permission_classes = [TienePermisoModelo]
+    permission_classes = [EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad]
+    permiso_seguridad = ('humano', 'F', 'liquidacion')
 
     def get_queryset(self):
         qs = HumLiquidacion.objects.select_related(

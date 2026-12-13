@@ -3,6 +3,7 @@ from rest_framework import mixins, viewsets
 
 from general.models import GenDocumentoElectronicoError
 from general.serializers import GenDocumentoElectronicoErrorSerializer
+from general.servicios.seguridad import filtrar_documentos
 from utilidades.mixins import FiltrosDinamicosMixin
 
 
@@ -19,4 +20,9 @@ class GenDocumentoElectronicoErrorViewSet(
     """
 
     serializer_class = GenDocumentoElectronicoErrorSerializer
-    queryset = GenDocumentoElectronicoError.objects.all()
+
+    def get_queryset(self):
+        return filtrar_documentos(
+            GenDocumentoElectronicoError.objects.all(),
+            self.request.user, 'documento__documento_tipo_id',
+        )
