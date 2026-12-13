@@ -1,9 +1,6 @@
-from datetime import datetime
-from decimal import Decimal
-
 from django.db import transaction
-from django.db.models import CharField, Sum
-from django.db.models.functions import Cast, TruncMonth
+from django.db.models import CharField
+from django.db.models.functions import Cast
 from django.http import HttpResponse
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view, inline_serializer
@@ -27,7 +24,6 @@ from general.serializers import (
     GenDocumentoConImpuestosSerializer,
     GenDocumentoCrearSerializer,
     GenDocumentoExportarSerializer,
-    GenDocumentoGenerarRecurrenteSerializer,
     GenDocumentoImportarSerializer,
     GenDocumentoReferenciaSeleccionarSerializer,
     GenDocumentoSerializer,
@@ -45,6 +41,7 @@ from general.servicios.seguridad import (
     tiene_permiso,
     tipos_documento_permitidos,
 )
+from general.views.proceso import PERMISO_ANALITICA_HORAS, AnaliticaHorasMixin, GenerarRecurrenteMixin
 from humano.servicios import nomina_electronica as nomina_electronica_servicio
 from seguridad.permissions import EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad
 from utilidades.throttles import ImportarUsuarioTenantThrottle
@@ -153,6 +150,10 @@ _EXCEL_REQUEST = inline_serializer('DocumentoExcelRequest', {
 @extend_schema(tags=['Documento'])
 @extend_schema_view(excel=extend_schema(request=_EXCEL_REQUEST))
 class GenDocumentoViewSet(
+    # Son de otros módulos (`/venta/proceso/`, `/compra/proceso/`, `/turno/tarjeta/`): acá se
+    # conserva la ruta anterior, con los mismos permisos, mientras el front se cambia.
+    GenerarRecurrenteMixin,
+    AnaliticaHorasMixin,
     FiltrosDinamicosMixin,
     ExportarExcelMixin,
     ImportarExcelMixin,
@@ -174,6 +175,7 @@ class GenDocumentoViewSet(
     permisos_seguridad = {
         'contabilizar': ('contabilidad', 'P', 'contabilizar'),
         'descontabilizar': ('contabilidad', 'P', 'contabilizar'),
+        'analitica_horas': PERMISO_ANALITICA_HORAS,
     }
 
     def get_serializer_class(self):
@@ -426,54 +428,6 @@ class GenDocumentoViewSet(
         except nomina_electronica_servicio.NominaElectronicaError as e:
             raise ValidationError({'detail': e.detail})
         return Response(resultado)
-
-    @extend_schema(
-        summary='Generar documentos desde plantillas recurrentes',
-        description=(
-            'Genera un documento nuevo del `documento_tipo_destino` indicado desde cada '
-            'plantilla recurrente, para el periodo `anio`/`mes`.\n\n'
-            'Las plantillas se eligen con `documento_tipo_origen` (todas las de ese '
-            'tipo), con `documento_ids`, o con los dos a la vez, donde los ids acotan '
-            'la selección del tipo. Hay que mandar al menos uno de los dos.\n\n'
-            '- **16 y 32** (factura de venta y de compra recurrente): se copian enteras '
-            'con sus detalles e impuestos. Se emiten **con fecha de hoy** y vencen a los '
-            'días del plazo de pago del origen.\n'
-            '- **34** (contrato de servicio): los detalles se recortan a la ventana del '
-            'periodo y se les recalculan horas, diurnas, nocturnas y días contra el '
-            'calendario real con sus festivos.\n\n'
-            '`validar_fechas` es requerido. Con `true` solo se toman las plantillas con '
-            'fecha hasta el último día del periodo, y cada una que genera avanza su fecha '
-            'al primer día del mes siguiente: volver a generar el mismo periodo no la toma '
-            'otra vez. Con `false` se generan todas las plantillas seleccionadas sin mirar '
-            'su fecha, y la fecha no se mueve; el contrato igual se recorta al periodo.\n\n'
-            'El documento nuevo nace sin numerar y sin aprobar, y no apunta a la '
-            'plantilla: ni `documento_referencia` en el encabezado ni '
-            '`documento_detalle_afectado` en los detalles. Es una sola transacción: '
-            'si un documento falla, no se crea ninguno.\n\n'
-            'Responde `{"generados": <n>}` con la cantidad creada.'
-        ),
-        request=GenDocumentoGenerarRecurrenteSerializer,
-        responses=OpenApiTypes.OBJECT,
-    )
-    @action(detail=False, methods=['post'], url_path='generar-recurrente')
-    def generar_recurrente(self, request):
-        serializer = GenDocumentoGenerarRecurrenteSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        datos = serializer.validated_data
-        tipo_origen = datos.get('documento_tipo_origen')
-        exigir_documento_tipo(request.user, 'crear', datos['documento_tipo_destino'].pk)
-        if tipo_origen:
-            exigir_documento_tipo(request.user, 'leer', tipo_origen.pk)
-        exigir_documentos(request.user, 'leer', datos.get('documento_ids') or [])
-        generados = documento_servicio.generar_recurrente(
-            documento_tipo_destino_id=datos['documento_tipo_destino'].pk,
-            anio=datos['anio'],
-            mes=datos['mes'],
-            validar_fechas=datos['validar_fechas'],
-            documento_ids=datos.get('documento_ids'),
-            documento_tipo_origen_id=tipo_origen.pk if tipo_origen else None,
-        )
-        return Response({'generados': len(generados)}, status=status.HTTP_201_CREATED)
 
     @extend_schema(
         summary='Documentos que puede referenciar una nota',
@@ -874,98 +828,3 @@ class GenDocumentoViewSet(
         response = HttpResponse(contenido, content_type='application/zip')
         response['Content-Disposition'] = f'attachment; filename="{nombre}"'
         return response
-
-    @extend_schema(
-        parameters=[
-            OpenApiParameter('fecha_desde', OpenApiTypes.DATE, description='Fecha desde (AAAA-MM-DD)'),
-            OpenApiParameter('fecha_hasta', OpenApiTypes.DATE, description='Fecha hasta (AAAA-MM-DD)'),
-        ],
-        responses=OpenApiTypes.OBJECT,
-    )
-    @action(detail=False, methods=['get'], url_path='analitica-horas')
-    def analitica_horas(self, request):
-        exigir_documento_tipo(request.user, 'leer', 35)
-        # Recuerda: en el modelo `horas` = planeado y `horas_programadas` = ejecutado.
-        # Validación de parámetros inline.
-        fecha_desde = None
-        fecha_hasta = None
-        valor = request.query_params.get('fecha_desde')
-        if valor:
-            try:
-                fecha_desde = datetime.strptime(valor.strip(), '%Y-%m-%d').date()
-            except ValueError:
-                raise ValidationError({'fecha_desde': 'Formato inválido, use AAAA-MM-DD.'})
-        valor = request.query_params.get('fecha_hasta')
-        if valor:
-            try:
-                fecha_hasta = datetime.strptime(valor.strip(), '%Y-%m-%d').date()
-            except ValueError:
-                raise ValidationError({'fecha_hasta': 'Formato inválido, use AAAA-MM-DD.'})
-        if fecha_desde and fecha_hasta and fecha_desde > fecha_hasta:
-            raise ValidationError({'fecha_desde': 'No puede ser mayor que fecha_hasta.'})
-
-        # Solo documentos tipo 35 y válidos (aprobados y no anulados).
-        qs = GenDocumento.objects.filter(
-            documento_tipo_id=35, estado_aprobado=True, estado_anulado=False
-        )
-        if fecha_desde:
-            qs = qs.filter(fecha__gte=fecha_desde)
-        if fecha_hasta:
-            qs = qs.filter(fecha__lte=fecha_hasta)
-
-        # Una sola query: suma por mes en la BD.
-        filas = (
-            qs.annotate(periodo=TruncMonth('fecha'))
-            .values('periodo')
-            .annotate(
-                planeadas=Sum('horas'),
-                ejecutadas=Sum('horas_programadas'),
-                planeadas_diurnas=Sum('horas_diurnas'),
-                ejecutadas_diurnas=Sum('horas_diurnas_programadas'),
-                planeadas_nocturnas=Sum('horas_nocturnas'),
-                ejecutadas_nocturnas=Sum('horas_nocturnas_programadas'),
-            )
-            .order_by('periodo')
-        )
-
-        cero = Decimal('0')
-
-        def cumplimiento(ejecutadas, planeadas):
-            if not planeadas:
-                return None
-            return round(float(ejecutadas / planeadas * 100), 1)
-
-        serie = []
-        tot_plan = tot_ejec = cero
-        tot_plan_diu = tot_ejec_diu = cero
-        tot_plan_noc = tot_ejec_noc = cero
-        for fila in filas:
-            planeadas = fila['planeadas'] or cero
-            ejecutadas = fila['ejecutadas'] or cero
-            tot_plan += planeadas
-            tot_ejec += ejecutadas
-            tot_plan_diu += fila['planeadas_diurnas'] or cero
-            tot_ejec_diu += fila['ejecutadas_diurnas'] or cero
-            tot_plan_noc += fila['planeadas_nocturnas'] or cero
-            tot_ejec_noc += fila['ejecutadas_nocturnas'] or cero
-            serie.append({
-                'periodo': fila['periodo'].strftime('%Y-%m'),
-                'planeadas': planeadas,
-                'ejecutadas': ejecutadas,
-                'cumplimiento': cumplimiento(ejecutadas, planeadas),
-            })
-
-        resumen = {
-            'horas_planeadas': tot_plan,
-            'horas_ejecutadas': tot_ejec,
-            'cumplimiento': cumplimiento(tot_ejec, tot_plan),
-            'desviacion': tot_ejec - tot_plan,
-            'diurnas': {'planeadas': tot_plan_diu, 'ejecutadas': tot_ejec_diu},
-            'nocturnas': {'planeadas': tot_plan_noc, 'ejecutadas': tot_ejec_noc},
-        }
-
-        return Response({
-            'resumen': resumen,
-            'serie': serie,
-            'agrupado_por': 'mes',
-        })

@@ -1,7 +1,7 @@
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import mixins, viewsets
 
-from seguridad.permissions import TienePermisoModelo
+from seguridad.permissions import EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad
 from turno.models import TurSoporte
 from turno.serializers import (
     TurSoporteExportarSerializer,
@@ -36,7 +36,8 @@ class TurSoporteViewSet(
     serializer_class = TurSoporteSerializer
     serializer_class_exportar = TurSoporteExportarSerializer
     serializer_class_importar = TurSoporteImportarSerializer
-    permission_classes = [TienePermisoModelo]
+    permission_classes = [EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad]
+    permiso_seguridad = ('turno', 'F', 'soporte')
 
     def get_queryset(self):
         qs = TurSoporte.objects.select_related(

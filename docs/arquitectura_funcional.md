@@ -27,25 +27,25 @@ Los permisos están en `docs/permisos.md`.
 
 | Aplicación | Administradores | Funciones | Documentos |
 |---|---|---|---|
-| **Venta** | Caja | – | Factura electrónica, recurrente y POS, notas, cuenta de cobro, pedido, remisión, contrato y pedido de servicio |
+| **Venta** | Caja | Turno de caja | Factura electrónica, recurrente y POS, notas, cuenta de cobro, pedido, remisión, contrato y pedido de servicio |
 | **Compra** | – | – | Compra, recurrente, notas, documento soporte y su ajuste |
 | **Cartera** | – | – | Pago, saldo inicial por cobrar |
 | **Tesorería** | – | – | Egreso, saldo inicial por pagar |
 | **Inventario** | Almacén | – | Entrada, salida, traslado |
 | **Humano** | Contrato, cargo, grupo, sucursal, crédito, adicional, novedad | Programación, aporte, liquidación | Nómina, nómina electrónica, prima, cesantía, interés de cesantía, liquidación, seguridad social |
 | **Contabilidad** | Cuenta, centro de costo, periodo, activo | Conciliación, exógena | Asiento, depreciación, cierre |
-| **Turno** | Programador, puesto, turno, secuencia, prototipo, simulación | – | Usa contrato y pedido de servicio, que son de Venta |
+| **Turno** | Programador, puesto, turno, secuencia, prototipo | Programación, soporte | Usa contrato y pedido de servicio, que son de Venta |
 
 | Aplicación | Procesos | Utilidades | Informes | Tarjetas |
 |---|---|---|---|---|
-| **Venta** | Regenerar afectado | Emitir electrónico | Ventas por ítem, pendiente por facturar | Resumen |
-| **Compra** | Regenerar afectado | Emitir electrónico, recepción electrónica | – | Resumen |
+| **Venta** | Regenerar afectado, generar recurrentes | Emitir electrónico | Ventas por ítem, pendiente por facturar | Resumen |
+| **Compra** | Regenerar afectado, generar recurrentes | Emitir electrónico, recepción electrónica | – | Resumen |
 | **Cartera** | Validar cartera | – | Cuentas por cobrar, cartera al corte | Resumen |
 | **Tesorería** | Validar cartera | – | Cuentas por pagar, cartera al corte | Resumen |
-| **Inventario** | – | – | Existencias, por almacén, por lote, valorizado, historial | – |
+| **Inventario** | – | Corregir fechas de lote | Existencias, por almacén, por lote, valorizado, historial | – |
 | **Humano** | – | Emitir electrónico | Nóminas, detalle de nómina, nómina electrónica | Contratos |
-| **Contabilidad** | Validar depreciación, contabilizar | – | Movimientos, balances, auxiliares, bases, certificado de retención, estados financieros | Estado de resultados, pendiente por contabilizar |
-| **Turno** | – | – | – | – |
+| **Contabilidad** | Validar depreciación, contabilizar | Saldos iniciales | Movimientos, balances, auxiliares, bases, certificado de retención, estados financieros | Estado de resultados, pendiente por contabilizar |
+| **Turno** | Regenerar horas | – | – | Analítica de horas |
 
 **General** no se asigna a nadie: es la base común. Tiene los administradores que usan todas
 (contacto, ítem, precio, asesor, cuenta bancaria, sede, resolución, forma de pago,
@@ -61,6 +61,9 @@ tarjeta Resumen negocio.
 | `hum_liquidacion` | Humano | 45003 `liquidacion` | Reliquidar, generar, aprobar | Liquidación |
 | `con_conciliacion` | Contabilidad | 25001 `conciliacion` | Cargar los movimientos, cruzarlos con el extracto, desconciliar | – |
 | `con_exogena` | Contabilidad | 25002 `exogena` | Cargar los formatos del año | – |
+| `ven_turno` | Venta | 65001 `turno` | Abrir y cerrar el turno de caja, ver el arqueo | – |
+| `tur_programacion` | Turno | 35001 `programacion` | Programar, simular, eliminar | – |
+| `tur_soporte` | Turno | 35002 `soporte` | El soporte de horas y sus detalles | – |
 
 Quien tiene el permiso hace todo en sus rutas, incluidos sus detalles: ver, crear, generar,
 aprobar, eliminar. Sin él no ve nada; solo queda abierto `seleccionar/`, que llena los
@@ -76,32 +79,24 @@ selectores de otros formularios.
    Compra y Humano.
 4. **Contabilidad recibe de las demás**: convierte los documentos en movimientos contables.
 
-## 5. Lo que todavía no cumple
+La **configuración** de la base común la lee cualquier miembro y la cambia solo quien tiene
+todo (`EscribeSuperusuario`): la empresa y su logotipo, la facturación electrónica (emisor,
+software y certificado), los tipos de documento, los impuestos y las plantillas de arranque.
 
-Revisión de todas las rutas del contenedor, 2026-12-13. La columna «Propuesta» está sin
-decidir.
+## 5. Rutas que no están en su módulo
 
-| Qué | Hoy | Propuesta |
+Las rutas del contenedor se revisaron el 2026-12-13 y lo que no cumplía ya tiene su
+componente. Estas se conservan mientras el front se cambia; hacen lo mismo y piden el mismo
+permiso que la nueva (`general/views/proceso.py`):
+
+| Ruta anterior | Ruta nueva | Permiso |
 |---|---|---|
-| Turno de caja (`venta/turno`) | Movimiento, permiso por modelo | Función de Venta |
-| Programación de turnos (`turno/programacion`) y su simulación | Movimiento y administrador | Función de Turno |
-| Soporte de turnos (`turno/soporte`) | Movimiento; su detalle no pide permiso | Función de Turno |
-| Regenerar horas (`documento-detalle/regenerar-horas`) | Pide editar pedidos de servicio | Proceso de Turno |
-| Analítica de horas (`documento/analitica-horas`) | Pide leer pedidos de servicio | Tarjeta de Turno |
-| Movimiento contable (`contabilidad/movimiento`) | Movimiento; ya existe el informe Movimientos | Dejar el informe, y `eliminar-masivo` como utilidad |
-| Generar recurrentes (`documento/generar-recurrente`) | Pide crear el tipo de destino | Proceso de Venta y de Compra |
-| Corregir fechas de lote (`inventario/existencia-lote`) | No pide permiso | Utilidad de Inventario |
-| Inconsistencias (`contabilidad/inconsistencia`) | No pide permiso | Parte del administrador Periodo |
-| Cuentas por concepto (`humano/concepto-cuenta`), detalle de precio (`general/precio-detalle`) | No piden permiso para escribir | La de configuración de nómina; la del administrador Precio |
+| `POST /general/documento/generar-recurrente/` | `/venta/proceso/generar-recurrente/` y `/compra/proceso/generar-recurrente/` | 64002 y 74002, según el tipo de destino |
+| `POST /general/documento-detalle/regenerar-horas/` | `/turno/proceso/regenerar-horas/` | 34001 |
+| `GET /general/documento/analitica-horas/` | `/turno/tarjeta/analitica-horas/` | 32001 |
 
-Y en la base común, configuración que **cualquier miembro puede cambiar** porque no pide
-ningún permiso. Propuesta: que la cambie solo quien tiene todo (`EscribeSuperusuario`), como
-la configuración de nómina.
+`/contabilidad/movimiento/` no cambia de ruta: consultarlo y exportarlo es el informe
+Movimientos; importar y `eliminar-masivo` son la utilidad Saldos iniciales (23001).
 
-| Qué | Ruta |
-|---|---|
-| Emisor, software y certificado de facturación electrónica | `general/electronico` |
-| Configuración de la empresa y logotipo | `general/configuracion` |
-| Tipos de documento (cuentas, resolución) | `general/documento-tipo` |
-| Cuentas de los impuestos | `general/impuesto` |
-| Carga de plantillas | `general/plantilla` |
+Generar recurrentes ya no pide permiso sobre los tipos de documento, pero la plantilla y el
+destino tienen que ser del mismo módulo.

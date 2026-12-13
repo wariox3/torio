@@ -50,7 +50,7 @@
     {"id": 20009, "aplicacion_id": 7,   "clase": "ConMetodoDepreciacion",     "nombre": "Método depreciación",     "tabla": "con_metodo_depreciacion",     "tipo": "C"},
     {"id": 20010, "aplicacion_id": 7,   "clase": "ConPeriodo",                "nombre": "Periodo",                 "tabla": "con_periodo",                 "tipo": "A"},
     {"id": 20011, "aplicacion_id": 7,   "clase": "ConActivo",                 "nombre": "Activo",                  "tabla": "con_activo",                  "tipo": "A"},
-    {"id": 20012, "aplicacion_id": 7,   "clase": "ConMovimiento",             "nombre": "Movimiento",              "tabla": "con_movimiento",              "tipo": "M"},
+    {"id": 20012, "aplicacion_id": 7,   "clase": "ConMovimiento",             "nombre": "Movimiento",              "tabla": "con_movimiento",              "tipo": "D"},
     {"id": 20013, "aplicacion_id": 7,   "clase": "ConConciliacion",           "nombre": "Conciliación",            "tabla": "con_conciliacion",            "tipo": "F"},
     {"id": 20014, "aplicacion_id": 7,   "clase": "ConConciliacionDetalle",    "nombre": "Conciliación detalle",    "tabla": "con_conciliacion_detalle",    "tipo": "D"},
     {"id": 20015, "aplicacion_id": 7,   "clase": "ConConciliacionSoporte",    "nombre": "Conciliación soporte",    "tabla": "con_conciliacion_soporte",    "tipo": "D"},
@@ -65,10 +65,10 @@
     {"id": 30002, "aplicacion_id": 8,   "clase": "TurPuesto",                 "nombre": "Puesto",                  "tabla": "tur_puesto",                  "tipo": "A"},
     {"id": 30003, "aplicacion_id": 8,   "clase": "TurTurno",                  "nombre": "Turno",                   "tabla": "tur_turno",                   "tipo": "A"},
     {"id": 30004, "aplicacion_id": 8,   "clase": "TurSecuencia",              "nombre": "Secuencia",               "tabla": "tur_secuencia",               "tipo": "A"},
-    {"id": 30005, "aplicacion_id": 8,   "clase": "TurProgramacion",           "nombre": "Programación",            "tabla": "tur_programacion",            "tipo": "M"},
-    {"id": 30006, "aplicacion_id": 8,   "clase": "TurProgramacionSimulacion", "nombre": "Programación simulación", "tabla": "tur_programacion_simulacion", "tipo": "A"},
+    {"id": 30005, "aplicacion_id": 8,   "clase": "TurProgramacion",           "nombre": "Programación",            "tabla": "tur_programacion",            "tipo": "F"},
+    {"id": 30006, "aplicacion_id": 8,   "clase": "TurProgramacionSimulacion", "nombre": "Programación simulación", "tabla": "tur_programacion_simulacion", "tipo": "D"},
     {"id": 30007, "aplicacion_id": 8,   "clase": "TurPrototipo",              "nombre": "Prototipo",               "tabla": "tur_prototipo",               "tipo": "A"},
-    {"id": 30008, "aplicacion_id": 8,   "clase": "TurSoporte",                "nombre": "Soporte",                 "tabla": "tur_soporte",                 "tipo": "M"},
+    {"id": 30008, "aplicacion_id": 8,   "clase": "TurSoporte",                "nombre": "Soporte",                 "tabla": "tur_soporte",                 "tipo": "F"},
     {"id": 30009, "aplicacion_id": 8,   "clase": "TurSoporteDetalle",         "nombre": "Soporte detalle",         "tabla": "tur_soporte_detalle",         "tipo": "D"},
 
     {"id": 40001, "aplicacion_id": 6,   "clase": "HumConceptoTipo",           "nombre": "Concepto tipo",           "tabla": "hum_concepto_tipo",           "tipo": "C"},
@@ -109,7 +109,7 @@
     {"id": 50001, "aplicacion_id": 5,   "clase": "InvAlmacen",                "nombre": "Almacén",                 "tabla": "inv_almacen",                 "tipo": "A"},
 
     {"id": 60001, "aplicacion_id": 1,   "clase": "VenCaja",                   "nombre": "Caja",                    "tabla": "ven_caja",                    "tipo": "A"},
-    {"id": 60002, "aplicacion_id": 1,   "clase": "VenTurno",                  "nombre": "Turno",                   "tabla": "ven_turno",                   "tipo": "M"},
+    {"id": 60002, "aplicacion_id": 1,   "clase": "VenTurno",                  "nombre": "Turno",                   "tabla": "ven_turno",                   "tipo": "F"},
     {"id": 60003, "aplicacion_id": 1,   "clase": "VenTurnoDetalle",           "nombre": "Turno detalle",           "tabla": "ven_turno_detalle",           "tipo": "D"}
   ]
 }

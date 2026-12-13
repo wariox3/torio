@@ -1,11 +1,12 @@
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import mixins, viewsets
 
-from general.models import GenPrecioDetalle
+from general.models import GenPrecio, GenPrecioDetalle
 from general.serializers import (
     GenPrecioDetalleImportarSerializer,
     GenPrecioDetalleSerializer,
 )
+from seguridad.permissions import EsMiembroDelTenant, SuscripcionVigente, TienePermisoModelo
 from utilidades.mixins import FiltrosDinamicosMixin, ImportarExcelMixin
 
 _LIST_PARAMS = [
@@ -27,6 +28,15 @@ class GenPrecioDetalleViewSet(
 ):
     serializer_class = GenPrecioDetalleSerializer
     serializer_class_importar = GenPrecioDetalleImportarSerializer
+    permission_classes = [TienePermisoModelo]
+    modelo_permiso = GenPrecio
+
+    def get_permissions(self):
+        # Leer es abierto: de acá sacan la factura y el POS el precio del cliente, y el POS
+        # no avisa si falla, cobraría el precio general.
+        if self.action in ('list', 'retrieve', 'lista'):
+            return [EsMiembroDelTenant(), SuscripcionVigente()]
+        return super().get_permissions()
 
     def get_queryset(self):
         qs = GenPrecioDetalle.objects.select_related(

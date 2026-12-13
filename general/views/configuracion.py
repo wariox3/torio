@@ -7,6 +7,7 @@ from rest_framework.response import Response
 from general.models import GenConfiguracion
 from general.serializers import GenConfiguracionSerializer
 from general.servicios import logotipo as servicio_logotipo
+from seguridad.permissions import EscribeSuperusuario
 from utilidades.mixins import SingletonMixin
 
 
@@ -14,6 +15,7 @@ from utilidades.mixins import SingletonMixin
 class GenConfiguracionViewSet(SingletonMixin, viewsets.GenericViewSet):
     serializer_class = GenConfiguracionSerializer
     modelo_singleton = GenConfiguracion
+    permission_classes = [EscribeSuperusuario]
 
     @extend_schema(request=GenConfiguracionSerializer, responses=GenConfiguracionSerializer)
     @action(detail=False, methods=['patch'])

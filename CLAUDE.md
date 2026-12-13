@@ -77,8 +77,9 @@ enforced in the views with `filtrar_documentos` (reads) and `exigir_documentos`/
 `exigir_documento_tipo` (writes) from that same module — a new document action must call
 one of them (`docs/permisos.md` §10). **Not** django-tenant-users'
 `UserTenantPermissions` (still created, empty, only for library compatibility), nor
-`auth.Group`/`auth.Permission` (the product groups were removed on 2026-12-02). The five
-*functions* (programación, aporte, liquidación, conciliación, exógena; `GenModelo` type `F`)
+`auth.Group`/`auth.Permission` (the product groups were removed on 2026-12-02). The
+*functions* (humano's programación, aporte, liquidación; conciliación, exógena; venta's turno
+de caja; turno's programación and soporte; `GenModelo` type `F`)
 are not permitted per model: their `GenSeguridadPermiso` type `F` opens every action of
 their viewsets and their details (`permiso_seguridad = (app, 'F', codigo)`). Reports, cards, utilities and processes use the catalog
 `GenSeguridadPermiso` (yes/no) through `TienePermisoSeguridad` and the view's

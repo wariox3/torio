@@ -5,9 +5,10 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
-from contabilidad.models import ConInconsistencia
+from contabilidad.models import ConInconsistencia, ConPeriodo
 from contabilidad.serializers import ConInconsistenciaExportarSerializer, ConInconsistenciaSerializer
 from contabilidad.servicios.movimiento import TIPO_BASE_SOBRANTE
+from seguridad.permissions import TienePermisoModelo
 from utilidades.mixins import ExportarExcelMixin, FiltrosDinamicosMixin
 
 
@@ -27,6 +28,8 @@ class ConInconsistenciaViewSet(
 
     serializer_class = ConInconsistenciaSerializer
     serializer_class_exportar = ConInconsistenciaExportarSerializer
+    permission_classes = [TienePermisoModelo]
+    modelo_permiso = ConPeriodo
 
     def get_queryset(self):
         return ConInconsistencia.objects.select_related(

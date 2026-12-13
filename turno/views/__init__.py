@@ -1,3 +1,4 @@
+from .proceso import TurProcesoViewSet
 from .programacion import TurProgramacionViewSet
 from .programacion_simulacion import TurProgramacionSimulacionViewSet
 from .programador import TurProgramadorViewSet
@@ -6,4 +7,5 @@ from .puesto import TurPuestoViewSet
 from .secuencia import TurSecuenciaViewSet
 from .soporte import TurSoporteViewSet
 from .soporte_detalle import TurSoporteDetalleViewSet
+from .tarjeta import TurTarjetaViewSet
 from .turno import TurTurnoViewSet

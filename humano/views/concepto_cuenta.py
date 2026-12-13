@@ -3,6 +3,7 @@ from rest_framework import mixins, viewsets
 
 from humano.models import HumConceptoCuenta
 from humano.serializers import HumConceptoCuentaActualizarSerializer, HumConceptoCuentaSerializer
+from seguridad.permissions import EscribeSuperusuario
 from utilidades.mixins import FiltrosDinamicosMixin
 
 
@@ -22,6 +23,7 @@ class HumConceptoCuentaViewSet(
     """
 
     serializer_class = HumConceptoCuentaSerializer
+    permission_classes = [EscribeSuperusuario]
 
     def get_serializer_class(self):
         if self.action in ('update', 'partial_update'):

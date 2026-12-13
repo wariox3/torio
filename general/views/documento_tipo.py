@@ -10,6 +10,7 @@ from general.serializers import (
     GenDocumentoTipoSeleccionarSerializer,
     GenDocumentoTipoSerializer,
 )
+from seguridad.permissions import EscribeSuperusuario
 from utilidades.mixins import FiltrosDinamicosMixin
 from utilidades.paginacion import SeleccionarPaginacion
 
@@ -38,6 +39,7 @@ class GenDocumentoTipoViewSet(
     """
 
     serializer_class = GenDocumentoTipoSerializer
+    permission_classes = [EscribeSuperusuario]
 
     def get_serializer_class(self):
         if self.action in ('update', 'partial_update'):

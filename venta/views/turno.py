@@ -7,7 +7,7 @@ from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
 
 from general.models import GenCuentaBanco
-from seguridad.permissions import TienePermisoModelo
+from seguridad.permissions import EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad
 from utilidades.mixins import FiltrosDinamicosMixin
 from venta.models import VenTurno
 from venta.serializers import (
@@ -34,7 +34,8 @@ class VenTurnoViewSet(
     """
 
     serializer_class = VenTurnoSerializer
-    permission_classes = [TienePermisoModelo]
+    permission_classes = [EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad]
+    permiso_seguridad = ('venta', 'F', 'turno')
 
     def get_queryset(self):
         return VenTurno.objects.select_related(*VenTurnoSerializer.select_related_lista)

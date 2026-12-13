@@ -9,6 +9,7 @@ from general.serializers import (
     GenImpuestoSeleccionarSerializer,
     GenImpuestoSerializer,
 )
+from seguridad.permissions import EscribeSuperusuario
 from utilidades.mixins import FiltrosDinamicosMixin
 from utilidades.paginacion import SeleccionarPaginacion
 
@@ -38,6 +39,7 @@ class GenImpuestoViewSet(
     """
 
     serializer_class = GenImpuestoSerializer
+    permission_classes = [EscribeSuperusuario]
 
     def get_serializer_class(self):
         if self.action in ('update', 'partial_update'):

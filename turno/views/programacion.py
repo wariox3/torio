@@ -11,7 +11,7 @@ from rest_framework.response import Response
 
 from general.models import GenDocumento, GenDocumentoDetalle
 from humano.models import HumContrato
-from seguridad.permissions import TienePermisoModelo
+from seguridad.permissions import EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad
 from turno.models import TurProgramacion
 from turno.serializers import (
     TurProgramacionExportarSerializer,
@@ -82,7 +82,8 @@ class TurProgramacionViewSet(
     serializer_class = TurProgramacionSerializer
     serializer_class_exportar = TurProgramacionExportarSerializer
     serializer_class_importar = TurProgramacionImportarSerializer
-    permission_classes = [TienePermisoModelo]
+    permission_classes = [EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad]
+    permiso_seguridad = ('turno', 'F', 'programacion')
 
     def get_queryset(self):
         qs = TurProgramacion.objects.select_related(

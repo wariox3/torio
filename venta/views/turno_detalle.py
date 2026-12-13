@@ -2,6 +2,7 @@ from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import mixins, viewsets
 
+from seguridad.permissions import EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad
 from utilidades.mixins import FiltrosDinamicosMixin
 from venta.models import VenTurnoDetalle
 from venta.serializers import VenTurnoDetalleListaSerializer
@@ -16,11 +17,13 @@ class VenTurnoDetalleViewSet(
 ):
     """
     El arqueo de los turnos cerrados, de solo lectura: lo escribe el cierre
-    (`venta.servicios.turno.cerrar`) y no se corrige. Es un detalle (`GenModelo` tipo
-    D): sin permiso de modelo, solo membresía y suscripción.
+    (`venta.servicios.turno.cerrar`) y no se corrige. Lleva el permiso de la función
+    Turno de caja, como el turno.
     """
 
     serializer_class = VenTurnoDetalleListaSerializer
+    permission_classes = [EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad]
+    permiso_seguridad = ('venta', 'F', 'turno')
 
     def get_queryset(self):
         qs = VenTurnoDetalle.objects.select_related(

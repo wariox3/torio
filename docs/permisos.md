@@ -64,7 +64,8 @@ usuario inactivo                         → ningún permiso
   solo le responde que sí a quien tiene todo.
 - `GenDocumento` no usa el permiso por modelo (`GenModelo.CLASES_SIN_VALIDACION`): factura,
   compra y nómina son el mismo modelo, así que se permite por tipo de documento (sección 10).
-- Las **funciones** (programación, aporte, liquidación, conciliación, exógena) no se permiten
+- Las **funciones** (programación, aporte, liquidación, conciliación, exógena, turno de caja,
+  programación y soporte de turnos) no se permiten
   por modelo (`GenModelo` tipo `F`): tienen su permiso en `GenSeguridadPermiso` (sección 5) y
   no salen en `modelos`.
 - El menú y los pendientes salen de las aplicaciones (sección 7).
@@ -109,6 +110,11 @@ volver a leer el usuario (`SegUsuario.objects.get(pk=...)`).
 | `PUT`, `PATCH` | `editar` | `change_<modelo>` |
 | `DELETE` | `eliminar` | `delete_<modelo>` |
 
+Un viewset puede decidirse con el permiso de otro modelo declarando `modelo_permiso`: el
+detalle de precio usa el de `GenPrecio` para escribir (leerlo es abierto: de ahí sacan el
+precio la factura y el POS), las inconsistencias el de `ConPeriodo` y el detalle
+de soporte el de `TurSoporte`.
+
 Excepción: las acciones de `ACCIONES_LECTURA` (`lista` de `FiltrosDinamicosMixin` y `excel`
 de `ExportarExcelMixin`) van por `POST` porque el cuerpo lleva los filtros, pero exigen
 `view_<modelo>`.
@@ -117,8 +123,9 @@ Las acciones de `ACCIONES_SIN_PERMISO_MODELO` (`seleccionar`) no exigen ningún 
 sobre el modelo, solo membresía y suscripción vigente: llenan los selectores de otros
 formularios, y quien no administra el modelo igual necesita elegir un registro.
 
-Los catálogos configurables de nómina (conceptos, conceptos de nómina, configuración de
-aportes y de provisiones) llevan `EscribeSuperusuario`: los lee cualquier miembro y los
+La configuración —empresa y logotipo, facturación electrónica, tipos de documento, impuestos,
+plantillas de arranque y, en nómina, conceptos, sus cuentas, configuración de aportes y de provisiones—
+lleva `EscribeSuperusuario`: la lee cualquier miembro y la
 escribe quien tiene todo.
 
 ### Informes, tarjetas, utilidades, procesos y funciones
@@ -263,8 +270,8 @@ los tipos de la aplicación, y solo `leer` sobre los que necesita de otras:
 ### Miembros anteriores
 
 `asignar_permisos_documento` copia la plantilla a los miembros que no tienen ningún permiso
-por documento, según sus aplicaciones, y a los de Contabilidad les da
-`contabilidad.P.contabilizar`. Sin `--aplicar` solo muestra qué haría. Hay que correrlo al
+por documento, según sus aplicaciones, y les da los permisos
+nuevos de sus aplicaciones (`PERMISOS_NUEVOS` en el comando). Sin `--aplicar` solo muestra qué haría. Hay que correrlo al
 desplegar, después de `migrate` y `cargar_datos_tenant`: hasta entonces esos miembros no ven
 documentos.
 
@@ -275,3 +282,6 @@ función a los usuarios y grupos que tenían las cuatro acciones sobre su modelo
 fila, que ya no cuenta. Quien tenía solo algunas queda sin la función y sale en el listado:
 dársela le daría más de lo que tenía, y eso lo decide el propietario. Sin `--aplicar` solo
 muestra qué haría. Va después de `migrate` y `cargar_datos_tenant`.
+
+También reparte el permiso sobre Movimiento, que no es una función: leer pasa al informe
+Movimientos y crear a la utilidad Saldos iniciales.

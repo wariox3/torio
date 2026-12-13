@@ -6,6 +6,7 @@ from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 
 from general.servicios import factura_electronica as servicio
+from seguridad.permissions import EscribeSuperusuario
 
 
 class EmisorReasignarRequestSerializer(serializers.Serializer):
@@ -63,6 +64,7 @@ class SoftwareActualizarRequestSerializer(serializers.Serializer):
 @extend_schema(tags=['Electronico'])
 class GenElectronicoViewSet(viewsets.GenericViewSet):
     parser_classes = [JSONParser, MultiPartParser, FormParser]
+    permission_classes = [EscribeSuperusuario]
 
     @extend_schema(request=None, responses=None)
     @action(detail=False, methods=['post'], url_path='emisor-crear')

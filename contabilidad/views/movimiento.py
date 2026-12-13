@@ -13,7 +13,7 @@ from contabilidad.serializers import (
     ConMovimientoSerializer,
 )
 from contabilidad.servicios.conciliacion import liberar_movimientos
-from seguridad.permissions import TienePermisoModelo
+from seguridad.permissions import EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad
 from utilidades.mixins import (
     ExportarExcelMixin,
     FiltrosDinamicosMixin,
@@ -28,6 +28,10 @@ _LIST_PARAMS = [
 _SELECCIONAR_PARAMS = [
     OpenApiParameter('search', str, description='Buscar por cuenta'),
 ]
+
+# Consultarlos es el informe Movimientos; importar y eliminar, la utilidad.
+_INFORME = ('contabilidad', 'I', 'movimiento')
+_SALDO_INICIAL = ('contabilidad', 'U', 'saldo_inicial')
 
 _ELIMINADOS_RESPONSE = inline_serializer(
     name='MovimientoEliminadosResponse',
@@ -50,7 +54,13 @@ class ConMovimientoViewSet(
     serializer_class = ConMovimientoSerializer
     serializer_class_exportar = ConMovimientoExportarSerializer
     serializer_class_importar = ConMovimientoImportarSerializer
-    permission_classes = [TienePermisoModelo]
+    permission_classes = [EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad]
+    permiso_seguridad = _INFORME
+    permisos_seguridad = {
+        'importar': _SALDO_INICIAL,
+        'importar_ejemplo': _SALDO_INICIAL,
+        'eliminar_masivo': _SALDO_INICIAL,
+    }
 
     def get_queryset(self):
         qs = ConMovimiento.objects.select_related(

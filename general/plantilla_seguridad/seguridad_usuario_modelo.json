@@ -8,7 +8,6 @@
   { "aplicacion_id": 1, "modelo_id": 10027, "leer": true, "crear": true, "editar": true, "eliminar": true },
   { "aplicacion_id": 1, "modelo_id": 50001, "leer": true, "crear": true, "editar": true, "eliminar": true },
   { "aplicacion_id": 1, "modelo_id": 60001, "leer": true, "crear": true, "editar": true, "eliminar": true },
-  { "aplicacion_id": 1, "modelo_id": 60002, "leer": true, "crear": true, "editar": true, "eliminar": true },
 
   { "aplicacion_id": 2, "modelo_id": 10001, "leer": true, "crear": true, "editar": true, "eliminar": true },
   { "aplicacion_id": 2, "modelo_id": 10004, "leer": true, "crear": true, "editar": true, "eliminar": true },
@@ -38,14 +37,10 @@
   { "aplicacion_id": 7, "modelo_id": 20007, "leer": true, "crear": true, "editar": true, "eliminar": true },
   { "aplicacion_id": 7, "modelo_id": 20011, "leer": true, "crear": true, "editar": true, "eliminar": true },
   { "aplicacion_id": 7, "modelo_id": 20010, "leer": true, "crear": true, "editar": true, "eliminar": true },
-  { "aplicacion_id": 7, "modelo_id": 20012, "leer": true, "crear": true, "editar": true, "eliminar": true },
 
   { "aplicacion_id": 8, "modelo_id": 30002, "leer": true, "crear": true, "editar": true, "eliminar": true },
   { "aplicacion_id": 8, "modelo_id": 30003, "leer": true, "crear": true, "editar": true, "eliminar": true },
   { "aplicacion_id": 8, "modelo_id": 30004, "leer": true, "crear": true, "editar": true, "eliminar": true },
   { "aplicacion_id": 8, "modelo_id": 30001, "leer": true, "crear": true, "editar": true, "eliminar": true },
-  { "aplicacion_id": 8, "modelo_id": 30007, "leer": true, "crear": true, "editar": true, "eliminar": true },
-  { "aplicacion_id": 8, "modelo_id": 30005, "leer": true, "crear": true, "editar": true, "eliminar": true },
-  { "aplicacion_id": 8, "modelo_id": 30006, "leer": true, "crear": true, "editar": true, "eliminar": true },
-  { "aplicacion_id": 8, "modelo_id": 30008, "leer": true, "crear": true, "editar": true, "eliminar": true }
+  { "aplicacion_id": 8, "modelo_id": 30007, "leer": true, "crear": true, "editar": true, "eliminar": true }
 ]

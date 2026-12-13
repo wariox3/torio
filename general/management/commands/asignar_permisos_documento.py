@@ -12,15 +12,22 @@ from general.models import (
 from general.servicios.seguridad import asignar_permisos_documento
 from seguridad.models import SegUsuarioCliente
 
-PERMISO_CONTABILIZAR = 24002
-APLICACION_CONTABILIDAD = 7
+# Permisos nuevos de algo que antes se hacía sin un permiso propio: permiso -> su aplicación.
+PERMISOS_NUEVOS = {
+    24002: 7,  # Contabilizar y descontabilizar
+    53001: 5,  # Corregir fechas de lote
+    64002: 1,  # Generar recurrentes de venta
+    74002: 2,  # Generar recurrentes de compra
+    32001: 8,  # Analítica de horas
+    34001: 8,  # Regenerar horas
+}
 
 
 class Command(BaseCommand):
     """
     Los miembros anteriores a los permisos por documento no tienen ninguno, y desde que se
     exigen no verían nada. Les copia la plantilla de los invitados según sus aplicaciones,
-    y a los de Contabilidad el permiso de contabilizar.
+    y los `PERMISOS_NUEVOS` de ellas.
 
     Se salta a quien ya tiene algún permiso por documento: lo suyo ya lo administra el
     propietario, y volver a correrlo no le devuelve lo que le hayan quitado.
@@ -54,7 +61,7 @@ class Command(BaseCommand):
             self.stdout.write(f'\n=== {cliente.schema_name} ===')
             with schema_context(cliente.schema_name), transaction.atomic():
                 if (
-                    not GenSeguridadPermiso.objects.filter(pk=PERMISO_CONTABILIZAR).exists()
+                    GenSeguridadPermiso.objects.filter(pk__in=PERMISOS_NUEVOS).count() < len(PERMISOS_NUEVOS)
                     or not GenDocumentoTipo.objects.exists()
                 ):
                     sin_catalogo.append(cliente.schema_name)
@@ -86,9 +93,10 @@ class Command(BaseCommand):
             return 0
         if aplicar:
             asignar_permisos_documento(usuario_id, aplicacion_ids)
-            if APLICACION_CONTABILIDAD in aplicacion_ids:
-                GenSeguridadUsuarioPermiso.objects.get_or_create(
-                    usuario_id=usuario_id, permiso_id=PERMISO_CONTABILIZAR, defaults={'permitir': True},
-                )
+            for permiso_id, aplicacion_id in PERMISOS_NUEVOS.items():
+                if aplicacion_id in aplicacion_ids:
+                    GenSeguridadUsuarioPermiso.objects.get_or_create(
+                        usuario_id=usuario_id, permiso_id=permiso_id, defaults={'permitir': True},
+                    )
         self.stdout.write(f'  usuario {usuario_id}: aplicaciones {aplicacion_ids}')
         return 1

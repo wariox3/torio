@@ -63,6 +63,11 @@ FUNCIONES = {
     'HumLiquidacion': ('humano', 'F', 'liquidacion'),
     'ConConciliacion': ('contabilidad', 'F', 'conciliacion'),
     'ConExogena': ('contabilidad', 'F', 'exogena'),
+    'VenTurno': ('venta', 'F', 'turno'),
+    'TurProgramacion': ('turno', 'F', 'programacion'),
+    # El buffer donde se prueba la programación: es parte de ella, no otra función.
+    'TurProgramacionSimulacion': ('turno', 'F', 'programacion'),
+    'TurSoporte': ('turno', 'F', 'soporte'),
 }
 
 
@@ -235,7 +240,7 @@ def permisos_del_usuario(usuario_id, todo=False):
     """
     con_permiso = GenModelo.objects.filter(
         tipo__in=GenModelo.TIPOS_CON_PERMISO,
-    ).exclude(clase__in=FUNCIONES)
+    )
     todas = dict.fromkeys(ACCIONES, True)
 
     if todo:
@@ -250,10 +255,10 @@ def permisos_del_usuario(usuario_id, todo=False):
         filas = [
             *GenSeguridadUsuarioModelo.objects.filter(
                 usuario_id=usuario_id,
-            ).exclude(modelo__clase__in=FUNCIONES).values_list(*campos),
+            ).filter(modelo__in=con_permiso).values_list(*campos),
             *GenSeguridadGrupoModelo.objects.filter(
                 grupo__usuarios__usuario_id=usuario_id,
-            ).exclude(modelo__clase__in=FUNCIONES).values_list(*campos),
+            ).filter(modelo__in=con_permiso).values_list(*campos),
         ]
         modelos = _sumar_acciones(filas, ACCIONES)
         for modelo_id in con_permiso.filter(

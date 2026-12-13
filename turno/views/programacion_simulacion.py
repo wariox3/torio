@@ -9,7 +9,7 @@ from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.response import Response
 
 from general.models import GenDocumentoDetalle
-from seguridad.permissions import TienePermisoModelo
+from seguridad.permissions import EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad
 from turno.models import TurProgramacionSimulacion
 from turno.serializers import (
     TurProgramacionSimulacionExportarSerializer,
@@ -52,7 +52,8 @@ class TurProgramacionSimulacionViewSet(
     serializer_class = TurProgramacionSimulacionSerializer
     serializer_class_exportar = TurProgramacionSimulacionExportarSerializer
     serializer_class_importar = TurProgramacionSimulacionImportarSerializer
-    permission_classes = [TienePermisoModelo]
+    permission_classes = [EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad]
+    permiso_seguridad = ('turno', 'F', 'programacion')
 
     def get_queryset(self):
         qs = TurProgramacionSimulacion.objects.select_related(

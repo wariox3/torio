@@ -172,6 +172,9 @@ class _DjangoModelPermissionsConVer(DjangoModelPermissions):
     """
     DjangoModelPermissions no exige nada en GET por defecto; acá sí exige
     `view_<modelo>`, también para las `ACCIONES_LECTURA` aunque vayan por POST.
+
+    El modelo es el del queryset, salvo que el viewset declare `modelo_permiso`: un
+    detalle que se decide con el permiso de su padre.
     """
 
     perms_map = {
@@ -188,7 +191,7 @@ class _DjangoModelPermissionsConVer(DjangoModelPermissions):
             return True
 
         metodo = 'GET' if getattr(view, 'action', None) in ACCIONES_LECTURA else request.method
-        modelo = self._queryset(view).model
+        modelo = getattr(view, 'modelo_permiso', None) or self._queryset(view).model
         return request.user.has_perms(self.get_required_permissions(metodo, modelo))
 
 
@@ -226,8 +229,8 @@ class TienePermisoSeguridad(permissions.BasePermission):
 
         permisos_seguridad = {'resumen_negocio': ('general', 'T', 'resumen_negocio')}
 
-    Si todo el viewset es de una función, la declara en `permiso_seguridad` y vale para
-    todas sus acciones, menos `seleccionar`::
+    El que vale para todo el viewset (una función) va en `permiso_seguridad`: rige las
+    acciones que no estén en el dict, menos `seleccionar`::
 
         permiso_seguridad = ('humano', 'F', 'programacion')
 

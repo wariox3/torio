@@ -5,6 +5,7 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from general.servicios import plantilla as servicio
+from seguridad.permissions import EscribeSuperusuario
 
 
 @extend_schema(tags=['Plantilla'])
@@ -22,6 +23,8 @@ class GenPlantillaViewSet(viewsets.GenericViewSet):
     ocultar el asistente. Escribir ese campo pasa por acá y no por un PATCH a
     `GenParametro`, que es de solo lectura a propósito.
     """
+
+    permission_classes = [EscribeSuperusuario]
 
     @extend_schema(
         summary='Cargar plantilla',

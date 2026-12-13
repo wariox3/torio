@@ -12,6 +12,20 @@ from general.models import (
 )
 from general.servicios.seguridad import ACCIONES, FUNCIONES
 
+# Clase del modelo -> [(acciones que tenía, permiso que le toca)].
+REGLAS = {
+    **{
+        clase: [(ACCIONES, permiso)] for clase, permiso in FUNCIONES.items()
+        # Parte de la programación: la función la da `TurProgramacion`.
+        if clase != 'TurProgramacionSimulacion'
+    },
+    # No es una función: se repartió entre el informe y la utilidad.
+    'ConMovimiento': [
+        (('leer',), ('contabilidad', 'I', 'movimiento')),
+        (('crear',), ('contabilidad', 'U', 'saldo_inicial')),
+    ],
+}
+
 
 class Command(BaseCommand):
     """
@@ -39,20 +53,17 @@ class Command(BaseCommand):
             if not clientes:
                 raise CommandError(f'No hay un contenedor listo con el schema {options["schema"]}.')
 
-        clase_de = {permiso: clase for clase, permiso in FUNCIONES.items()}
+        necesarios = {permiso for reglas in REGLAS.values() for _, permiso in reglas}
         pasados = 0
         sin_catalogo = []
         for cliente in clientes:
             self.stdout.write(f'\n=== {cliente.schema_name} ===')
             with schema_context(cliente.schema_name), transaction.atomic():
                 permisos = {
-                    clase_de[p.app, p.tipo, p.codigo]: p
-                    for p in GenSeguridadPermiso.objects.select_related('aplicacion').filter(
-                        tipo=GenSeguridadPermiso.Tipo.FUNCION,
-                    )
-                    if (p.app, p.tipo, p.codigo) in clase_de
+                    (p.app, p.tipo, p.codigo): p
+                    for p in GenSeguridadPermiso.objects.select_related('aplicacion')
                 }
-                if len(permisos) < len(FUNCIONES):
+                if necesarios - permisos.keys():
                     sin_catalogo.append(cliente.schema_name)
                     self.stdout.write(self.style.ERROR('  Faltan catálogos: se omite.'))
                     continue
@@ -61,12 +72,10 @@ class Command(BaseCommand):
                     ('grupo', GenSeguridadGrupoModelo, GenSeguridadGrupoPermiso, 'grupo_id'),
                 ):
                     filas = modelo.objects.select_related('modelo').filter(
-                        modelo__clase__in=permisos,
+                        modelo__clase__in=REGLAS,
                     ).order_by(campo, 'modelo_id')
                     for fila in filas:
-                        pasados += self._pasar(
-                            etiqueta, fila, destino, campo, permisos[fila.modelo.clase], aplicar,
-                        )
+                        pasados += self._pasar(etiqueta, fila, destino, campo, permisos, aplicar)
 
         self.stdout.write(self.style.SUCCESS(f'\nPermisos {"pasados" if aplicar else "por pasar"}: {pasados}'))
         if not aplicar:
@@ -76,20 +85,26 @@ class Command(BaseCommand):
                 'Sin catálogos al día (correr antes cargar_datos_tenant): ' + ', '.join(sin_catalogo)
             )
 
-    def _pasar(self, etiqueta, fila, destino, campo, permiso, aplicar):
-        """Pasa una fila por modelo al permiso, o solo lo muestra. Devuelve 1 si corresponde."""
+    def _pasar(self, etiqueta, fila, destino, campo, permisos, aplicar):
+        """Pasa una fila por modelo a sus permisos, o solo lo muestra. Devuelve cuántos."""
         dueno = getattr(fila, campo)
         tiene = [accion for accion in ACCIONES if getattr(fila, accion)]
-        if len(tiene) < len(ACCIONES):
+        dados = [
+            permisos[permiso] for acciones, permiso in REGLAS[fila.modelo.clase]
+            if set(acciones) <= set(tiene)
+        ]
+        if not dados:
             if tiene:
                 self.stdout.write(self.style.WARNING(
-                    f'  {etiqueta} {dueno}: {permiso.nombre} solo con {", ".join(tiene)}, queda sin ella'
+                    f'  {etiqueta} {dueno}: {fila.modelo.nombre} solo con {", ".join(tiene)}, queda sin ella'
                 ))
             return 0
+        for permiso in dados:
+            if aplicar:
+                destino.objects.get_or_create(
+                    **{campo: dueno}, permiso=permiso, defaults={'permitir': True},
+                )
+            self.stdout.write(f'  {etiqueta} {dueno}: {permiso.nombre}')
         if aplicar:
-            destino.objects.get_or_create(
-                **{campo: dueno}, permiso=permiso, defaults={'permitir': True},
-            )
             fila.delete()
-        self.stdout.write(f'  {etiqueta} {dueno}: {permiso.nombre}')
-        return 1
+        return len(dados)
