@@ -65,7 +65,9 @@ tenant.** Inside a container, `SegUsuario.has_perm()` / `is_superuser` (overridd
 `administrador`, `soporte`); for a regular member the permissions come from the container's
 own tables — `GenSeguridadUsuarioModelo` plus the `GenSeguridadGrupoModelo` of their
 `GenSeguridadUsuarioGrupo` (`general/servicios/seguridad.py::permisos_usuario`) — as
-leer/crear/editar/eliminar per `GenModelo`. **Not** django-tenant-users'
+leer/crear/editar/eliminar per `GenModelo`. Documents go per `GenDocumentoTipo` instead, with two
+more actions (aprobar, anular): `GenSeguridadUsuarioDocumento`/`GenSeguridadGrupoDocumento`,
+assigned but **not enforced yet** (`docs/permisos.md` §10). **Not** django-tenant-users'
 `UserTenantPermissions` (still created, empty, only for library compatibility), nor
 `auth.Group`/`auth.Permission` (the product groups were removed on 2026-12-02). A viewset whose model isn't in `GenModelo`
 can declare `modelo_permiso`. Reports, cards, utilities and processes use the catalog

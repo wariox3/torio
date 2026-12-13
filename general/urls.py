@@ -43,10 +43,12 @@ from general.views import (
     GenSectorViewSet,
     GenSedeViewSet,
     GenSeguridadGrupoViewSet,
+    GenSeguridadGrupoDocumentoViewSet,
     GenSeguridadGrupoModeloViewSet,
     GenSeguridadGrupoPermisoViewSet,
     GenSeguridadPermisoViewSet,
     GenSeguridadUsuarioGrupoViewSet,
+    GenSeguridadUsuarioDocumentoViewSet,
     GenSeguridadUsuarioModeloViewSet,
     GenSeguridadUsuarioPermisoViewSet,
     GenTarjetaViewSet,
@@ -107,6 +109,10 @@ router.register(r'sector', GenSectorViewSet, basename='sector')
 router.register(r'sede', GenSedeViewSet, basename='sede')
 router.register(r'seguridad-grupo', GenSeguridadGrupoViewSet, basename='seguridad-grupo')
 router.register(
+    r'seguridad-grupo-documento', GenSeguridadGrupoDocumentoViewSet,
+    basename='seguridad-grupo-documento',
+)
+router.register(
     r'seguridad-grupo-modelo', GenSeguridadGrupoModeloViewSet, basename='seguridad-grupo-modelo',
 )
 router.register(
@@ -115,6 +121,10 @@ router.register(
 router.register(r'seguridad-permiso', GenSeguridadPermisoViewSet, basename='seguridad-permiso')
 router.register(
     r'seguridad-usuario-grupo', GenSeguridadUsuarioGrupoViewSet, basename='seguridad-usuario-grupo',
+)
+router.register(
+    r'seguridad-usuario-documento', GenSeguridadUsuarioDocumentoViewSet,
+    basename='seguridad-usuario-documento',
 )
 router.register(
     r'seguridad-usuario-modelo', GenSeguridadUsuarioModeloViewSet,

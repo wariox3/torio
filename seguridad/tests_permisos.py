@@ -44,14 +44,22 @@ from contenedor.models import (
     CtnSuscripcionTipo,
 )
 from general.models import (
+    GenDocumentoTipo,
     GenModelo,
     GenSeguridadGrupo,
+    GenSeguridadGrupoDocumento,
     GenSeguridadGrupoModelo,
     GenSeguridadGrupoPermiso,
     GenSeguridadPermiso,
+    GenSeguridadUsuarioDocumento,
     GenSeguridadUsuarioGrupo,
     GenSeguridadUsuarioModelo,
     GenSeguridadUsuarioPermiso,
+)
+from general.servicios.seguridad import (
+    ACCIONES_DOCUMENTO,
+    asignar_permisos_iniciales,
+    eliminar_permisos_usuario,
 )
 from seguridad.models import SegUsuario, SegUsuarioCliente, SegUsuarioClienteAplicacion
 
@@ -122,6 +130,12 @@ def setUpModule():
         Escenario.cliente = cliente
     _cargar_catalogo(ESQUEMA, 'general/catalogos/15_modelo.json')
     _cargar_catalogo(ESQUEMA, 'general/catalogos/23_seguridad_permiso.json')
+    # De los tipos solo importan el id y el nombre: sus FK (clase, comprobante) no se cargan.
+    with open('general/catalogos/11_documento_tipo.json') as fuente, schema_context(ESQUEMA):
+        GenDocumentoTipo.objects.bulk_create(
+            [GenDocumentoTipo(id=f['id'], nombre=f['nombre']) for f in json.load(fuente)['data']],
+            ignore_conflicts=True,
+        )
 
 
 def tearDownModule():
@@ -153,8 +167,8 @@ class PermisosBase(TestCase):
     def _limpiar_contenedor():
         with schema_context(ESQUEMA):
             for modelo in (
-                GenSeguridadUsuarioModelo, GenSeguridadUsuarioPermiso, GenSeguridadUsuarioGrupo,
-                GenSeguridadGrupoModelo, GenSeguridadGrupoPermiso, GenSeguridadGrupo,
+                GenSeguridadUsuarioModelo, GenSeguridadUsuarioDocumento, GenSeguridadUsuarioPermiso,
+                GenSeguridadUsuarioGrupo, GenSeguridadGrupoModelo, GenSeguridadGrupoDocumento, GenSeguridadGrupoPermiso, GenSeguridadGrupo,
             ):
                 modelo.objects.all().delete()
 
@@ -773,6 +787,124 @@ class PlantillaSeguridadTests(TestCase):
 # --------------------------------------------------------------------------- #
 # GET /contenedor/pendiente/
 # --------------------------------------------------------------------------- #
+
+class PermisoDeDocumentoTests(PermisosBase):
+    """Permisos por tipo de documento: se asignan y se informan, todavía no se exigen."""
+
+    RUTA = '/general/seguridad-usuario-documento/'
+    FACTURA, COMPRA, ASIENTO, CONTRATO_SERVICIO = 1, 5, 13, 34
+
+    def _documentos(self, usuario):
+        filas = self._get(RUTA_PERMISOS_USUARIO, usuario).json()['documentos']
+        return {f['documento_tipo_id']: {a for a in ACCIONES_DOCUMENTO if f[a]} for f in filas}
+
+    def test_suma_lo_propio_y_lo_de_los_grupos(self):
+        usuario, _ = self._miembro()
+        with schema_context(ESQUEMA):
+            grupo = GenSeguridadGrupo.objects.create(nombre='Facturación')
+            GenSeguridadUsuarioGrupo.objects.create(usuario_id=usuario.pk, grupo=grupo)
+            GenSeguridadGrupoDocumento.objects.create(
+                grupo=grupo, documento_tipo_id=self.FACTURA, aprobar=True,
+            )
+            GenSeguridadUsuarioDocumento.objects.create(
+                usuario_id=usuario.pk, documento_tipo_id=self.FACTURA, leer=True,
+            )
+            GenSeguridadUsuarioDocumento.objects.create(
+                usuario_id=usuario.pk, documento_tipo_id=self.COMPRA,
+            )
+
+        # La compra, sin ninguna acción, no sale.
+        self.assertEqual(self._documentos(usuario), {self.FACTURA: {'leer', 'aprobar'}})
+
+    def test_quien_tiene_todo_recibe_todos_los_tipos(self):
+        documentos = self._documentos(Escenario.owner)
+        with schema_context(ESQUEMA):
+            self.assertEqual(len(documentos), GenDocumentoTipo.objects.count())
+        self.assertTrue(all(acciones == set(ACCIONES_DOCUMENTO) for acciones in documentos.values()))
+
+    def test_solo_un_administrador_los_escribe(self):
+        miembro, _ = self._miembro()
+        datos = {'usuario_id': miembro.pk, 'documento_tipo': self.FACTURA, 'leer': True, 'anular': True}
+
+        self.assertEqual(self._post(self.RUTA, datos, miembro).status_code, 403)
+        creado = self._post(self.RUTA, datos, Escenario.owner)
+        self.assertEqual(creado.status_code, 201, creado.content)
+        self.assertEqual(creado.json()['documento_tipo_nombre'], 'FACTURA ELECTRÓNICA DE VENTA')
+        self.assertEqual(self._documentos(miembro), {self.FACTURA: {'leer', 'anular'}})
+
+        repetido = self._post(self.RUTA, datos, Escenario.owner)
+        self.assertEqual(repetido.status_code, 400)
+        self.assertIn('ya tiene este tipo de documento', repetido.json()['detail'])
+
+    def test_no_se_le_da_a_soporte_ni_a_quien_no_es_miembro(self):
+        soporte, _ = self._miembro('soporte.documento@ejemplo.com', soporte=True)
+        ajeno = _usuario('ajeno.documento@ejemplo.com')
+        for usuario in (soporte, ajeno):
+            with self.subTest(usuario.email):
+                datos = {'usuario_id': usuario.pk, 'documento_tipo': self.FACTURA, 'leer': True}
+                respuesta = self._post(self.RUTA, datos, Escenario.owner)
+                self.assertEqual(respuesta.status_code, 400)
+                self.assertIn('detail', respuesta.json())
+
+    def test_el_grupo_no_repite_tipo_ni_lo_cambia(self):
+        with schema_context(ESQUEMA):
+            grupo = GenSeguridadGrupo.objects.create(nombre='Compras')
+        ruta = '/general/seguridad-grupo-documento/'
+        datos = {'grupo': grupo.pk, 'documento_tipo': self.COMPRA, 'leer': True}
+
+        creado = self._post(ruta, datos, Escenario.owner)
+        self.assertEqual(creado.status_code, 201, creado.content)
+        self.assertEqual(self._post(ruta, datos, Escenario.owner).status_code, 400)
+
+        def editar(cambios):
+            return self.client.patch(
+                f"{ruta}{creado.json()['id']}/", cambios, content_type='application/json',
+                **self._headers(Escenario.owner, ESQUEMA),
+            )
+
+        self.assertEqual(editar({'documento_tipo': self.FACTURA}).status_code, 400)
+        self.assertIs(editar({'aprobar': True}).json()['aprobar'], True)
+
+    def test_los_filtros_de_la_lista_funcionan(self):
+        miembro, _ = self._miembro()
+        for tipo in (self.FACTURA, self.COMPRA):
+            self._post(
+                self.RUTA, {'usuario_id': miembro.pk, 'documento_tipo': tipo}, Escenario.owner,
+            )
+        respuesta = self._get(
+            f'{self.RUTA}?usuario_id={miembro.pk}&documento_tipo_id={self.COMPRA}', Escenario.owner,
+        )
+        self.assertEqual(
+            [f['documento_tipo'] for f in respuesta.json()['results']], [self.COMPRA],
+        )
+
+    def test_la_plantilla_da_los_tipos_de_sus_aplicaciones_y_se_van_al_salir(self):
+        miembro, _ = self._miembro()
+        with schema_context(ESQUEMA):
+            # Contrato de servicio está en Venta y en Turno: una sola fila.
+            asignar_permisos_iniciales(miembro.pk, [VENTA, 8])
+        documentos = self._documentos(miembro)
+        self.assertEqual(documentos[self.FACTURA], set(ACCIONES_DOCUMENTO))
+        self.assertIn(self.CONTRATO_SERVICIO, documentos)
+        self.assertNotIn(self.COMPRA, documentos)
+        self.assertNotIn(self.ASIENTO, documentos)
+
+        with schema_context(ESQUEMA):
+            eliminar_permisos_usuario(miembro.pk)
+            self.assertFalse(
+                GenSeguridadUsuarioDocumento.objects.filter(usuario_id=miembro.pk).exists()
+            )
+
+    def test_la_plantilla_cubre_todos_los_tipos_sin_repetir(self):
+        with open('general/plantilla_seguridad/seguridad_usuario_documento.json') as fuente:
+            filas = json.load(fuente)
+        with open('general/catalogos/11_documento_tipo.json') as fuente:
+            tipos = {f['id'] for f in json.load(fuente)['data']}
+        pares = [(f['aplicacion_id'], f['documento_tipo_id']) for f in filas]
+        self.assertEqual(len(pares), len(set(pares)))
+        # Un tipo nuevo sin aplicación no lo recibiría ningún invitado.
+        self.assertEqual({tipo for _, tipo in pares}, tipos)
+
 
 class PendientesVisiblesTests(PermisosBase):
 

@@ -43,10 +43,12 @@ from .responsabilidad import GenResponsabilidad
 from .sector import GenSector
 from .sede import GenSede
 from .seguridad_grupo import GenSeguridadGrupo
+from .seguridad_grupo_documento import GenSeguridadGrupoDocumento
 from .seguridad_grupo_modelo import GenSeguridadGrupoModelo
 from .seguridad_grupo_permiso import GenSeguridadGrupoPermiso
 from .seguridad_permiso import GenSeguridadPermiso
 from .seguridad_usuario_grupo import GenSeguridadUsuarioGrupo
+from .seguridad_usuario_documento import GenSeguridadUsuarioDocumento
 from .seguridad_usuario_modelo import GenSeguridadUsuarioModelo
 from .seguridad_usuario_permiso import GenSeguridadUsuarioPermiso
 from .tipo_persona import GenTipoPersona

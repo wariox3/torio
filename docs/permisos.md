@@ -26,8 +26,10 @@ public.seg_usuario_cliente                 (usuario + contenedor)
 
 <contenedor>                               (usuario_id sin FK)
  ├─ gen_seguridad_usuario_modelo         → leer/crear/editar/eliminar sobre un gen_modelo
+ ├─ gen_seguridad_usuario_documento      → seis acciones sobre un gen_documento_tipo (sin exigir aún)
  ├─ gen_seguridad_usuario_grupo          → gen_seguridad_grupo
  │                                          ├─ gen_seguridad_grupo_modelo
+ │                                          ├─ gen_seguridad_grupo_documento (sin exigir aún)
  │                                          └─ gen_seguridad_grupo_permiso   (sin consultar aún)
  └─ gen_seguridad_usuario_permiso                                            (sin consultar aún)
 ```
@@ -39,6 +41,7 @@ public.seg_usuario_cliente                 (usuario + contenedor)
 | `seg_usuario_cliente.soporte` | Staff de la plataforma dando soporte. **También basta para tener todos los permisos** (`has_perm`, pendientes, `is_superuser` de la API), pero no cuenta en `es_superusuario`: no modifica ni elimina el contenedor. |
 | `gen_seguridad_usuario_modelo` | Lo que el usuario puede hacer sobre un modelo. |
 | `gen_seguridad_grupo`, `gen_seguridad_grupo_modelo`, `gen_seguridad_usuario_grupo` | Los grupos de la empresa, lo que permiten sobre cada modelo y quién está en ellos. |
+| `gen_seguridad_usuario_documento`, `gen_seguridad_grupo_documento` | Lo que se puede hacer sobre los documentos de un tipo. Todavía nada los exige (sección 10). |
 | `gen_seguridad_permiso` y `gen_seguridad_*_permiso` | Informes, tarjetas, utilidades y procesos (sí/no). Todavía nada los consulta. |
 
 `UserTenantPermissions` se sigue creando en cada schema (`add_user`, `crear_contenedor`),
@@ -61,7 +64,7 @@ usuario inactivo                         → ningún permiso
   solo le responde que sí a quien tiene todo.
 - El permiso es por modelo, no por tipo de documento. Por eso `GenDocumento` todavía **no
   valida permisos** (`GenModelo.CLASES_SIN_VALIDACION`): cualquier miembro usa cualquier
-  documento, sea factura, compra o nómina. La plantilla de invitados no lo trae.
+  documento, sea factura, compra o nómina. Sus permisos van por tipo (sección 10).
 - El menú y los pendientes salen de las aplicaciones (sección 7).
 
 ### En el público
@@ -143,9 +146,10 @@ es lo que usa el front para mostrar u ocultar botones.
 | Marcar administrador (`POST /seguridad/usuario-cliente/<id>/administrador/`) | `administrador` |
 | Transferir (`POST /contenedor/cliente/<id>/transferir/`, con clave) | El nuevo: `propietario`; el anterior: `administrador`. Se borran sus invitaciones pendientes |
 | Soporte (`POST /contenedor/cliente/<id>/soporte/`) | `soporte` |
-| Aceptar invitación | Las aplicaciones de la invitación (`aplicacion_ids`, opcional); y en el contenedor los `GenSeguridadUsuarioModelo` y `GenSeguridadUsuarioPermiso` (tarjetas, con `permitir`) de `general/plantilla_seguridad/`. «Resumen negocio» no está en ninguna aplicación: solo lo ven quienes tienen todo o a quien se le dé |
+| Aceptar invitación | Las aplicaciones de la invitación (`aplicacion_ids`, opcional); y en el contenedor los `GenSeguridadUsuarioModelo`, `GenSeguridadUsuarioDocumento` y `GenSeguridadUsuarioPermiso` (tarjetas, con `permitir`) de `general/plantilla_seguridad/`. «Resumen negocio» no está en ninguna aplicación: solo lo ven quienes tienen todo o a quien se le dé |
 | `/general/seguridad-usuario-modelo/`, `/general/seguridad-usuario-grupo/` | Los permisos y los grupos de un miembro |
 | `/general/seguridad-grupo/`, `/general/seguridad-grupo-modelo/` | Los grupos de la empresa y lo que permiten |
+| `/general/seguridad-usuario-documento/`, `/general/seguridad-grupo-documento/` | Los tipos de documento de un miembro o de un grupo |
 | Salir del contenedor (`DELETE /seguridad/usuario-cliente/<id>/`) | Se borran la membresía (CASCADE) y sus `GenSeguridadUsuario*` del contenedor (`eliminar_permisos_usuario`) |
 
 Los endpoints `seguridad-*` los escribe el **dueño** o un **administrador** del contenedor
@@ -180,7 +184,8 @@ El 2026-12-02 se retiraron los grupos del producto (`auth.Group`, `seguridad/gru
 - **Acciones de lectura por `POST` en los módulos** (`imprimir`, `pdf`, `totales`,
   `pendiente`…) exigen `add_<modelo>`. Solo `lista` y `excel` están en
   `ACCIONES_LECTURA`.
-- **Sin permisos por tipo de documento.** Ver la regla en la sección 3.
+- **Los documentos todavía no validan permisos.** Las filas por tipo ya se asignan, pero
+  nada las exige (sección 10).
 
 ## 9. Despliegue de este cambio
 
@@ -193,3 +198,31 @@ Las migraciones 0032/0033 solo crean estructura. La 0035 (2026-11-11) quita
 `seg_usuario_cliente.is_superuser`: antes pasa a `administrador` toda membresía que lo tuviera
 sin ser propietaria ni de soporte (las que se marcaron con un `UPDATE` manual), así que nadie
 pierde acceso y no hay que correr nada a mano.
+
+## 10. Documentos
+
+Facturas, compras, egresos, asientos y nóminas son un solo modelo, `GenDocumento`: un
+permiso sobre el modelo los abriría todos. Se permiten por `GenDocumentoTipo`, sumando la
+fila del usuario y las de sus grupos, con seis acciones:
+
+| Acción | Qué cubre |
+|---|---|
+| `leer` | Lista, consulta, Excel, imprimir, XML |
+| `crear` | Crear, importar, generar |
+| `editar` | Encabezado, detalles y pagos |
+| `eliminar` | Borrar |
+| `aprobar` | Aprobar, emitir y notificar |
+| `anular` | Anular y desaprobar |
+
+Contabilizar y descontabilizar van aparte, en `contabilidad.P.contabilizar` (24002): lo
+hace el contador sobre todos los tipos.
+
+**Entrega 1 (hecha):** tablas, API, plantilla de invitados
+(`seguridad_usuario_documento.json`) y la lista `documentos` de
+`GET /general/seguridad-permiso/usuario/`. **Nada se exige todavía**, para poder asignar
+los permisos de los miembros actuales antes; el front no debe ocultar nada con esa lista.
+
+**Entrega 2 (pendiente):** exigirlos. Al leer se filtra el queryset por tipo; al actuar se
+valida el tipo real del documento, y un lote con uno no permitido se rechaza entero.
+Detalles, pagos y adjuntos siguen a su documento. Lo que genera otro proceso (nómina, POS,
+recepción de compras) conserva su propio permiso.

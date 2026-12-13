@@ -1,0 +1,48 @@
+[
+  { "aplicacion_id": 1, "documento_tipo_id": 1, "leer": true, "crear": true, "editar": true, "eliminar": true, "aprobar": true, "anular": true },
+  { "aplicacion_id": 1, "documento_tipo_id": 2, "leer": true, "crear": true, "editar": true, "eliminar": true, "aprobar": true, "anular": true },
+  { "aplicacion_id": 1, "documento_tipo_id": 3, "leer": true, "crear": true, "editar": true, "eliminar": true, "aprobar": true, "anular": true },
+  { "aplicacion_id": 1, "documento_tipo_id": 16, "leer": true, "crear": true, "editar": true, "eliminar": true, "aprobar": true, "anular": true },
+  { "aplicacion_id": 1, "documento_tipo_id": 17, "leer": true, "crear": true, "editar": true, "eliminar": true, "aprobar": true, "anular": true },
+  { "aplicacion_id": 1, "documento_tipo_id": 24, "leer": true, "crear": true, "editar": true, "eliminar": true, "aprobar": true, "anular": true },
+  { "aplicacion_id": 1, "documento_tipo_id": 26, "leer": true, "crear": true, "editar": true, "eliminar": true, "aprobar": true, "anular": true },
+  { "aplicacion_id": 1, "documento_tipo_id": 27, "leer": true, "crear": true, "editar": true, "eliminar": true, "aprobar": true, "anular": true },
+  { "aplicacion_id": 1, "documento_tipo_id": 29, "leer": true, "crear": true, "editar": true, "eliminar": true, "aprobar": true, "anular": true },
+  { "aplicacion_id": 1, "documento_tipo_id": 30, "leer": true, "crear": true, "editar": true, "eliminar": true, "aprobar": true, "anular": true },
+  { "aplicacion_id": 1, "documento_tipo_id": 34, "leer": true, "crear": true, "editar": true, "eliminar": true, "aprobar": true, "anular": true },
+  { "aplicacion_id": 1, "documento_tipo_id": 35, "leer": true, "crear": true, "editar": true, "eliminar": true, "aprobar": true, "anular": true },
+  { "aplicacion_id": 1, "documento_tipo_id": 36, "leer": true, "crear": true, "editar": true, "eliminar": true, "aprobar": true, "anular": true },
+  { "aplicacion_id": 1, "documento_tipo_id": 37, "leer": true, "crear": true, "editar": true, "eliminar": true, "aprobar": true, "anular": true },
+
+  { "aplicacion_id": 2, "documento_tipo_id": 5, "leer": true, "crear": true, "editar": true, "eliminar": true, "aprobar": true, "anular": true },
+  { "aplicacion_id": 2, "documento_tipo_id": 6, "leer": true, "crear": true, "editar": true, "eliminar": true, "aprobar": true, "anular": true },
+  { "aplicacion_id": 2, "documento_tipo_id": 7, "leer": true, "crear": true, "editar": true, "eliminar": true, "aprobar": true, "anular": true },
+  { "aplicacion_id": 2, "documento_tipo_id": 11, "leer": true, "crear": true, "editar": true, "eliminar": true, "aprobar": true, "anular": true },
+  { "aplicacion_id": 2, "documento_tipo_id": 12, "leer": true, "crear": true, "editar": true, "eliminar": true, "aprobar": true, "anular": true },
+  { "aplicacion_id": 2, "documento_tipo_id": 32, "leer": true, "crear": true, "editar": true, "eliminar": true, "aprobar": true, "anular": true },
+
+  { "aplicacion_id": 3, "documento_tipo_id": 8, "leer": true, "crear": true, "editar": true, "eliminar": true, "aprobar": true, "anular": true },
+  { "aplicacion_id": 3, "documento_tipo_id": 19, "leer": true, "crear": true, "editar": true, "eliminar": true, "aprobar": true, "anular": true },
+
+  { "aplicacion_id": 4, "documento_tipo_id": 4, "leer": true, "crear": true, "editar": true, "eliminar": true, "aprobar": true, "anular": true },
+  { "aplicacion_id": 4, "documento_tipo_id": 18, "leer": true, "crear": true, "editar": true, "eliminar": true, "aprobar": true, "anular": true },
+
+  { "aplicacion_id": 5, "documento_tipo_id": 9, "leer": true, "crear": true, "editar": true, "eliminar": true, "aprobar": true, "anular": true },
+  { "aplicacion_id": 5, "documento_tipo_id": 10, "leer": true, "crear": true, "editar": true, "eliminar": true, "aprobar": true, "anular": true },
+  { "aplicacion_id": 5, "documento_tipo_id": 31, "leer": true, "crear": true, "editar": true, "eliminar": true, "aprobar": true, "anular": true },
+
+  { "aplicacion_id": 6, "documento_tipo_id": 14, "leer": true, "crear": true, "editar": true, "eliminar": true, "aprobar": true, "anular": true },
+  { "aplicacion_id": 6, "documento_tipo_id": 15, "leer": true, "crear": true, "editar": true, "eliminar": true, "aprobar": true, "anular": true },
+  { "aplicacion_id": 6, "documento_tipo_id": 20, "leer": true, "crear": true, "editar": true, "eliminar": true, "aprobar": true, "anular": true },
+  { "aplicacion_id": 6, "documento_tipo_id": 21, "leer": true, "crear": true, "editar": true, "eliminar": true, "aprobar": true, "anular": true },
+  { "aplicacion_id": 6, "documento_tipo_id": 22, "leer": true, "crear": true, "editar": true, "eliminar": true, "aprobar": true, "anular": true },
+  { "aplicacion_id": 6, "documento_tipo_id": 28, "leer": true, "crear": true, "editar": true, "eliminar": true, "aprobar": true, "anular": true },
+  { "aplicacion_id": 6, "documento_tipo_id": 33, "leer": true, "crear": true, "editar": true, "eliminar": true, "aprobar": true, "anular": true },
+
+  { "aplicacion_id": 7, "documento_tipo_id": 13, "leer": true, "crear": true, "editar": true, "eliminar": true, "aprobar": true, "anular": true },
+  { "aplicacion_id": 7, "documento_tipo_id": 23, "leer": true, "crear": true, "editar": true, "eliminar": true, "aprobar": true, "anular": true },
+  { "aplicacion_id": 7, "documento_tipo_id": 25, "leer": true, "crear": true, "editar": true, "eliminar": true, "aprobar": true, "anular": true },
+
+  { "aplicacion_id": 8, "documento_tipo_id": 34, "leer": true, "crear": true, "editar": true, "eliminar": true, "aprobar": true, "anular": true },
+  { "aplicacion_id": 8, "documento_tipo_id": 35, "leer": true, "crear": true, "editar": true, "eliminar": true, "aprobar": true, "anular": true }
+]

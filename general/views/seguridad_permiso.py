@@ -33,6 +33,17 @@ class _ModeloUsuarioSerializer(serializers.Serializer):
     eliminar = serializers.BooleanField()
 
 
+class _DocumentoUsuarioSerializer(serializers.Serializer):
+    documento_tipo_id = serializers.IntegerField()
+    documento_tipo_nombre = serializers.CharField()
+    leer = serializers.BooleanField()
+    crear = serializers.BooleanField()
+    editar = serializers.BooleanField()
+    eliminar = serializers.BooleanField()
+    aprobar = serializers.BooleanField()
+    anular = serializers.BooleanField()
+
+
 class _PermisoUsuarioSerializer(serializers.Serializer):
     permiso_id = serializers.IntegerField()
     app = serializers.CharField()
@@ -43,6 +54,7 @@ class _PermisoUsuarioSerializer(serializers.Serializer):
 class _PermisosUsuarioRespuestaSerializer(serializers.Serializer):
     todo = serializers.BooleanField()
     modelos = _ModeloUsuarioSerializer(many=True)
+    documentos = _DocumentoUsuarioSerializer(many=True)
     permisos = _PermisoUsuarioSerializer(many=True)
 
 
@@ -64,10 +76,14 @@ class GenSeguridadPermisoViewSet(
             'Todo lo que puede hacer quien consulta en este contenedor, sumados sus '
             'permisos y los de sus grupos:\n\n'
             '- `todo`: propietario, administrador o soporte. Entonces `modelos` trae '
-            'todos los modelos A y M con todo, y `permisos` todo el catálogo.\n'
+            'todos los modelos A y M con todo, `documentos` todos los tipos con todo y '
+            '`permisos` todo el catálogo.\n'
             '- `modelos`: los modelos con al menos una acción, con `leer`, `crear`, '
             '`editar` y `eliminar`. Los que todavía no validan permisos (documentos) '
             'salen con todo.\n'
+            '- `documentos`: los tipos de documento con al menos una acción, con `leer`, '
+            '`crear`, `editar`, `eliminar`, `aprobar` y `anular`. **Todavía no se exigen**: '
+            'el front no debe ocultar nada con ellos.\n'
             '- `permisos`: los informes, tarjetas, utilidades y procesos permitidos.'
         ),
         responses=_PermisosUsuarioRespuestaSerializer,

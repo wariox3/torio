@@ -15,6 +15,7 @@
     {"id": 22001, "app": "contabilidad", "tipo": "T", "codigo": "estado_resultados",      "nombre": "Estado de resultados",       "orden": 1},
     {"id": 22002, "app": "contabilidad", "tipo": "T", "codigo": "pendiente_contabilizar", "nombre": "Pendiente por contabilizar", "orden": 2},
     {"id": 24001, "app": "contabilidad", "tipo": "P", "codigo": "depreciacion_validar",   "nombre": "Validar depreciación",       "orden": 1},
+    {"id": 24002, "app": "contabilidad", "tipo": "P", "codigo": "contabilizar",           "nombre": "Contabilizar y descontabilizar", "orden": 2},
     {"id": 41001, "app": "humano",       "tipo": "I", "codigo": "nomina",                 "nombre": "Nóminas",                    "orden": 1},
     {"id": 41002, "app": "humano",       "tipo": "I", "codigo": "nomina_detalle",         "nombre": "Detalle de nómina",          "orden": 2},
     {"id": 41003, "app": "humano",       "tipo": "I", "codigo": "nomina_electronica",     "nombre": "Nómina electrónica",         "orden": 3},
