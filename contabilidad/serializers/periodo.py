@@ -11,7 +11,10 @@ class ConPeriodoSerializer(serializers.ModelSerializer):
     class Meta:
         model = ConPeriodo
         fields = ['id', 'anio', 'mes', 'estado_bloqueado', 'estado_cerrado', 'estado_inconsistencia']
-        read_only_fields = ['id']
+        # Los estados solo los mueven las acciones del viewset (`bloquear`, `desbloquear`,
+        # `cerrar`, `analizar`): escritos por POST o PATCH se saltaría el análisis de
+        # inconsistencias y se podría reabrir un periodo cerrado.
+        read_only_fields = ['id', 'estado_bloqueado', 'estado_cerrado', 'estado_inconsistencia']
 
     def validate(self, attrs):
         # `anio` y `mes` forman el id del periodo, así que cambiarlos en uno que ya

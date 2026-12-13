@@ -3,6 +3,8 @@ from datetime import date
 
 from django.db import models
 
+MENSAJE_APORTE_CERRADO = 'El aporte está generado o aprobado: desgenérelo antes de modificarlo.'
+
 
 class HumAporte(models.Model):
     fecha_desde = models.DateField(null=True)

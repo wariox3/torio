@@ -1,6 +1,7 @@
 from rest_framework import serializers
 
 from humano.models import HumAporteDetalle
+from humano.models.aporte import MENSAJE_APORTE_CERRADO
 
 
 class HumAporteDetalleSerializer(serializers.ModelSerializer):
@@ -88,3 +89,10 @@ class HumAporteDetalleSerializer(serializers.ModelSerializer):
             'aporte_contrato_salario',
         ]
         read_only_fields = ['id']
+
+    def validate(self, attrs):
+        # El viewset solo crea: generado, los totales del aporte ya están calculados.
+        aporte = attrs['aporte_contrato'].aporte
+        if aporte is not None and (aporte.estado_generado or aporte.estado_aprobado):
+            raise serializers.ValidationError(MENSAJE_APORTE_CERRADO)
+        return attrs

@@ -1,6 +1,7 @@
 from rest_framework import serializers
 
 from humano.models import HumAporte
+from humano.models.aporte import MENSAJE_APORTE_CERRADO
 
 
 class HumAporteSerializer(serializers.ModelSerializer):
@@ -96,6 +97,16 @@ class HumAporteSerializer(serializers.ModelSerializer):
         ]
 
     def validate(self, attrs):
+        # Generado, sus valores ya están en las líneas de la PILA: solo queda abierto
+        # el comentario. Se comparan los valores porque el formulario los manda todos.
+        if self.instance is not None and (self.instance.estado_generado or self.instance.estado_aprobado):
+            if any(
+                campo != 'comentario' and valor != getattr(self.instance, campo)
+                for campo, valor in attrs.items()
+            ):
+                raise serializers.ValidationError(MENSAJE_APORTE_CERRADO)
+            return attrs
+
         anio = attrs.get('anio', getattr(self.instance, 'anio', None))
         mes = attrs.get('mes', getattr(self.instance, 'mes', None))
         if not 1 <= mes <= 12:

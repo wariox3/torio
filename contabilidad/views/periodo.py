@@ -112,6 +112,13 @@ class ConPeriodoViewSet(
     def list(self, request, *args, **kwargs):
         return super().list(request, *args, **kwargs)
 
+    def perform_destroy(self, instance):
+        # Con movimientos lo protege la FK; sin ellos se podría borrar y volver a crear
+        # abierto, que es reabrirlo.
+        if instance.estado_bloqueado or instance.estado_cerrado:
+            raise ValidationError({'detail': 'El periodo está bloqueado o cerrado: no se puede eliminar.'})
+        instance.delete()
+
     @extend_schema(parameters=_SELECCIONAR_PARAMS, responses=ConPeriodoSeleccionarSerializer(many=True))
     @action(detail=False, methods=['get'], pagination_class=SeleccionarPaginacion)
     def seleccionar(self, request):

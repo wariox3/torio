@@ -71,6 +71,18 @@ class HumProgramacionSerializer(serializers.ModelSerializer):
         ]
 
     def validate(self, attrs):
+        # Generada, sus valores ya están en los documentos de nómina: solo queda
+        # abierto el comentario. Se comparan los valores porque el formulario los manda todos.
+        if self.instance is not None and (self.instance.estado_generado or self.instance.estado_aprobado):
+            if any(
+                campo != 'comentario' and valor != getattr(self.instance, campo)
+                for campo, valor in attrs.items()
+            ):
+                raise serializers.ValidationError(
+                    'La programación está generada o aprobada: desgenérela antes de modificarla.'
+                )
+            return attrs
+
         fecha_desde = attrs.get('fecha_desde', getattr(self.instance, 'fecha_desde', None))
         fecha_hasta = attrs.get('fecha_hasta', getattr(self.instance, 'fecha_hasta', None))
         if fecha_hasta < fecha_desde:
