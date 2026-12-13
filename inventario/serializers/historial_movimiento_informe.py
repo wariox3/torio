@@ -26,6 +26,7 @@ class InvHistorialMovimientoInformeSerializer(serializers.ModelSerializer):
         'documento__fecha',
         'documento__documento_tipo_id',
         'documento__contacto_id',
+        'documento__contacto__nombre_corto',
         'item_id',
         'item__codigo',
         'item__nombre',
