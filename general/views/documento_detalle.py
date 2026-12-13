@@ -168,6 +168,33 @@ class GenDocumentoDetalleViewSet(
             documento.save()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
+    @extend_schema(
+        summary='Borrar todas las líneas de un documento',
+        request=inline_serializer('DocumentoDetalleEliminarTodosRequest', {
+            'documento_id': serializers.IntegerField(),
+        }),
+        responses=inline_serializer('DocumentoDetalleEliminarTodosResponse', {
+            'eliminados': serializers.IntegerField(),
+        }),
+    )
+    @action(detail=False, methods=['post'], url_path='eliminar-todos')
+    def eliminar_todos(self, request):
+        """Borra todas las líneas de un documento modificable y recalcula sus totales."""
+        try:
+            documento_id = int(request.data.get('documento_id'))
+        except (TypeError, ValueError):
+            return Response(
+                {'detail': 'El campo documento_id es requerido y debe ser un número.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        with transaction.atomic():
+            documento = self._bloquear_documento(documento_id)
+            eliminados = documento.documentos_detalles_documento_rel.count()
+            documento.documentos_detalles_documento_rel.all().delete()
+            documento.recalcular_totales()
+            documento.save()
+        return Response({'eliminados': eliminados}, status=status.HTTP_200_OK)
+
     @action(detail=False, methods=['post'], url_path='masivo')
     def masivo(self, request):
         """Crea varios detalles a la vez sobre un documento existente."""

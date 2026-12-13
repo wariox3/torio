@@ -803,6 +803,9 @@ def _emitir_automaticamente(documento):
     tipo = documento.documento_tipo
     if not tipo.electronico or tipo.documento_clase_id not in factura_electronica.ARMADORES:
         return
+    # Descartado, desaprobado y vuelto a aprobar: sigue descartado.
+    if documento.estado_electronico_descartado:
+        return
     activo = (
         GenConfiguracion.objects.filter(pk=1)
         .values_list('gen_emitir_automaticamente', flat=True)
@@ -1254,6 +1257,34 @@ def _validar_sin_afectar(documento):
         raise ValidationError(
             f'El documento está afectado por el documento {afectante_id}.'
         )
+
+
+def descartar_electronico(documento_id):
+    """
+    Marca un documento como descartado para la emisión electrónica: deja de estar
+    por emitir y `factura_electronica.emitir` lo rechaza. No tiene reverso.
+    """
+    with transaction.atomic():
+        try:
+            documento = (
+                GenDocumento.objects.select_for_update(of=('self',))
+                .select_related('documento_tipo').get(pk=documento_id)
+            )
+        except GenDocumento.DoesNotExist:
+            raise NotFound('Documento no encontrado.')
+        if not documento.documento_tipo.electronico:
+            raise ValidationError('El documento no es electrónico.')
+        if documento.estado_anulado:
+            raise ValidationError('El documento está anulado.')
+        if not documento.estado_aprobado:
+            raise ValidationError('El documento no está aprobado.')
+        if documento.estado_electronico_enviado or documento.estado_electronico:
+            raise ValidationError('El documento ya fue enviado electrónicamente.')
+        if documento.estado_electronico_descartado:
+            raise ValidationError('El documento ya está descartado.')
+        documento.estado_electronico_descartado = True
+        documento.save(update_fields=['estado_electronico_descartado'])
+    return documento
 
 
 def anular(documento_id):

@@ -8,15 +8,16 @@ pendientes en el periodo siguiente.
 
 `HumContrato.fecha_ultimo_pago_vacacion` es hasta dónde están cubiertas las
 vacaciones **aprobadas**: al crear el contrato es el corte con que entra (el día
-anterior al inicio, o hasta donde las tomó en otro sistema) y solo lo mueve
-`aprobar_vacacion`. Es la fecha que usa la liquidación, como la de prima y
+anterior al inicio, o hasta donde las tomó en otro sistema) y solo lo mueven
+`aprobar_vacacion`, `desaprobar_vacacion` e `interrumpir_vacacion`. Es la fecha que usa la liquidación, como la de prima y
 cesantía.
 
 El periodo de cada novedad (`fecha_desde_periodo`, `fecha_hasta_periodo`) no lo
 escribe el usuario. Las aprobadas lo tienen fijo; las pendientes se encadenan
 desde la fecha del contrato con `recalcular_periodos`, que corre cada vez que se
 crea, edita o borra una, porque cambiar los días de una corre las siguientes.
-Por eso se aprueban en orden: solo la primera pendiente.
+Por eso se aprueban en orden: solo la primera pendiente; y se desaprueban al revés: solo
+la última aprobada.
 
 Una incapacidad durante las vacaciones las interrumpe (CST art. 188):
 `interrumpir_vacacion` deja la novedad con lo que alcanzó a disfrutar, aunque
@@ -32,7 +33,7 @@ from django.db import transaction
 from django.db.models import Q
 
 from general.models import GenDocumentoDetalle
-from humano.models import HumContrato, HumNovedad
+from humano.models import HumContrato, HumLiquidacion, HumNovedad
 from humano.servicios import novedad as servicio_novedad
 from humano.servicios.nomina import NOVEDAD_TIPO_VACACION
 from utilidades.fechas import sumar_dias_prestacionales
@@ -43,7 +44,7 @@ DIAS_PERIODO_POR_DIA = DIAS_ANIO / DIAS_VACACION_ANIO  # 24
 
 
 class VacacionError(ValueError):
-    """Un motivo por el que la vacación no se puede aprobar o interrumpir; va como `detail`."""
+    """Un motivo por el que la vacación no se puede aprobar, desaprobar o interrumpir; va como `detail`."""
 
     def __init__(self, detail):
         self.detail = detail
@@ -139,6 +140,58 @@ def aprobar_vacacion(novedad):
         novedad.save(update_fields=['estado_aprobado'])
         contrato.fecha_ultimo_pago_vacacion = novedad.fecha_hasta_periodo
         contrato.save(update_fields=['fecha_ultimo_pago_vacacion'])
+    return novedad
+
+
+def desaprobar_vacacion(novedad):
+    """
+    Deshace `aprobar_vacacion`: la vacación vuelve a pendiente y
+    `fecha_ultimo_pago_vacacion` del contrato retrocede al día anterior a su
+    periodo. Solo la última aprobada: con otra encima, los periodos quedarían con
+    un hueco. Tampoco si la nómina ya la pagó, ni si una liquidación del contrato
+    ya calculó las vacaciones con esa fecha.
+    """
+    with transaction.atomic():
+        contrato = HumContrato.objects.select_for_update().get(pk=novedad.contrato_id)
+        novedad = HumNovedad.objects.select_for_update().get(pk=novedad.pk)
+        if novedad.novedad_tipo_id != NOVEDAD_TIPO_VACACION:
+            raise VacacionError('La novedad no es de vacaciones.')
+        if not novedad.estado_aprobado:
+            raise VacacionError('La vacación no está aprobada.')
+        if novedad.fecha_desde_periodo is None or novedad.fecha_hasta_periodo is None:
+            raise VacacionError('La vacación no tiene periodo: no se sabe a qué fecha devolver el contrato.')
+        if contrato.fecha_ultimo_pago_vacacion != novedad.fecha_hasta_periodo:
+            raise VacacionError('Solo se puede desaprobar la última vacación aprobada del contrato.')
+
+        linea = (
+            GenDocumentoDetalle.objects.filter(novedad=novedad, documento__estado_anulado=False)
+            .select_related('documento__documento_tipo').order_by('documento__fecha_desde', 'id').first()
+        )
+        if linea is not None:
+            documento = linea.documento
+            nombre = ' '.join(
+                str(parte) for parte in (documento.documento_tipo.nombre, documento.numero) if parte is not None
+            )
+            paso = 'desapruebe y desgenere' if documento.estado_aprobado else 'desgenere'
+            raise VacacionError(
+                f'La vacación ya está en el documento {documento.pk} ({nombre}); '
+                f'{paso} la programación antes de desaprobarla.'
+            )
+        liquidacion = (
+            HumLiquidacion.objects.filter(contrato=contrato)
+            .filter(Q(estado_generado=True) | Q(estado_aprobado=True)).order_by('id').first()
+        )
+        if liquidacion is not None:
+            raise VacacionError(
+                f'El contrato tiene la liquidación {liquidacion.pk} generada: '
+                'no se puede desaprobar la vacación.'
+            )
+
+        novedad.estado_aprobado = False
+        novedad.save(update_fields=['estado_aprobado'])
+        contrato.fecha_ultimo_pago_vacacion = novedad.fecha_desde_periodo - timedelta(days=1)
+        contrato.save(update_fields=['fecha_ultimo_pago_vacacion'])
+        recalcular_periodos({contrato.pk})
     return novedad
 
 

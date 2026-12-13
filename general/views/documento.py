@@ -11,6 +11,7 @@ from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.response import Response
 
 from contabilidad.models import ConCentroCosto
+from contabilidad.servicios import cierre as cierre_servicio
 from contabilidad.servicios import depreciacion as depreciacion_servicio
 from general.models import (
     GenContacto,
@@ -59,6 +60,15 @@ class DocumentoAccionRequestSerializer(serializers.Serializer):
     resuelve la fila con `select_for_update` y responde 404 si no existe."""
 
     id = serializers.IntegerField(min_value=1, help_text='Id del documento.')
+
+
+class DocumentoCargarCierreRequestSerializer(serializers.Serializer):
+    id = serializers.IntegerField(min_value=1, help_text='Id del documento de cierre.')
+    cuenta_desde_codigo = serializers.CharField(max_length=20)
+    cuenta_hasta_codigo = serializers.CharField(max_length=20)
+    cuenta_cierre_id = serializers.IntegerField(
+        min_value=1, help_text='Cuenta que recibe el resultado del ejercicio.',
+    )
 
 
 class DocumentoIdsRequestSerializer(serializers.Serializer):
@@ -570,6 +580,26 @@ class GenDocumentoViewSet(
         return Response(salida.data, status=status.HTTP_200_OK)
 
     @extend_schema(
+        summary='Descartar la emisión electrónica de un documento',
+        description=(
+            'Marca el documento como descartado: sale de los documentos por emitir y '
+            '`emitir/` lo rechaza. No se puede deshacer.\n\n'
+            'El documento tiene que ser electrónico, estar aprobado y sin anular, y no '
+            'haberse enviado ni descartado antes. Responde el documento.'
+        ),
+        request=DocumentoAccionRequestSerializer,
+        responses=GenDocumentoSerializer,
+    )
+    @action(detail=False, methods=['post'], url_path='electronico_descartar')
+    def electronico_descartar(self, request):
+        serializer = DocumentoAccionRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        exigir_documentos(request.user, 'aprobar', [serializer.validated_data['id']])
+        documento = documento_servicio.descartar_electronico(serializer.validated_data['id'])
+        salida = GenDocumentoSerializer(self._documentos().get(pk=documento.pk))
+        return Response(salida.data, status=status.HTTP_200_OK)
+
+    @extend_schema(
         summary='Corregir los datos contables de un documento',
         description=(
             'Cambia la `sede` del documento y, de los detalles que se envíen en '
@@ -641,6 +671,34 @@ class GenDocumentoViewSet(
         exigir_documentos(request.user, 'editar', [serializer.validated_data['id']])
         documento = depreciacion_servicio.cargar_activos(serializer.validated_data['id'])
         salida = GenDocumentoSerializer(documento)
+        return Response(salida.data, status=status.HTTP_200_OK)
+
+    @extend_schema(
+        summary='Cargar las líneas del cierre contable',
+        description=(
+            'Carga en un documento de cierre contable (tipo 25) las líneas que dejan en '
+            'cero las cuentas de resultado del rango: una por cuenta, contacto y centro '
+            'de costo con saldo a la fecha del documento, y una por el neto contra la '
+            'cuenta de cierre.\n\n'
+            'El rango va por código y solo admite cuentas de las clases 4 a 7. El '
+            'documento tiene que estar modificable y **sin detalles**: para volver a '
+            'cargar hay que borrarlos primero (`documento-detalle/eliminar-todos/`).\n\n'
+            'Responde el documento.'
+        ),
+        request=DocumentoCargarCierreRequestSerializer,
+        responses=GenDocumentoSerializer,
+    )
+    @action(detail=False, methods=['post'], url_path='cargar-cierre')
+    def cargar_cierre(self, request):
+        serializer = DocumentoCargarCierreRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        datos = serializer.validated_data
+        exigir_documentos(request.user, 'editar', [datos['id']])
+        documento = cierre_servicio.cargar_cierre(
+            datos['id'], datos['cuenta_desde_codigo'], datos['cuenta_hasta_codigo'],
+            datos['cuenta_cierre_id'],
+        )
+        salida = GenDocumentoSerializer(self._documentos().get(pk=documento.pk))
         return Response(salida.data, status=status.HTTP_200_OK)
 
     @extend_schema(

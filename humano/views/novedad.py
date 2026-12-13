@@ -17,7 +17,13 @@ from humano.serializers import (
     HumNovedadSerializer,
 )
 from humano.servicios import novedad as servicio_novedad
-from humano.servicios import VacacionError, aprobar_vacacion, interrumpir_vacacion, recalcular_periodos
+from humano.servicios import (
+    VacacionError,
+    aprobar_vacacion,
+    desaprobar_vacacion,
+    interrumpir_vacacion,
+    recalcular_periodos,
+)
 from humano.servicios.nomina import NOVEDAD_TIPO_VACACION
 from seguridad.permissions import TienePermisoModelo
 from utilidades.mixins import (
@@ -159,6 +165,31 @@ class HumNovedadViewSet(
             raise NotFound('Novedad no encontrada.')
         try:
             aprobar_vacacion(novedad)
+        except VacacionError as e:
+            return Response({'detail': e.detail}, status=status.HTTP_400_BAD_REQUEST)
+        novedad = self.get_queryset().get(pk=novedad.pk)
+        return Response(HumNovedadSerializer(novedad).data, status=status.HTTP_200_OK)
+
+    @extend_schema(
+        request=inline_serializer('NovedadDesaprobarRequest', {'id': serializers.IntegerField()}),
+        responses=HumNovedadSerializer,
+    )
+    @action(detail=False, methods=['post'], url_path='desaprobar')
+    def desaprobar(self, request):
+        """
+        Devuelve una vacación aprobada a pendiente y la `fecha_ultimo_pago_vacacion`
+        del contrato al día anterior a su periodo. Solo la última aprobada del
+        contrato, sin pagar en nómina y sin liquidación generada.
+        """
+        novedad_id = request.data.get('id')
+        if not novedad_id:
+            return Response({'detail': 'El campo id es requerido.'}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            novedad = HumNovedad.objects.get(pk=novedad_id)
+        except (HumNovedad.DoesNotExist, ValueError, TypeError):
+            raise NotFound('Novedad no encontrada.')
+        try:
+            desaprobar_vacacion(novedad)
         except VacacionError as e:
             return Response({'detail': e.detail}, status=status.HTTP_400_BAD_REQUEST)
         novedad = self.get_queryset().get(pk=novedad.pk)

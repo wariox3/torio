@@ -29,4 +29,10 @@ from .programacion import (
     eliminar_detalles,
     generar_programacion,
 )
-from .vacacion import VacacionError, aprobar_vacacion, interrumpir_vacacion, recalcular_periodos
+from .vacacion import (
+    VacacionError,
+    aprobar_vacacion,
+    desaprobar_vacacion,
+    interrumpir_vacacion,
+    recalcular_periodos,
+)

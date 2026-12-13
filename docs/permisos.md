@@ -222,7 +222,7 @@ fila del usuario y las de sus grupos, con seis acciones:
 | `crear` | Crear, importar, generar y cambiarle el tipo a uno |
 | `editar` | Encabezado, detalles y pagos |
 | `eliminar` | Borrar y desgenerar |
-| `aprobar` | Aprobar, emitir y notificar |
+| `aprobar` | Aprobar, emitir, descartar la emisión electrónica y notificar |
 | `anular` | Anular y desaprobar el documento, y anular un pago |
 
 **Contabilizar, descontabilizar, los adjuntos y las imágenes no validan permisos**, por

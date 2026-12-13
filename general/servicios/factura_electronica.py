@@ -813,6 +813,11 @@ def _emitir_nomina(documento, parametro, cliente):
                 f'El documento {documento.id} debe estar aprobado.',
             ])
             return 'error'
+        if documento.estado_electronico_descartado:
+            _registrar_errores(documento, GenDocumentoElectronicoError.Fase.VALIDACION, [
+                f'El documento {documento.id} está descartado para la emisión electrónica.',
+            ])
+            return 'error'
         try:
             payload = nomina_electronica.armar(documento, parametro)
         except nomina_electronica.NominaElectronicaError as e:
@@ -913,6 +918,8 @@ def _validar_y_armar(documento, parametro):
     errores = []
     if not documento.estado_aprobado:
         errores.append(f'El documento {documento.id} debe estar aprobado.')
+    if documento.estado_electronico_descartado:
+        errores.append(f'El documento {documento.id} está descartado para la emisión electrónica.')
     if documento.documento_tipo.documento_clase_id not in ARMADORES:
         errores.append(
             f'El documento {documento.id} es de un tipo que todavía no se emite electrónicamente.'
