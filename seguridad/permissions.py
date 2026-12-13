@@ -168,6 +168,18 @@ class EscribeSuperusuario(EscribeAdministrador):
         return request.user.is_superuser
 
 
+class SoloSuperusuario(EscribeSuperusuario):
+    """
+    Membresía + suscripción vigente + tener todo (propietario, administrador o soporte),
+    también para leer.
+    """
+
+    message = 'Solo un administrador del contenedor puede consultar esto.'
+
+    def has_permission(self, request, view):
+        return super().has_permission(request, view) and self._puede_escribir(request)
+
+
 class _DjangoModelPermissionsConVer(DjangoModelPermissions):
     """
     DjangoModelPermissions no exige nada en GET por defecto; acá sí exige

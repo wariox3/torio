@@ -27,6 +27,7 @@ from humano.views import (
     HumPagoTipoViewSet,
     HumPensionViewSet,
     HumPeriodoViewSet,
+    HumProcesoViewSet,
     HumProgramacionDetalleViewSet,
     HumProgramacionViewSet,
     HumRiesgoViewSet,
@@ -67,6 +68,7 @@ router.register(r'novedad-tipo', HumNovedadTipoViewSet, basename='novedad-tipo')
 router.register(r'pago-tipo', HumPagoTipoViewSet, basename='pago-tipo')
 router.register(r'pension', HumPensionViewSet, basename='pension')
 router.register(r'periodo', HumPeriodoViewSet, basename='periodo')
+router.register(r'proceso', HumProcesoViewSet, basename='proceso')
 router.register(r'programacion', HumProgramacionViewSet, basename='programacion')
 router.register(r'programacion-detalle', HumProgramacionDetalleViewSet, basename='programacion-detalle')
 router.register(r'riesgo', HumRiesgoViewSet, basename='riesgo')

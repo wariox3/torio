@@ -3,6 +3,7 @@ from rest_framework import mixins, viewsets
 
 from general.models import GenLog
 from general.serializers.log import GenLogSerializer
+from seguridad.permissions import SoloSuperusuario
 
 _LISTAR_PARAMS = [
     OpenApiParameter('modelo', int, description='ID de gen_modelo'),
@@ -16,6 +17,8 @@ _LISTAR_PARAMS = [
 
 @extend_schema(tags=['Log'])
 class GenLogViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
+    # Cruza todos los modelos y tipos de documento: no hay un permiso que lo cubra.
+    permission_classes = [SoloSuperusuario]
     serializer_class = GenLogSerializer
     queryset = GenLog.objects.select_related('accion', 'modelo__aplicacion').order_by('-fecha')
 

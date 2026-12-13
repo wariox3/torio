@@ -20,6 +20,7 @@ PERMISOS_NUEVOS = {
     74002: 2,  # Generar recurrentes de compra
     32001: 8,  # Analítica de horas
     34001: 8,  # Regenerar horas
+    44001: 6,  # Validar créditos
 }
 
 

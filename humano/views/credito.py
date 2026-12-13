@@ -14,7 +14,13 @@ from humano.serializers import (
     HumCreditoSerializer,
 )
 from humano.servicios import credito as credito_servicio
-from seguridad.permissions import EsMiembroDelTenant, SuscripcionVigente, TienePermisoModelo
+from humano.views.proceso import PERMISO_VALIDAR_CREDITOS
+from seguridad.permissions import (
+    EsMiembroDelTenant,
+    SuscripcionVigente,
+    TienePermisoModelo,
+    TienePermisoSeguridad,
+)
 from utilidades.mixins import (
     ExportarExcelMixin,
     FiltrosDinamicosMixin,
@@ -48,6 +54,7 @@ class HumCreditoViewSet(
     serializer_class_exportar = HumCreditoExportarSerializer
     serializer_class_importar = HumCreditoImportarSerializer
     permission_classes = [TienePermisoModelo]
+    permisos_seguridad = {'validar': PERMISO_VALIDAR_CREDITOS}
 
     def perform_destroy(self, instance):
         # Las líneas de nómina que descontaron cuotas apuntan al crédito con
@@ -107,8 +114,8 @@ class HumCreditoViewSet(
             'créditos y corrige los que no coinciden con lo guardado; los que cuadran '
             'no se tocan. El abono es la suma de lo descontado por el crédito en '
             'documentos de nómina aprobados y sin anular, `cuota_actual` cuántas veces '
-            'se descontó, y el saldo es `total - abono`. Lo puede correr cualquier '
-            'miembro del contenedor.\n\n'
+            'se descontó, y el saldo es `total - abono`.\n\n'
+            'Ruta anterior de `/humano/proceso/validar-creditos/`, con el mismo permiso.\n\n'
             'Responde `{"ejecutado": true, "corregidos": <n>}` cuando el proceso termina.'
         ),
         request=None,
@@ -116,7 +123,7 @@ class HumCreditoViewSet(
     )
     @action(
         detail=False, methods=['post'], url_path='validar',
-        permission_classes=[EsMiembroDelTenant, SuscripcionVigente],
+        permission_classes=[EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad],
     )
     def validar(self, request):
         corregidos = credito_servicio.validar()

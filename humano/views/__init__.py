@@ -24,6 +24,7 @@ from .novedad_tipo import HumNovedadTipoViewSet
 from .pago_tipo import HumPagoTipoViewSet
 from .pension import HumPensionViewSet
 from .periodo import HumPeriodoViewSet
+from .proceso import HumProcesoViewSet
 from .programacion import HumProgramacionViewSet
 from .programacion_detalle import HumProgramacionDetalleViewSet
 from .riesgo import HumRiesgoViewSet

@@ -28,6 +28,7 @@
     {"id": 41003, "aplicacion_id": 6,   "tipo": "I", "codigo": "nomina_electronica",     "nombre": "Nómina electrónica",         "orden": 3},
     {"id": 42001, "aplicacion_id": 6,   "tipo": "T", "codigo": "contrato",               "nombre": "Contratos",                  "orden": 1},
     {"id": 43001, "aplicacion_id": 6,   "tipo": "U", "codigo": "emitir_electronico",     "nombre": "Emitir electrónico",         "orden": 1},
+    {"id": 44001, "aplicacion_id": 6,   "tipo": "P", "codigo": "validar_creditos",       "nombre": "Validar créditos",           "orden": 1},
     {"id": 45001, "aplicacion_id": 6,   "tipo": "F", "codigo": "programacion",           "nombre": "Programación",               "orden": 1},
     {"id": 45002, "aplicacion_id": 6,   "tipo": "F", "codigo": "aporte",                 "nombre": "Aporte",                     "orden": 2},
     {"id": 45003, "aplicacion_id": 6,   "tipo": "F", "codigo": "liquidacion",            "nombre": "Liquidación",                "orden": 3},

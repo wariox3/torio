@@ -43,7 +43,7 @@ Los permisos están en `docs/permisos.md`.
 | **Cartera** | Validar cartera | – | Cuentas por cobrar, cartera al corte | Resumen |
 | **Tesorería** | Validar cartera | – | Cuentas por pagar, cartera al corte | Resumen |
 | **Inventario** | – | Corregir fechas de lote | Existencias, por almacén, por lote, valorizado, historial | – |
-| **Humano** | – | Emitir electrónico | Nóminas, detalle de nómina, nómina electrónica | Contratos |
+| **Humano** | Validar créditos | Emitir electrónico | Nóminas, detalle de nómina, nómina electrónica | Contratos |
 | **Contabilidad** | Validar depreciación, contabilizar | Saldos iniciales | Movimientos, balances, auxiliares, bases, certificado de retención, estados financieros | Estado de resultados, pendiente por contabilizar |
 | **Turno** | Regenerar horas | – | – | Analítica de horas |
 
@@ -82,17 +82,19 @@ selectores de otros formularios.
 La **configuración** de la base común la lee cualquier miembro y la cambia solo quien tiene
 todo (`EscribeSuperusuario`): la empresa y su logotipo, la facturación electrónica (emisor,
 software y certificado), los tipos de documento, los impuestos y las plantillas de arranque.
+El **log** (`/general/log/`) solo lo consulta quien tiene todo (`SoloSuperusuario`).
 
 ## 5. Rutas que no están en su módulo
 
 Las rutas del contenedor se revisaron el 2026-12-13 y lo que no cumplía ya tiene su
 componente. Estas se conservan mientras el front se cambia; hacen lo mismo y piden el mismo
-permiso que la nueva (`general/views/proceso.py`):
+permiso que la nueva:
 
 | Ruta anterior | Ruta nueva | Permiso |
 |---|---|---|
 | `POST /general/documento/generar-recurrente/` | `/venta/proceso/generar-recurrente/` y `/compra/proceso/generar-recurrente/` | 64002 y 74002, según el tipo de destino |
 | `POST /general/documento-detalle/regenerar-horas/` | `/turno/proceso/regenerar-horas/` | 34001 |
+| `POST /humano/credito/validar/` | `/humano/proceso/validar-creditos/` | 44001 |
 | `GET /general/documento/analitica-horas/` | `/turno/tarjeta/analitica-horas/` | 32001 |
 
 `/contabilidad/movimiento/` no cambia de ruta: consultarlo y exportarlo es el informe
