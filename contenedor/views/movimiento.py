@@ -11,7 +11,12 @@ from contenedor.serializers import CtnMovimientoSerializer
 
 
 @extend_schema(tags=['Movimiento'])
-class CtnMovimientoViewSet(viewsets.ModelViewSet):
+class CtnMovimientoViewSet(viewsets.ReadOnlyModelViewSet):
+    """
+    Solo lectura: los movimientos los crea el webhook de pagos (`evento_pago`), y de
+    ellos sale la factura en PDF. Quien pagó no puede crearlos, editarlos ni borrarlos.
+    """
+
     serializer_class = CtnMovimientoSerializer
     permission_classes = [IsAuthenticated]
 
@@ -19,9 +24,6 @@ class CtnMovimientoViewSet(viewsets.ModelViewSet):
         if self.request.user.is_staff:
             return CtnMovimiento.objects.all()
         return CtnMovimiento.objects.filter(usuario=self.request.user)
-
-    def perform_create(self, serializer):
-        serializer.save(usuario=self.request.user)
 
     @extend_schema(
         summary='Movimientos del usuario autenticado',
