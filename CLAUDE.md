@@ -35,6 +35,12 @@ This is a **Django 5.2.13** multi-tenant SaaS project using **PostgreSQL schema-
 - **`contabilidad/`** — Tenant app. Accounting models (chart of accounts, etc.) isolated per tenant.
 - **`compra/`**, **`cartera/`**, **`tesoreria/`** — Tenant apps without models: only the home-page cards (`views/tarjeta.py`), computed from general's documents.
 
+**Functional architecture — nothing goes outside it.** Every application is made only of
+administradores, funciones, documentos, procesos, utilidades, informes and tarjetas. A new
+tenant endpoint must be one of those (or part of one) and carry that component's permission;
+if it fits none, ask before building it. Definitions and what still doesn't comply:
+**`docs/arquitectura_funcional.md`**.
+
 ### Multi-tenancy model
 
 Each `CtnCliente` owns a separate PostgreSQL schema. `seguridad.middleware.TenantHeaderMiddleware` resolves the tenant from the **`X-Tenant` request header** (the schema name) — not from the `Host`, and not via `CtnDominio`.

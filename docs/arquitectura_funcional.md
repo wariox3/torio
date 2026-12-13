@@ -4,6 +4,11 @@ Cómo se organiza torio (RedDoc ERP) desde el negocio. Cada empresa trabaja en s
 contenedor, con datos aislados; adentro todo se agrupa por **aplicaciones**
 (`GenAplicacion`), y cada una puede tener siete tipos de componente.
 
+**Regla: nada se sale de esta arquitectura.** Toda ruta nueva es uno de los siete
+componentes de una aplicación (o parte de uno, como sus detalles) y lleva el permiso de ese
+componente. Los catálogos, adjuntos, configuración y seguridad de General son la base común.
+Lo que todavía no cumple está en la sección 5.
+
 ## 1. Componentes
 
 | Componente | Qué es | Dónde se registra | Cómo se permite |
@@ -70,3 +75,33 @@ selectores de otros formularios.
 3. **Pagos y egresos cruzan saldos**: Cartera cobra lo de Venta; Tesorería paga lo de
    Compra y Humano.
 4. **Contabilidad recibe de las demás**: convierte los documentos en movimientos contables.
+
+## 5. Lo que todavía no cumple
+
+Revisión de todas las rutas del contenedor, 2026-12-13. La columna «Propuesta» está sin
+decidir.
+
+| Qué | Hoy | Propuesta |
+|---|---|---|
+| Turno de caja (`venta/turno`) | Movimiento, permiso por modelo | Función de Venta |
+| Programación de turnos (`turno/programacion`) y su simulación | Movimiento y administrador | Función de Turno |
+| Soporte de turnos (`turno/soporte`) | Movimiento; su detalle no pide permiso | Función de Turno |
+| Regenerar horas (`documento-detalle/regenerar-horas`) | Pide editar pedidos de servicio | Proceso de Turno |
+| Analítica de horas (`documento/analitica-horas`) | Pide leer pedidos de servicio | Tarjeta de Turno |
+| Movimiento contable (`contabilidad/movimiento`) | Movimiento; ya existe el informe Movimientos | Dejar el informe, y `eliminar-masivo` como utilidad |
+| Generar recurrentes (`documento/generar-recurrente`) | Pide crear el tipo de destino | Proceso de Venta y de Compra |
+| Corregir fechas de lote (`inventario/existencia-lote`) | No pide permiso | Utilidad de Inventario |
+| Inconsistencias (`contabilidad/inconsistencia`) | No pide permiso | Parte del administrador Periodo |
+| Cuentas por concepto (`humano/concepto-cuenta`), detalle de precio (`general/precio-detalle`) | No piden permiso para escribir | La de configuración de nómina; la del administrador Precio |
+
+Y en la base común, configuración que **cualquier miembro puede cambiar** porque no pide
+ningún permiso. Propuesta: que la cambie solo quien tiene todo (`EscribeSuperusuario`), como
+la configuración de nómina.
+
+| Qué | Ruta |
+|---|---|
+| Emisor, software y certificado de facturación electrónica | `general/electronico` |
+| Configuración de la empresa y logotipo | `general/configuracion` |
+| Tipos de documento (cuentas, resolución) | `general/documento-tipo` |
+| Cuentas de los impuestos | `general/impuesto` |
+| Carga de plantillas | `general/plantilla` |
