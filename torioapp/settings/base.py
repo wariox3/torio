@@ -194,6 +194,8 @@ REST_FRAMEWORK = {
         'anon': '60/min',
         'user': '1000/min',
         'login': '5/min',
+        # Aparte de `login`: acá no hay clave que adivinar.
+        'login_google': '10/min',
         'refresh': '20/min',
         'registro': '5/hour',
         'recuperar_clave': '3/min',
@@ -317,6 +319,10 @@ CONFIAR_EN_PROXY = config('CONFIAR_EN_PROXY', default=False, cast=bool)
 
 TURNSTILE_SECRET_KEY = config('TURNSTILE_SECRET_KEY', default='')
 TURNSTILE_ENABLED = config('TURNSTILE_ENABLED', default=True, cast=bool)
+
+# Ingreso con Google. Es el client ID web de Google Cloud, público: el front usa el
+# mismo. Vacío = ingreso con Google desactivado (503).
+GOOGLE_CLIENT_ID = config('GOOGLE_CLIENT_ID', default='')
 
 # MFA. Clave Fernet propia, deliberadamente separada de SECRET_KEY: así se puede rotar
 # la firma de los JWT sin invalidar el segundo factor de todos los usuarios. Generarla

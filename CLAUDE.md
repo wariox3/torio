@@ -162,6 +162,17 @@ every session eventually goes back through `/login/`, the only place MFA is veri
 
 Full design and rationale: **`docs/mfa.md`**.
 
+### Google sign-in
+
+`POST /seguridad/login/google/` (public schema) takes the Google `id_token` in `credencial`
+and replaces **only the password step**: both logins end in `_continuar_login`, which
+enforces MFA — never call `_emitir_sesion` directly from a first step. Accounts are matched
+by Google's `sub` (`SegUsuarioGoogle`), not by email. Linking an existing **unverified**
+account voids its password (someone else may have registered it). Accounts created this way
+have no password (`tiene_clave` in `/me/`), so `check_password` always fails for them.
+
+Full design and rationale: **`docs/google.md`**.
+
 ### Login audit trail
 
 Every login attempt writes a `SegAcceso` row (public schema) through

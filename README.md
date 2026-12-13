@@ -97,6 +97,7 @@ Definidas en `.env` (ver `.env.example`):
 | `ZINC_URL` | URL del servicio de envío de correos Zinc. |
 | `TURNSTILE_SECRET_KEY` | Secret key de Cloudflare Turnstile. |
 | `TURNSTILE_ENABLED` | `True` en prod/test, `False` en dev. |
+| `GOOGLE_CLIENT_ID` | Client ID web de Google para el ingreso con Google. Vacío = desactivado. |
 | `ENABLE_API_DOCS` | Habilita `/api/docs/`. Solo activar en dev/staging. |
 | `SENTRY_DSN` | DSN de Sentry. Vacío = control de errores desactivado (dev). |
 | `SENTRY_ENVIRONMENT`, `SENTRY_RELEASE` | Entorno y release para etiquetar eventos en Sentry. |

@@ -13,9 +13,10 @@ class SegAccesoAdmin(admin.ModelAdmin):
     auditoría. Se consulta acá y se corrige, si hiciera falta, en la base.
     """
 
-    list_display = ['fecha', 'email', 'resultado', 'ip', 'metodo_mfa',
+    list_display = ['fecha', 'email', 'resultado', 'metodo_ingreso', 'ip', 'metodo_mfa',
                     'dispositivo_recordado', 'codigo_respaldo']
-    list_filter = ['resultado', 'metodo_mfa', 'dispositivo_recordado', 'codigo_respaldo', 'fecha']
+    list_filter = ['resultado', 'metodo_ingreso', 'metodo_mfa', 'dispositivo_recordado',
+                   'codigo_respaldo', 'fecha']
     search_fields = ['email', 'ip']
     date_hierarchy = 'fecha'
     list_select_related = ['usuario']

@@ -34,8 +34,9 @@ ingreso con MFA deja **dos filas**: son dos eventos distintos.
 | `no_verificado` | Clave correcta pero `is_verified=False` |
 | `mfa_pendiente` | Clave correcta, desafío abierto, segundo paso sin resolver |
 | `mfa_fallido` | Código inválido, desafío vencido o bloqueado por intentos |
+| `google` | Ingreso con Google rechazado (`docs/google.md`) |
 
-Más `ip`, `user_agent`, `metodo_mfa`, y tres banderas: `dispositivo_recordado` (entró
+Más `metodo_ingreso` (`clave` o `google`), `ip`, `user_agent`, `metodo_mfa`, y tres banderas: `dispositivo_recordado` (entró
 saltando el segundo paso por la cookie), `codigo_respaldo` (entró con un código de
 respaldo, o sea que perdió su método habitual) y el `email` **tecleado**.
 

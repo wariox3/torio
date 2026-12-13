@@ -12,10 +12,14 @@ from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from seguridad import acceso as servicio_acceso
+from seguridad import google as servicio_google
 from seguridad import mfa as servicio_mfa
 from seguridad.models import (
+    INGRESO_CLAVE,
+    INGRESO_GOOGLE,
     METODOS_ENVIADOS,
     RESULTADO_CLAVE,
+    RESULTADO_GOOGLE,
     RESULTADO_MFA_FALLIDO,
     RESULTADO_MFA_PENDIENTE,
     RESULTADO_NO_VERIFICADO,
@@ -23,6 +27,7 @@ from seguridad.models import (
     SegUsuario,
 )
 from seguridad.serializers import (
+    SegLoginGoogleSerializer,
     SegLoginSerializer,
     SegMfaLoginSerializer,
     SegUsuarioMeSerializer,
@@ -67,7 +72,8 @@ def _asignar_cookies_auth(respuesta, access_token, refresh_token=None):
 
 
 def _emitir_sesion(usuario, request=None, recordar_dispositivo=False,
-                   metodo_mfa=None, dispositivo_recordado=False, codigo_respaldo=False):
+                   metodo_mfa=None, dispositivo_recordado=False, codigo_respaldo=False,
+                   metodo_ingreso=INGRESO_CLAVE):
     """
     Cierra el login: marca el ingreso, emite los JWT y arma la respuesta.
 
@@ -85,6 +91,7 @@ def _emitir_sesion(usuario, request=None, recordar_dispositivo=False,
         metodo_mfa=metodo_mfa,
         dispositivo_recordado=dispositivo_recordado,
         codigo_respaldo=codigo_respaldo,
+        metodo_ingreso=metodo_ingreso,
     )
 
     refresh = RefreshToken.for_user(usuario)
@@ -111,6 +118,61 @@ def _emitir_sesion(usuario, request=None, recordar_dispositivo=False,
         )
 
     return respuesta
+
+
+def _continuar_login(request, usuario, email, metodo_ingreso=INGRESO_CLAVE):
+    """
+    Lo que sigue al primer paso, sea la clave o Google: exigir la cuenta verificada y
+    el segundo factor, y recién ahí emitir la sesión.
+
+    Todo camino de login pasa por acá. Uno que llamara directo a `_emitir_sesion` se
+    saltaría el MFA.
+    """
+    if not usuario.is_verified:
+        servicio_acceso.registrar_acceso(
+            request, RESULTADO_NO_VERIFICADO,
+            usuario=usuario, email=email, metodo_ingreso=metodo_ingreso,
+        )
+        return Response(
+            {'detail': 'Cuenta no verificada. Revisa tu correo para activarla.', 'verificado': False},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    # El MFA se evalúa recién acá, con el primer paso ya validado: así el endpoint no
+    # sirve como oráculo de "esta cuenta existe y tiene segundo factor".
+    mfa = servicio_mfa.mfa_activo(usuario)
+    # Se deja en la relación `usuario.mfa` para que SegUsuarioMeSerializer no la
+    # vuelva a consultar. None cuando no hay MFA activo, que el serializer lee igual.
+    SegUsuario.mfa.related.set_cached_value(usuario, mfa)
+    recordado = bool(mfa) and servicio_mfa.dispositivo_recordado(
+        usuario, request.COOKIES.get(_COOKIE_DISPOSITIVO)
+    )
+    if mfa and not recordado:
+        desafio, codigo = servicio_mfa.crear_desafio(
+            usuario, mfa.metodo, servicio_acceso.ip_del_request(request), metodo_ingreso,
+        )
+        if mfa.metodo in METODOS_ENVIADOS:
+            servicio_mfa.enviar_codigo(usuario, codigo, mfa.metodo)
+        # Vale la pena registrarlo aunque todavía no haya sesión: es la única huella
+        # que deja quien pasó el primer paso y se frena ante el segundo factor.
+        servicio_acceso.registrar_acceso(
+            request, RESULTADO_MFA_PENDIENTE,
+            usuario=usuario, email=email, metodo_mfa=mfa.metodo,
+            metodo_ingreso=metodo_ingreso,
+        )
+        return Response({
+            'mfa_requerido': True,
+            'mfa_token': servicio_mfa.firmar_desafio(desafio),
+            'metodo': mfa.metodo,
+        })
+
+    return _emitir_sesion(
+        usuario,
+        request=request,
+        metodo_ingreso=metodo_ingreso,
+        metodo_mfa=mfa.metodo if mfa else None,
+        dispositivo_recordado=recordado,
+    )
 
 
 @extend_schema(
@@ -140,6 +202,10 @@ class LoginView(APIView):
         serializador.is_valid(raise_exception=True)
 
         email = serializador.validated_data['email']
+        # El registro guarda el correo en minúsculas, pero hay cuentas anteriores con
+        # mayúsculas: se prueba primero tal como se tecleó.
+        if email != email.lower() and not SegUsuario.objects.filter(email=email).exists():
+            email = email.lower()
         usuario = authenticate(
             request,
             username=email,
@@ -158,46 +224,60 @@ class LoginView(APIView):
             )
             return Response({'detail': 'Credenciales inválidas.'}, status=status.HTTP_401_UNAUTHORIZED)
 
-        if not usuario.is_verified:
-            servicio_acceso.registrar_acceso(request, RESULTADO_NO_VERIFICADO, usuario=usuario, email=email)
-            return Response(
-                {'detail': 'Cuenta no verificada. Revisa tu correo para activarla.', 'verificado': False},
-                status=status.HTTP_403_FORBIDDEN,
-            )
+        return _continuar_login(request, usuario, email)
 
-        # El MFA se evalúa recién acá, con la clave ya validada: así el endpoint no
-        # sirve como oráculo de "esta cuenta existe y tiene segundo factor".
-        mfa = servicio_mfa.mfa_activo(usuario)
-        # Se deja en la relación `usuario.mfa` para que SegUsuarioMeSerializer no la
-        # vuelva a consultar. None cuando no hay MFA activo, que el serializer lee igual.
-        SegUsuario.mfa.related.set_cached_value(usuario, mfa)
-        recordado = bool(mfa) and servicio_mfa.dispositivo_recordado(
-            usuario, request.COOKIES.get(_COOKIE_DISPOSITIVO)
-        )
-        if mfa and not recordado:
-            desafio, codigo = servicio_mfa.crear_desafio(
-                usuario, mfa.metodo, servicio_acceso.ip_del_request(request)
-            )
-            if mfa.metodo in METODOS_ENVIADOS:
-                servicio_mfa.enviar_codigo(usuario, codigo, mfa.metodo)
-            # Vale la pena registrarlo aunque todavía no haya sesión: es la única huella
-            # que deja quien tiene la clave correcta y se frena ante el segundo factor.
+
+@extend_schema(
+    tags=['Autenticación'],
+    summary='Iniciar sesión con Google',
+    description=(
+        'Recibe en `credencial` el `id_token` de Google Identity Services. Si el correo no '
+        'tiene cuenta, la crea ya verificada y sin clave. Desde ahí responde igual que '
+        '`/login/`, incluido `mfa_requerido`.'
+    ),
+    request=SegLoginGoogleSerializer,
+    responses={
+        200: SegUsuarioMeSerializer,
+        401: OpenApiResponse(_RespuestaDetalle, description='Token de Google inválido'),
+        403: OpenApiResponse(_RespuestaDetalle, description='Cuenta desactivada o no verificada'),
+        409: OpenApiResponse(
+            _RespuestaDetalle,
+            description='La cuenta existe y hay que entrar con la clave (`codigo: google_requiere_clave`)',
+        ),
+        429: OpenApiResponse(description='Demasiados intentos (rate limit 10/min)'),
+        503: OpenApiResponse(_RespuestaDetalle, description='Google no responde o no está configurado'),
+    },
+)
+class LoginGoogleView(APIView):
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'login_google'
+
+    def post(self, request):
+        serializador = SegLoginGoogleSerializer(data=request.data)
+        serializador.is_valid(raise_exception=True)
+
+        try:
+            identidad = servicio_google.validar_token(serializador.validated_data['credencial'])
+            usuario = servicio_google.resolver_usuario(identidad)
+        except servicio_google.GoogleNoDisponible as e:
+            # Sin bitácora: es una falla nuestra o de Google, no un intento rechazado.
+            return Response({'detail': str(e)}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        except servicio_google.GoogleError as e:
             servicio_acceso.registrar_acceso(
-                request, RESULTADO_MFA_PENDIENTE,
-                usuario=usuario, email=email, metodo_mfa=mfa.metodo,
+                request, RESULTADO_GOOGLE,
+                usuario=e.usuario, email=e.email, metodo_ingreso=INGRESO_GOOGLE,
             )
-            return Response({
-                'mfa_requerido': True,
-                'mfa_token': servicio_mfa.firmar_desafio(desafio),
-                'metodo': mfa.metodo,
-            })
+            if isinstance(e, servicio_google.GoogleRequiereClave):
+                return Response(
+                    {'detail': str(e), 'codigo': 'google_requiere_clave'},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            if isinstance(e, servicio_google.GoogleCuentaInactiva):
+                return Response({'detail': str(e)}, status=status.HTTP_403_FORBIDDEN)
+            return Response({'detail': str(e)}, status=status.HTTP_401_UNAUTHORIZED)
 
-        return _emitir_sesion(
-            usuario,
-            request=request,
-            metodo_mfa=mfa.metodo if mfa else None,
-            dispositivo_recordado=recordado,
-        )
+        return _continuar_login(request, usuario, usuario.email, INGRESO_GOOGLE)
 
 
 @extend_schema(
@@ -239,6 +319,7 @@ class LoginMfaView(APIView):
                 request, RESULTADO_MFA_FALLIDO,
                 usuario=desafio.usuario if desafio else None,
                 metodo_mfa=desafio.metodo if desafio else None,
+                metodo_ingreso=desafio.metodo_ingreso if desafio else INGRESO_CLAVE,
             )
             return Response({'detail': str(e)}, status=status.HTTP_401_UNAUTHORIZED)
 
@@ -248,6 +329,7 @@ class LoginMfaView(APIView):
             recordar_dispositivo=serializador.validated_data['recordar_dispositivo'],
             metodo_mfa=desafio.metodo if desafio else None,
             codigo_respaldo=verificacion.uso_respaldo,
+            metodo_ingreso=desafio.metodo_ingreso if desafio else INGRESO_CLAVE,
         )
 
 

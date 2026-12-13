@@ -8,6 +8,7 @@ RESULTADO_CLAVE = 'clave'
 RESULTADO_NO_VERIFICADO = 'no_verificado'
 RESULTADO_MFA_PENDIENTE = 'mfa_pendiente'
 RESULTADO_MFA_FALLIDO = 'mfa_fallido'
+RESULTADO_GOOGLE = 'google'
 
 RESULTADOS = [
     (RESULTADO_OK, 'Ingreso exitoso'),
@@ -15,6 +16,16 @@ RESULTADOS = [
     (RESULTADO_NO_VERIFICADO, 'Cuenta no verificada'),
     (RESULTADO_MFA_PENDIENTE, 'Segundo factor pendiente'),
     (RESULTADO_MFA_FALLIDO, 'Segundo factor fallido'),
+    (RESULTADO_GOOGLE, 'Ingreso con Google rechazado'),
+]
+
+# Con qué se probó la identidad en el primer paso.
+INGRESO_CLAVE = 'clave'
+INGRESO_GOOGLE = 'google'
+
+METODOS_INGRESO = [
+    (INGRESO_CLAVE, 'Clave'),
+    (INGRESO_GOOGLE, 'Google'),
 ]
 
 
@@ -44,6 +55,9 @@ class SegAcceso(models.Model):
     # borrar su auditoría).
     email = models.CharField(max_length=254)
     resultado = models.CharField(max_length=20, choices=RESULTADOS, db_index=True)
+    metodo_ingreso = models.CharField(
+        max_length=10, choices=METODOS_INGRESO, default=INGRESO_CLAVE, db_default=INGRESO_CLAVE,
+    )
     ip = models.GenericIPAddressField(null=True)
     user_agent = models.TextField(null=True)
     # Método del desafío, cuando el intento pasó por el segundo paso.

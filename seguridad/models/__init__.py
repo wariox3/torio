@@ -1,5 +1,9 @@
 from .acceso import (
+    INGRESO_CLAVE,
+    INGRESO_GOOGLE,
+    METODOS_INGRESO,
     RESULTADO_CLAVE,
+    RESULTADO_GOOGLE,
     RESULTADO_MFA_FALLIDO,
     RESULTADO_MFA_PENDIENTE,
     RESULTADO_NO_VERIFICADO,
@@ -21,3 +25,4 @@ from .mfa_usuario import (
 from .usuario import SegUsuario
 from .usuario_cliente import SegUsuarioCliente
 from .usuario_cliente_aplicacion import SegUsuarioClienteAplicacion
+from .usuario_google import SegUsuarioGoogle

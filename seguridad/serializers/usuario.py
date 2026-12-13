@@ -22,6 +22,15 @@ class SegUsuarioSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ['id', 'is_active', 'fecha_creacion']
 
+    def validate_email(self, valor):
+        # En minúsculas, para que una persona no termine con dos cuentas que solo
+        # difieren en eso. El validador único del modelo distingue mayúsculas y no
+        # ve las cuentas anteriores a esta regla.
+        valor = valor.lower()
+        if SegUsuario.objects.filter(email__iexact=valor).exists():
+            raise serializers.ValidationError('Ya existe una cuenta con este correo.')
+        return valor
+
     def create(self, validated_data):
         password = validated_data.pop('password')
         if not validated_data.get('nombre_corto'):
@@ -60,6 +69,7 @@ class SegUsuarioMeSerializer(serializers.ModelSerializer):
     imagen_thumbnail = serializers.SerializerMethodField()
     mfa_activo = serializers.SerializerMethodField()
     mfa_metodo = serializers.SerializerMethodField()
+    tiene_clave = serializers.SerializerMethodField()
     is_staff = serializers.SerializerMethodField()
 
     class Meta:
@@ -67,10 +77,16 @@ class SegUsuarioMeSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'email', 'nombre_corto', 'numero_identificacion',
             'celular', 'idioma', 'fecha_nacimiento', 'imagen', 'imagen_thumbnail',
-            'is_verified', 'mfa_activo', 'mfa_metodo',
+            'is_verified', 'tiene_clave', 'mfa_activo', 'mfa_metodo',
             'is_staff', 'fecha_creacion',
         ]
         read_only_fields = fields
+
+    def get_tiene_clave(self, obj) -> bool:
+        # False en quien se registró con Google. Las acciones que piden la clave
+        # (eliminar la cuenta, transferir un contenedor, desactivar el MFA…) le exigen
+        # crear una antes, con `recuperar-clave`.
+        return obj.has_usable_password()
 
     def get_is_staff(self, obj) -> bool:
         """

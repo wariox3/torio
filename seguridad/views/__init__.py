@@ -1,5 +1,6 @@
 from .acceso import SegAccesoViewSet
 from .autenticacion import (
+    LoginGoogleView,
     LoginMfaReenviarView,
     LoginMfaView,
     LoginView,

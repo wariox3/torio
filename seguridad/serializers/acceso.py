@@ -18,6 +18,6 @@ class SegAccesoSerializer(serializers.ModelSerializer):
         model = SegAcceso
         fields = [
             'id', 'fecha', 'ip', 'user_agent', 'resultado', 'resultado_nombre',
-            'metodo_mfa', 'dispositivo_recordado', 'codigo_respaldo',
+            'metodo_ingreso', 'metodo_mfa', 'dispositivo_recordado', 'codigo_respaldo',
         ]
         read_only_fields = fields

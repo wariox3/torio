@@ -28,6 +28,7 @@ from rest_framework_simplejwt.token_blacklist.models import (
 )
 
 from seguridad.models import (
+    INGRESO_CLAVE,
     METODO_SMS,
     METODOS_ENVIADOS,
     SegMfaCodigoRespaldo,
@@ -222,9 +223,11 @@ def codigos_respaldo_restantes(usuario) -> int:
 # Desafíos
 # --------------------------------------------------------------------------- #
 
-def crear_desafio(usuario, metodo: str, ip: str | None = None) -> tuple[SegMfaDesafio, str | None]:
+def crear_desafio(
+    usuario, metodo: str, ip: str | None = None, metodo_ingreso: str = INGRESO_CLAVE,
+) -> tuple[SegMfaDesafio, str | None]:
     """
-    Abre el segundo paso de un login cuya clave ya fue validada.
+    Abre el segundo paso de un login cuyo primer paso ya fue validado.
 
     Devuelve el desafío y, en los métodos enviados (correo y SMS), el código en claro
     para que la vista lo despache con Zinc. En TOTP el segundo valor es None: el código
@@ -236,6 +239,7 @@ def crear_desafio(usuario, metodo: str, ip: str | None = None) -> tuple[SegMfaDe
     desafio = SegMfaDesafio.objects.create(
         usuario=usuario,
         metodo=metodo,
+        metodo_ingreso=metodo_ingreso,
         hash_codigo=_hash(codigo) if codigo else None,
         expira=timezone.now() + DURACION_DESAFIO,
         ip=ip,

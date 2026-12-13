@@ -324,6 +324,10 @@ SENTRY_SEND_PII=False
 TURNSTILE_ENABLED=True
 TURNSTILE_SECRET_KEY=<secret real>
 
+# ── Ingreso con Google ─────────────────────────────────
+# Client ID web de Google Cloud (el mismo del front). Vacío = desactivado.
+GOOGLE_CLIENT_ID=<id>.apps.googleusercontent.com
+
 # ── Wompi (pagos) ──────────────────────────────────────
 WOMPI_INTEGRITY_SECRET=<secret real>
 # Obligatorio: sin él el webhook de Wompi rechaza todos los eventos y los pagos no

@@ -1,5 +1,5 @@
 from .acceso import SegAccesoSerializer
-from .autenticacion import SegLoginSerializer
+from .autenticacion import SegLoginGoogleSerializer, SegLoginSerializer
 from .mfa import (
     SegMfaActivarSerializer,
     SegMfaClaveSerializer,

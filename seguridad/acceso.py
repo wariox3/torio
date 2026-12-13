@@ -11,7 +11,7 @@ Tragarse el error dejaría ingresos sin registrar justo cuando algo anda mal.
 
 from django.conf import settings
 
-from seguridad.models import SegAcceso
+from seguridad.models import INGRESO_CLAVE, SegAcceso
 
 # El user agent llega del cliente y no tiene tope; se corta antes de guardarlo para que
 # nadie use el campo como buzón de escritura arbitraria.
@@ -53,6 +53,7 @@ def registrar_acceso(
     *,
     usuario=None,
     email: str | None = None,
+    metodo_ingreso: str = INGRESO_CLAVE,
     metodo_mfa: str | None = None,
     dispositivo_recordado: bool = False,
     codigo_respaldo: bool = False,
@@ -67,6 +68,7 @@ def registrar_acceso(
         usuario=usuario,
         email=(email or (usuario.email if usuario else ''))[:254],
         resultado=resultado,
+        metodo_ingreso=metodo_ingreso,
         ip=ip_del_request(request),
         user_agent=agente_del_request(request),
         metodo_mfa=metodo_mfa,

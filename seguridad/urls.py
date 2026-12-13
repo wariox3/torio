@@ -2,6 +2,7 @@ from django.urls import path
 from rest_framework.routers import DefaultRouter
 
 from seguridad.views import (
+    LoginGoogleView,
     LoginMfaReenviarView,
     LoginMfaView,
     LoginView,
@@ -27,6 +28,7 @@ router.register(r'acceso', SegAccesoViewSet, basename='acceso')
 
 urlpatterns = [
     path('login/', LoginView.as_view()),
+    path('login/google/', LoginGoogleView.as_view()),
     path('login/mfa/', LoginMfaView.as_view()),
     path('login/mfa/reenviar/', LoginMfaReenviarView.as_view()),
     path('refresh/', RefreshView.as_view()),
