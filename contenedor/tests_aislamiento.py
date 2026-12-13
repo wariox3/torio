@@ -240,8 +240,32 @@ def _dar_modelos(schema, usuario, clases):
         ])
 
 
+CORREOS_ESCENARIO = [
+    'sol.a@ejemplo.com', 'sol.b@ejemplo.com', 'ambos@ejemplo.com',
+    'ajeno@ejemplo.com', 'fantasma@ejemplo.com', 'pleno@ejemplo.com',
+]
+
+
+def _limpiar_escenario():
+    """
+    Borra todo lo que crea `setUpModule`, exista o no.
+
+    Estas filas viven en el schema público fuera de la transacción de cada test: con
+    `--keepdb` una corrida que se cortó a medias las dejaba en la base y la siguiente
+    fallaba al crear los usuarios. Se llama al empezar y al terminar el módulo.
+    """
+    with schema_context(get_public_schema_name()):
+        for cliente in CtnCliente.objects.filter(schema_name__in=[ESQUEMA_A, ESQUEMA_B]):
+            CtnDominio.objects.filter(tenant=cliente).delete()
+            cliente.delete(force_drop=True)
+        SegUsuario.objects.filter(email__in=CORREOS_ESCENARIO).delete()
+        CtnSuscripcionTipo.objects.filter(id=98).delete()
+
+
 def setUpModule():
     from general.signals import limpiar_caches
+
+    _limpiar_escenario()
 
     # Las cachés de auditoría van por schema, y estos schemas nacen y mueren dentro
     # del mismo proceso: una entrada vieja sobreviviría al schema que la originó.
@@ -294,11 +318,7 @@ def setUpModule():
 def tearDownModule():
     from general.signals import limpiar_caches
 
-    with schema_context(get_public_schema_name()):
-        for cliente in (Escenario.cliente_a, Escenario.cliente_b):
-            if cliente is not None:
-                CtnDominio.objects.filter(tenant=cliente).delete()
-                cliente.delete(force_drop=True)
+    _limpiar_escenario()
     limpiar_caches()
 
 

@@ -920,6 +920,11 @@ class PermisoDeModeloCoherenteTests(SimpleTestCase):
 
         for modulo in self.MONTAJES:
             for prefijo, viewset, _ in importlib.import_module(modulo).router.registry:
+                clases = [c.__name__ for c in viewset.permission_classes]
+                # Informes, utilidades y procesos se autorizan con `GenSeguridadPermiso`:
+                # su `serializer_class` es solo para el esquema, no los hace vista de un modelo.
+                if 'TienePermisoSeguridad' in clases:
+                    continue
                 modelo = self._modelo_de(viewset)
                 if modelo is None or modelo.__name__ not in tipos:
                     continue
@@ -929,7 +934,7 @@ class PermisoDeModeloCoherenteTests(SimpleTestCase):
                     tipo in GenModelo.TIPOS_CON_PERMISO
                     and modelo.__name__ not in GenModelo.CLASES_SIN_VALIDACION
                 )
-                exige = 'TienePermisoModelo' in [c.__name__ for c in viewset.permission_classes]
+                exige = 'TienePermisoModelo' in clases
                 yield f'{modulo.split(".")[0]}/{prefijo}', tipo, debe, exige
 
     def test_los_tipos_restringidos_declaran_la_permission_class(self):
