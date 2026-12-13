@@ -25,6 +25,7 @@ from seguridad.serializers import (
     SegMfaEstadoSerializer,
     SegMfaMetodoSerializer,
 )
+from seguridad.views.autenticacion import cerrar_demas_sesiones
 
 _RespuestaDetalle = inline_serializer(
     name='MfaDetailResponse',
@@ -205,13 +206,13 @@ class SegMfaViewSet(viewsets.ViewSet):
         mfa.save(update_fields=['activo', 'fecha_activacion'])
 
         codigos = servicio_mfa.generar_codigos_respaldo(request.user)
-        servicio_mfa.olvidar_dispositivos(request.user)
-        servicio_mfa.invalidar_sesiones(request.user)
 
-        return Response({
+        respuesta = Response({
             'detail': 'Verificación en dos pasos activada. Guarda los códigos de respaldo: no se vuelven a mostrar.',
             'codigos_respaldo': codigos,
         })
+        cerrar_demas_sesiones(request, respuesta)
+        return respuesta
 
     @extend_schema(
         summary='Pedir un código para una operación sensible',
@@ -245,7 +246,7 @@ class SegMfaViewSet(viewsets.ViewSet):
 
     @extend_schema(
         summary='Desactivar el segundo factor',
-        description='Exige clave y código (o código de respaldo). Borra la configuración, los códigos y los dispositivos recordados.',
+        description='Exige clave y código (o código de respaldo). Borra la configuración, los códigos y los dispositivos recordados, y cierra las demás sesiones.',
         request=SegMfaDesactivarSerializer,
         responses={
             200: _RespuestaDetalle,
@@ -272,10 +273,10 @@ class SegMfaViewSet(viewsets.ViewSet):
 
         SegMfaCodigoRespaldo.objects.filter(usuario=request.user).delete()
         SegMfaUsuario.objects.filter(usuario=request.user).delete()
-        servicio_mfa.olvidar_dispositivos(request.user)
-        servicio_mfa.invalidar_sesiones(request.user)
 
-        return Response({'detail': 'Verificación en dos pasos desactivada.'})
+        respuesta = Response({'detail': 'Verificación en dos pasos desactivada.'})
+        cerrar_demas_sesiones(request, respuesta)
+        return respuesta
 
     @extend_schema(
         summary='Regenerar códigos de respaldo',

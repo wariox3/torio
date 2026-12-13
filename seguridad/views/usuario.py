@@ -2,8 +2,9 @@ import logging
 
 from django.conf import settings
 from django.core import signing
-from django.db import models
+from django.db import models, transaction
 from django.db.models import ProtectedError
+from django.utils.crypto import constant_time_compare, salted_hmac
 from drf_spectacular.utils import (
     OpenApiParameter,
     OpenApiResponse,
@@ -27,6 +28,7 @@ from seguridad.serializers import (
     SegUsuarioSeleccionarSerializer,
     SegUsuarioSerializer,
 )
+from seguridad.views.autenticacion import cerrar_demas_sesiones
 from utilidades.paginacion import SeleccionarPaginacion
 from utilidades.telefono import a_nacional, normalizar_e164
 from utilidades.turnstile import verify_turnstile
@@ -44,6 +46,14 @@ _RespuestaDetalle = inline_serializer(
     name='UsuarioDetailResponse',
     fields={'detail': serializers.CharField()},
 )
+
+
+def _huella_clave(usuario):
+    """
+    Ata el enlace de recuperación a la clave vigente al pedirlo: en cuanto la clave
+    cambia, el enlace deja de servir. Así es de un solo uso sin guardarlo en ninguna tabla.
+    """
+    return salted_hmac(_SALT_RECUPERAR, usuario.password).hexdigest()
 
 
 class SegUsuarioViewSet(viewsets.ModelViewSet):
@@ -380,7 +390,7 @@ class SegUsuarioViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        token = signing.dumps(email, salt=_SALT_RECUPERAR)
+        token = signing.dumps({'email': email, 'huella': _huella_clave(usuario)}, salt=_SALT_RECUPERAR)
         reset_link = f'{settings.FRONTEND_URL}/auth/restablecer-clave?token={token}'
         html_content = (
             f'<h1>Recuperación de clave</h1>'
@@ -417,7 +427,7 @@ class SegUsuarioViewSet(viewsets.ModelViewSet):
             )
 
         try:
-            email = signing.loads(token, salt=_SALT_RECUPERAR, max_age=_TIEMPO_RECUPERAR)
+            datos = signing.loads(token, salt=_SALT_RECUPERAR, max_age=_TIEMPO_RECUPERAR)
         except signing.SignatureExpired:
             return Response(
                 {'detail': 'El enlace ha expirado. Solicita uno nuevo.'},
@@ -425,14 +435,25 @@ class SegUsuarioViewSet(viewsets.ModelViewSet):
             )
         except signing.BadSignature:
             return Response({'detail': 'Token inválido.'}, status=status.HTTP_400_BAD_REQUEST)
-
-        try:
-            usuario = SegUsuario.objects.get(email=email)
-        except SegUsuario.DoesNotExist:
+        if not isinstance(datos, dict):
+            # Enlaces emitidos antes de llevar la huella: solo traían el correo.
             return Response({'detail': 'Token inválido.'}, status=status.HTTP_400_BAD_REQUEST)
 
-        usuario.set_password(nueva_clave)
-        usuario.save(update_fields=['password'])
+        with transaction.atomic():
+            # Bloqueado: dos usos simultáneos del mismo enlace no pueden pasar los dos.
+            usuario = SegUsuario.objects.select_for_update().filter(email=datos.get('email')).first()
+            if usuario is None:
+                return Response({'detail': 'Token inválido.'}, status=status.HTTP_400_BAD_REQUEST)
+            if not constant_time_compare(datos.get('huella', ''), _huella_clave(usuario)):
+                return Response(
+                    {'detail': 'El enlace ya no es válido. Solicita uno nuevo.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            usuario.set_password(nueva_clave)
+            usuario.save(update_fields=['password'])
+            # Quien restablece la clave puede estar echando a alguien que ya entró.
+            servicio_mfa.olvidar_dispositivos(usuario)
+            servicio_mfa.invalidar_sesiones(usuario)
         # No emite tokens a propósito: el usuario vuelve a /login/, y si tiene MFA activo
         # se le pide igual. Emitir sesión acá convertiría el "olvidé mi clave" —que se
         # resuelve por correo— en una forma de saltarse el segundo factor.
@@ -509,6 +530,9 @@ class SegUsuarioViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        usuario.set_password(clave_nueva)
-        usuario.save(update_fields=['password'])
-        return Response({'detail': 'Clave actualizada correctamente.'})
+        respuesta = Response({'detail': 'Clave actualizada correctamente.'})
+        with transaction.atomic():
+            usuario.set_password(clave_nueva)
+            usuario.save(update_fields=['password'])
+            cerrar_demas_sesiones(request, respuesta)
+        return respuesta

@@ -455,8 +455,14 @@ def invalidar_sesiones(usuario):
     que echarlo; si no, el MFA solo protegería los logins futuros. El access token en
     curso sigue sirviendo hasta que expire (15 min), que es el precio de no consultar
     la blacklist en cada petición.
+
+    Solo los vigentes: la tabla guarda un token por cada renovación de cada sesión, y los
+    vencidos o ya revocados no abren nada.
     """
-    for token in OutstandingToken.objects.filter(user=usuario):
+    vivos = OutstandingToken.objects.filter(
+        user=usuario, expires_at__gt=timezone.now(), blacklistedtoken__isnull=True,
+    )
+    for token in vivos:
         BlacklistedToken.objects.get_or_create(token=token)
 
 

@@ -250,8 +250,16 @@ entra.
 - **El reset de clave no es un bypass.** `restablecer_clave` no emite tokens: el usuario
   vuelve a `/login/` y el MFA se le pide igual. Queda comentado en el código para que nadie
   "optimice" ese flujo más adelante.
-- **Activar o desactivar MFA blacklistea los refresh tokens vigentes** del usuario. Si un
-  atacante ya tenía sesión abierta, activar MFA debe expulsarlo.
+- **Activar o desactivar MFA y cambiar la clave cierran las demás sesiones**
+  (`cerrar_demas_sesiones`): blacklistean los refresh tokens vigentes y olvidan los
+  dispositivos recordados. Si un atacante ya tenía sesión abierta, eso debe expulsarlo. El
+  navegador que hace el cambio sigue adentro con un refresh token **nuevo**, que conserva el
+  claim `ses`; el anterior queda revocado por si era el robado.
+- **Restablecer la clave las cierra todas**, sin conservar ninguna. El enlace del correo es
+  de un solo uso: lleva una huella de la clave vigente y deja de servir cuando esta cambia.
+- **Toda rotación registra el token nuevo** (`_rotar_refresh` llama a `outstand()`).
+  `invalidar_sesiones` solo recorre `OutstandingToken`: un refresh que no esté ahí no se
+  puede cerrar.
 - **Recuperación sin dispositivo:** los códigos de respaldo son la **única** vía
   self-service, y la UI debe insistir en guardarlos al activarlo. Sin ellos, el desbloqueo es
   intervención manual del staff desde el admin del schema público. Un "reset de MFA por

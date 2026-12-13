@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.contrib.auth import authenticate
 from django.contrib.auth.models import update_last_login
+from django.db import transaction
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiResponse, extend_schema, inline_serializer
 from rest_framework import serializers, status
@@ -69,6 +70,55 @@ def _asignar_cookies_auth(respuesta, access_token, refresh_token=None):
     if refresh_token:
         respuesta.set_cookie('refresh_token', refresh_token, max_age=_TIEMPO_MAXIMO_REFRESCO,
                              httponly=True, secure=seguro, samesite='Lax', domain=dominio)
+
+
+def _rotar_refresh(refresh):
+    """
+    Renueva el refresh token de una sesión y devuelve el nuevo, ya codificado.
+
+    Se copia el inicio original: la rotación renueva el token, no la sesión. El nuevo
+    queda en `OutstandingToken`, que es lo que recorre `invalidar_sesiones`: sin
+    `outstand()`, una sesión ya renovada no se podría cerrar.
+    """
+    inicio = refresh.payload.get(_CLAIM_INICIO_SESION) or refresh.payload.get('iat')
+    if _LISTA_NEGRA:
+        refresh.blacklist()
+    refresh.set_jti()
+    refresh.set_exp()
+    refresh.set_iat()
+    refresh[_CLAIM_INICIO_SESION] = inicio
+    refresh.outstand()
+    return str(refresh)
+
+
+def cerrar_demas_sesiones(request, respuesta):
+    """
+    Cambió la protección de la cuenta: olvida los dispositivos recordados y cierra todas
+    las sesiones del usuario, menos la de este navegador.
+
+    Este navegador recibe un refresh token nuevo en vez de conservar el suyo: si se lo
+    habían robado, quien lo tenga también queda afuera. Sin un refresh válido del propio
+    usuario en la cookie no hay sesión que conservar y se cierran todas.
+    """
+    usuario = request.user
+    token = request.COOKIES.get('refresh_token')
+    refresh = None
+    if token:
+        try:
+            # Antes de invalidar: después, este mismo token ya está en la lista negra.
+            refresh = RefreshToken(token)
+        except TokenError:
+            pass
+    if refresh is not None and str(refresh.payload.get('user_id')) != str(usuario.pk):
+        refresh = None
+
+    with transaction.atomic():
+        servicio_mfa.olvidar_dispositivos(usuario)
+        servicio_mfa.invalidar_sesiones(usuario)
+        nuevo_refresh = _rotar_refresh(refresh) if refresh is not None else None
+
+    if nuevo_refresh:
+        _asignar_cookies_auth(respuesta, str(refresh.access_token), nuevo_refresh)
 
 
 def _emitir_sesion(usuario, request=None, recordar_dispositivo=False,
@@ -398,16 +448,7 @@ class RefreshView(APIView):
 
             access_token = str(refresh.access_token)
 
-            new_refresh_token = None
-            if _ROTAR:
-                if _LISTA_NEGRA:
-                    refresh.blacklist()
-                refresh.set_jti()
-                refresh.set_exp()
-                refresh.set_iat()
-                # Se copia el inicio original: la rotación renueva el token, no la sesión.
-                refresh[_CLAIM_INICIO_SESION] = inicio
-                new_refresh_token = str(refresh)
+            new_refresh_token = _rotar_refresh(refresh) if _ROTAR else None
         except TokenError:
             return Response({'detail': 'Token inválido o expirado.'}, status=status.HTTP_401_UNAUTHORIZED)
 
