@@ -18,3 +18,4 @@ from .usuario import (
 )
 from .usuario_cliente import SegUsuarioClienteSerializer
 from .usuario_cliente_aplicacion import SegUsuarioClienteAplicacionSerializer
+from .usuario_cliente_exportar import SegUsuarioClienteExportarSerializer

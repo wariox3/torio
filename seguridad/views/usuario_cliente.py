@@ -1,4 +1,6 @@
+from django.db.models import Q
 from django.http import Http404
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import (
     OpenApiParameter,
     OpenApiResponse,
@@ -7,14 +9,68 @@ from drf_spectacular.utils import (
 )
 from rest_framework import mixins, serializers, status, viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import PermissionDenied
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from tenant_users.tenants.models import DeleteError
 
 from seguridad.models import SegUsuarioCliente
-from seguridad.serializers import SegUsuarioClienteSerializer
+from seguridad.serializers import (
+    SegUsuarioClienteExportarSerializer,
+    SegUsuarioClienteSerializer,
+)
+from utilidades.filtros import aplicar_filtros
 from utilidades.mixins import FiltrosDinamicosMixin
+from utilidades.mixins.exportar_excel import respuesta_excel
+from utilidades.mixins.filtros import _FiltroItemSerializer
+
+# Filtros de la pantalla de usuarios, en `lista-cliente` y en `excel`: el nombre con
+# que el campo sale en la respuesta → el del modelo.
+_FILTROS_TEXTO = {'usuario_nombre_corto': 'usuario__nombre_corto', 'usuario_email': 'usuario__email'}
+_FILTROS_BOOLEANOS = {'propietario': 'propietario', 'administrador': 'administrador'}
+_FILTROS_MIEMBRO = {**_FILTROS_TEXTO, **_FILTROS_BOOLEANOS}
+_OPERADORES_TEXTO = {'=', '!=', 'contiene', 'comienza_con', 'termina_con', 'is_null'}
+_OPERADORES_BOOLEANOS = {'=', '!='}
+_BOOLEANOS = {'true': True, 'false': False}
+
+# `lista-cliente` es un GET: el operador viaja como sufijo (`usuario_email__contains`).
+_OPERADOR_POR_SUFIJO = {
+    '': '=',
+    'neq': '!=',
+    'contains': 'contiene',
+    'startsWith': 'comienza_con',
+    'endsWith': 'termina_con',
+    'isNull': 'is_null',
+}
+
+
+def _filtrar_miembros(qs, filtros):
+    """
+    Aplica los `filtros` de la pantalla de usuarios, con la forma de `lista/`.
+
+    Valida antes de consultar: un booleano que llega como texto (`'true'`, lo único que
+    cabe en un query param) se convierte, y lo que no se puede comparar responde 400.
+    """
+    if not isinstance(filtros, list) or not all(isinstance(filtro, dict) for filtro in filtros):
+        raise ValidationError({'detail': 'filtros debe ser una lista de objetos.'})
+
+    traducidos = []
+    for filtro in filtros:
+        propiedad, operador, valor = (filtro.get(clave) for clave in ('propiedad', 'operador', 'valor'))
+        if not isinstance(propiedad, str) or propiedad not in _FILTROS_MIEMBRO:
+            raise ValidationError({'detail': f'Propiedad "{propiedad}" no permitida.'})
+        es_booleano = propiedad in _FILTROS_BOOLEANOS
+        operadores = _OPERADORES_BOOLEANOS if es_booleano else _OPERADORES_TEXTO
+        if not isinstance(operador, str) or operador not in operadores:
+            raise ValidationError({'detail': f'Operador "{operador}" no soportado en "{propiedad}".'})
+        if es_booleano or operador == 'is_null':
+            valor = valor if isinstance(valor, bool) else _BOOLEANOS.get(str(valor).lower())
+            if valor is None:
+                raise ValidationError({'detail': f'El valor de "{propiedad}" debe ser true o false.'})
+        elif not isinstance(valor, str):
+            raise ValidationError({'detail': f'El valor de "{propiedad}" debe ser un texto.'})
+        traducidos.append({**filtro, 'propiedad': _FILTROS_MIEMBRO[propiedad], 'valor': valor})
+    return aplicar_filtros(qs, traducidos, set(_FILTROS_MIEMBRO.values()))
 
 
 @extend_schema(tags=['Usuario-Cliente'])
@@ -137,15 +193,89 @@ class SegUsuarioClienteViewSet(
         membresia.save(update_fields=['administrador'])
         return Response(SegUsuarioClienteSerializer(membresia).data)
 
+    @extend_schema(
+        summary='Miembros de un contenedor',
+        description=(
+            'Los miembros del contenedor `cliente_id`, si quien consulta es uno de ellos. '
+            '`search` busca en el nombre y el correo. Se filtra por `usuario_nombre_corto`, '
+            '`usuario_email`, `propietario` y `administrador`: `campo=valor` para igualdad y '
+            '`campo__operador=valor` para el resto (`neq`, `contains`, `startsWith`, '
+            '`endsWith`, `isNull`). Sin `X-Tenant`.'
+        ),
+        parameters=[
+            OpenApiParameter('cliente_id', int, required=True, description='ID del cliente'),
+            OpenApiParameter('search', str, description='Buscar por nombre o correo'),
+            *(OpenApiParameter(campo, str) for campo in _FILTROS_TEXTO),
+            *(OpenApiParameter(campo, bool) for campo in _FILTROS_BOOLEANOS),
+        ],
+        responses={
+            200: SegUsuarioClienteSerializer(many=True),
+            400: OpenApiResponse(
+                inline_serializer('UsuarioClienteListaError', {'detail': serializers.CharField()}),
+                description='cliente_id faltante o filtro inválido',
+            ),
+        },
+    )
     @action(detail=False, methods=['get'], url_path='lista-cliente')
     def lista_cliente(self, request):
-        cliente_id = request.query_params.get('cliente_id')
-        if not cliente_id:
-            return Response({'detail': 'cliente_id es requerido.'}, status=status.HTTP_400_BAD_REQUEST)
+        cliente_id = request.query_params.get('cliente_id', '')
+        if not cliente_id.isdecimal():
+            return Response(
+                {'detail': 'cliente_id es requerido y debe ser numérico.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
-        qs = self.get_queryset().filter(cliente_id=cliente_id)
+        # Los demás parámetros (`page`, `search`) no son filtros y se ignoran acá.
+        filtros = []
+        for parametro, valor in request.query_params.items():
+            campo, _, sufijo = parametro.partition('__')
+            if campo in _FILTROS_MIEMBRO:
+                filtros.append({
+                    'propiedad': campo,
+                    'operador': _OPERADOR_POR_SUFIJO.get(sufijo, sufijo),
+                    'valor': valor,
+                })
+        qs = _filtrar_miembros(self.get_queryset().filter(cliente_id=cliente_id), filtros)
+
+        search = request.query_params.get('search', '').strip()
+        if search:
+            qs = qs.filter(Q(usuario__nombre_corto__icontains=search) | Q(usuario__email__icontains=search))
         pagina = self.paginate_queryset(qs)
         return self.get_paginated_response(SegUsuarioClienteSerializer(pagina, many=True).data)
+
+    @extend_schema(
+        summary='Exportar a Excel los miembros de un contenedor',
+        description=(
+            'El .xlsx con nombre, correo y rol de los miembros del contenedor '
+            '`cliente_id`, si quien consulta es uno de ellos. `filtros` acepta los mismos '
+            'campos que `lista-cliente`, con la forma de `lista/`. Sin `X-Tenant`.'
+        ),
+        request=inline_serializer('UsuarioClienteExcelRequest', {
+            'cliente_id': serializers.IntegerField(),
+            'filtros': _FiltroItemSerializer(many=True, required=False),
+        }),
+        responses={
+            (200, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'): OpenApiTypes.BINARY,
+            400: OpenApiResponse(
+                inline_serializer('UsuarioClienteExcelError', {'detail': serializers.CharField()}),
+                description='cliente_id faltante o filtro inválido',
+            ),
+        },
+    )
+    @action(detail=False, methods=['post'], url_path='excel')
+    def excel(self, request):
+        # Obligatorio: sin él saldrían mezclados los usuarios de todos los
+        # contenedores de quien consulta.
+        cliente_id = str(request.data.get('cliente_id', ''))
+        if not cliente_id.isdecimal():
+            return Response(
+                {'detail': 'cliente_id es requerido y debe ser numérico.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        qs = self.get_queryset().filter(cliente_id=cliente_id).prefetch_related(None)
+        qs = _filtrar_miembros(qs, request.data.get('filtros') or [])
+        return respuesta_excel(qs, SegUsuarioClienteExportarSerializer())
 
     @extend_schema(
         summary='Miembros a los que se puede transferir el contenedor',
