@@ -41,7 +41,6 @@ class GenDocumentoTipoSerializer(serializers.ModelSerializer):
             'nombre',
             'codigo',
             'consecutivo',
-            'formato',
             'venta',
             'compra',
             'cobrar',

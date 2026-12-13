@@ -31,13 +31,13 @@ from utilidades.formatos.pagina import (
     plantilla_rollo,
 )
 
-# Qué formato imprime cada tipo de documento. Está quemado a propósito y no sale
-# de `GenDocumentoTipo.formato`: mientras sean pocos los tipos con formato propio,
+# Qué formato imprime cada tipo de documento. Está quemado a propósito y no es
+# una columna de `GenDocumentoTipo`: mientras sean pocos los tipos con formato propio,
 # una columna configurable obliga a sembrarla en cada tenant y a mantenerla en el
 # catálogo para que el egreso y el pago salgan bien, y basta que alguien la edite
 # para que un comprobante se imprima con el formato equivocado.
 #
-# El día que sean muchos, esto pasa a ser un mapa por tipo o vuelve a la columna;
+# El día que sean muchos, esto pasa a ser un mapa por tipo o una columna;
 # el punto de entrada —`_clase_formato`— no cambia.
 DOCUMENTO_TIPO_NOTA_CREDITO_VENTA = 2
 DOCUMENTO_TIPO_NOTA_DEBITO_VENTA = 3
