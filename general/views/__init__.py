@@ -1,3 +1,4 @@
+from .aplicacion import GenAplicacionViewSet
 from .archivo import GenArchivoViewSet
 from .asesor import GenAsesorViewSet
 from .banco import GenBancoViewSet

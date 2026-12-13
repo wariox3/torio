@@ -156,7 +156,7 @@ def permisos_del_usuario(usuario_id, todo=False):
                 genseguridadgrupopermiso__permitir=True),
         ).distinct()
 
-    nombres = dict(GenDocumentoTipo.objects.filter(pk__in=documentos).values_list('pk', 'nombre'))
+    tipos = GenDocumentoTipo.objects.select_related('aplicacion').in_bulk(documentos)
     clases = dict(GenModelo.objects.filter(pk__in=modelos).values_list('pk', 'clase'))
     return {
         'todo': todo,
@@ -165,7 +165,15 @@ def permisos_del_usuario(usuario_id, todo=False):
             for pk, acciones in sorted(modelos.items())
         ],
         'documentos': [
-            {'documento_tipo_id': pk, 'documento_tipo_nombre': nombres[pk], **acciones}
+            {
+                'documento_tipo_id': pk,
+                'documento_tipo_aplicacion_id': tipos[pk].aplicacion_id,
+                'documento_tipo_aplicacion_nombre': (
+                    tipos[pk].aplicacion.nombre if tipos[pk].aplicacion else None
+                ),
+                'documento_tipo_nombre': tipos[pk].nombre,
+                **acciones,
+            }
             for pk, acciones in sorted(documentos.items())
         ],
         'permisos': [

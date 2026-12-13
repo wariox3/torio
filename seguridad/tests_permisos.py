@@ -23,6 +23,7 @@ Correr solo esto:
 
 import json
 from datetime import timedelta
+from pathlib import Path
 
 from django.core.cache import cache
 from django.db import connection
@@ -44,6 +45,7 @@ from contenedor.models import (
     CtnSuscripcionTipo,
 )
 from general.models import (
+    GenAplicacion,
     GenDocumentoTipo,
     GenModelo,
     GenSeguridadGrupo,
@@ -97,7 +99,11 @@ def _cargar_catalogo(schema, archivo):
     """El schema recién creado no tiene catálogos: se cargan del JSON los que hacen falta."""
     with open(archivo) as fuente:
         contenido = json.load(fuente)
-    modelo = {'general.GenModelo': GenModelo, 'general.GenSeguridadPermiso': GenSeguridadPermiso}[contenido['model']]
+    modelo = {
+        'general.GenAplicacion': GenAplicacion,
+        'general.GenModelo': GenModelo,
+        'general.GenSeguridadPermiso': GenSeguridadPermiso,
+    }[contenido['model']]
     with schema_context(schema):
         for fila in contenido['data']:
             modelo.objects.get_or_create(id=fila['id'], defaults=fila)
@@ -128,12 +134,14 @@ def setUpModule():
         cliente.refresh_from_db()
         cliente.add_user(Escenario.owner, propietario=True)
         Escenario.cliente = cliente
+    _cargar_catalogo(ESQUEMA, 'general/catalogos/00_aplicacion.json')
     _cargar_catalogo(ESQUEMA, 'general/catalogos/15_modelo.json')
     _cargar_catalogo(ESQUEMA, 'general/catalogos/23_seguridad_permiso.json')
-    # De los tipos solo importan el id y el nombre: sus FK (clase, comprobante) no se cargan.
+    # De los tipos solo importan el id, el nombre y la aplicación: las otras FK (clase,
+    # comprobante) no se cargan.
     with open('general/catalogos/11_documento_tipo.json') as fuente, schema_context(ESQUEMA):
         GenDocumentoTipo.objects.bulk_create(
-            [GenDocumentoTipo(id=f['id'], nombre=f['nombre']) for f in json.load(fuente)['data']],
+            [GenDocumentoTipo(id=f['id'], nombre=f['nombre'], aplicacion_id=f['aplicacion_id']) for f in json.load(fuente)['data']],
             ignore_conflicts=True,
         )
 
@@ -830,6 +838,7 @@ class PermisoDeDocumentoTests(PermisosBase):
         creado = self._post(self.RUTA, datos, Escenario.owner)
         self.assertEqual(creado.status_code, 201, creado.content)
         self.assertEqual(creado.json()['documento_tipo_nombre'], 'FACTURA ELECTRÓNICA DE VENTA')
+        self.assertEqual(creado.json()['documento_tipo_aplicacion_nombre'], 'Venta')
         self.assertEqual(self._documentos(miembro), {self.FACTURA: {'leer', 'anular'}})
 
         repetido = self._post(self.RUTA, datos, Escenario.owner)
@@ -899,11 +908,35 @@ class PermisoDeDocumentoTests(PermisosBase):
         with open('general/plantilla_seguridad/seguridad_usuario_documento.json') as fuente:
             filas = json.load(fuente)
         with open('general/catalogos/11_documento_tipo.json') as fuente:
-            tipos = {f['id'] for f in json.load(fuente)['data']}
+            tipos = {f['id']: f['aplicacion_id'] for f in json.load(fuente)['data']}
         pares = [(f['aplicacion_id'], f['documento_tipo_id']) for f in filas]
         self.assertEqual(len(pares), len(set(pares)))
         # Un tipo nuevo sin aplicación no lo recibiría ningún invitado.
-        self.assertEqual({tipo for _, tipo in pares}, tipos)
+        self.assertEqual({tipo for _, tipo in pares}, set(tipos))
+        # Cada tipo lo da, al menos, su propia aplicación.
+        for tipo, aplicacion in tipos.items():
+            self.assertIn((aplicacion, tipo), pares)
+
+    def test_las_aplicaciones_son_las_mismas_del_publico(self):
+        """`GenAplicacion` es un espejo: si los ids se separan, `aplicacion_id` deja de valer."""
+        with open('general/catalogos/00_aplicacion.json') as fuente:
+            contenedor = {f['id']: f['nombre'] for f in json.load(fuente)['data']}
+        publico = json.loads(next(Path('contenedor/catalogos').glob('*aplicacion.json')).read_text())
+        self.assertEqual(contenedor, {f['id']: f['nombre'] for f in publico['data']})
+
+    def test_seleccionar_tipo_filtra_por_aplicacion(self):
+        miembro, _ = self._miembro()
+        ruta = '/general/documento-tipo/seleccionar/?aplicacion_id='
+        filas = self._get(f'{ruta}3', miembro).json()['results']
+        self.assertEqual(
+            {(f['id'], f['aplicacion_nombre']) for f in filas}, {(8, 'Tesoreria'), (19, 'Tesoreria')},
+        )
+        self.assertEqual(self._get(f'{ruta}x', miembro).status_code, 400)
+
+    def test_seleccionar_aplicacion(self):
+        miembro, _ = self._miembro()
+        filas = self._get('/general/aplicacion/seleccionar/?search=compra', miembro).json()['results']
+        self.assertEqual(filas, [{'id': 2, 'nombre': 'Compra'}])
 
 
 class PendientesVisiblesTests(PermisosBase):

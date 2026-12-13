@@ -217,6 +217,13 @@ fila del usuario y las de sus grupos, con seis acciones:
 Contabilizar y descontabilizar van aparte, en `contabilidad.P.contabilizar` (24002): lo
 hace el contador sobre todos los tipos.
 
+`GenDocumentoTipo.aplicacion` (FK a `GenAplicacion`) dice de qué aplicación es cada tipo,
+para agruparlos en pantalla. `GenAplicacion` es el espejo de `CtnAplicacion` en el
+contenedor, con los mismos ids: una aplicación nueva va en los dos catálogos
+(`contenedor/catalogos/` y `general/catalogos/00_aplicacion.json`). Es una sola por tipo; la plantilla de invitados puede
+dar un tipo con más de una (contrato y pedido de servicio son de venta y también los recibe
+Turno).
+
 **Entrega 1 (hecha):** tablas, API, plantilla de invitados
 (`seguridad_usuario_documento.json`) y la lista `documentos` de
 `GET /general/seguridad-permiso/usuario/`. **Nada se exige todavía**, para poder asignar

@@ -9,15 +9,21 @@ class GenSeguridadUsuarioDocumentoSerializer(serializers.ModelSerializer):
     # Config consumida por FiltrosDinamicosMixin
     campos_filtrables = {
         'id', 'usuario_id', 'documento_tipo_id', 'leer', 'crear', 'editar', 'eliminar',
-        'aprobar', 'anular', 'documento_tipo__nombre', 'documento_tipo__documento_clase__grupo',
+        'aprobar', 'anular', 'documento_tipo__aplicacion_id', 'documento_tipo__nombre',
+        'documento_tipo__documento_clase__grupo',
     }
-    select_related_lista = ('documento_tipo__documento_clase',)
-    ordenamiento_default_lista = ('usuario_id', 'documento_tipo__nombre', 'id')
+    select_related_lista = ('documento_tipo__aplicacion', 'documento_tipo__documento_clase')
+    ordenamiento_default_lista = ('usuario_id', 'documento_tipo__aplicacion_id', 'documento_tipo__nombre', 'id')
 
+    documento_tipo_aplicacion_id = serializers.IntegerField(
+        source='documento_tipo.aplicacion_id', read_only=True, allow_null=True,
+    )
+    documento_tipo_aplicacion_nombre = serializers.CharField(
+        source='documento_tipo.aplicacion.nombre', read_only=True, allow_null=True,
+    )
     documento_tipo_nombre = serializers.CharField(
         source='documento_tipo.nombre', read_only=True, allow_null=True,
     )
-    # El módulo del tipo (1 venta, 3 compra, 7 nómina…), para agrupar en la pantalla.
     documento_tipo_documento_clase_grupo = serializers.IntegerField(
         source='documento_tipo.documento_clase.grupo', read_only=True, allow_null=True,
     )
@@ -28,6 +34,8 @@ class GenSeguridadUsuarioDocumentoSerializer(serializers.ModelSerializer):
             'id',
             'usuario_id',
             'documento_tipo',
+            'documento_tipo_aplicacion_id',
+            'documento_tipo_aplicacion_nombre',
             'documento_tipo_nombre',
             'documento_tipo_documento_clase_grupo',
             'leer',

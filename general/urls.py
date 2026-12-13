@@ -1,6 +1,7 @@
 from rest_framework.routers import DefaultRouter
 
 from general.views import (
+    GenAplicacionViewSet,
     GenArchivoViewSet,
     GenAsesorViewSet,
     GenBancoViewSet,
@@ -56,6 +57,7 @@ from general.views import (
 )
 
 router = DefaultRouter()
+router.register(r'aplicacion', GenAplicacionViewSet, basename='aplicacion')
 router.register(r'archivo', GenArchivoViewSet, basename='archivo')
 router.register(r'asesor', GenAsesorViewSet, basename='asesor')
 router.register(r'banco', GenBancoViewSet, basename='banco')

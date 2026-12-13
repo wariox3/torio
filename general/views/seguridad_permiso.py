@@ -35,6 +35,8 @@ class _ModeloUsuarioSerializer(serializers.Serializer):
 
 class _DocumentoUsuarioSerializer(serializers.Serializer):
     documento_tipo_id = serializers.IntegerField()
+    documento_tipo_aplicacion_id = serializers.IntegerField(allow_null=True)
+    documento_tipo_aplicacion_nombre = serializers.CharField(allow_null=True)
     documento_tipo_nombre = serializers.CharField()
     leer = serializers.BooleanField()
     crear = serializers.BooleanField()

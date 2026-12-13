@@ -3,6 +3,7 @@
   "data": [
     {
       "id": 1,
+      "aplicacion_id": 1,
       "nombre": "FACTURA ELECTRÓNICA DE VENTA",
       "documento_clase_id": 100,
       "comprobante_id": 4,
@@ -17,6 +18,7 @@
     },
     {
       "id": 2,
+      "aplicacion_id": 1,
       "nombre": "NOTA CRÉDITO DE VENTA",
       "documento_clase_id": 101,
       "comprobante_id": 5,
@@ -31,6 +33,7 @@
     },
     {
       "id": 3,
+      "aplicacion_id": 1,
       "nombre": "NOTA DÉBITO DE VENTA",
       "documento_clase_id": 102,
       "comprobante_id": 6,
@@ -43,6 +46,7 @@
     },
     {
       "id": 4,
+      "aplicacion_id": 4,
       "nombre": "PAGO",
       "documento_clase_id": 200,
       "comprobante_id": 2,
@@ -50,6 +54,7 @@
     },
     {
       "id": 5,
+      "aplicacion_id": 2,
       "nombre": "COMPRA",
       "documento_clase_id": 300,
       "comprobante_id": 7,
@@ -63,6 +68,7 @@
     },
     {
       "id": 6,
+      "aplicacion_id": 2,
       "nombre": "NOTA CREDITO COMPRA",
       "documento_clase_id": 301,
       "comprobante_id": 8,
@@ -75,6 +81,7 @@
     },
     {
       "id": 7,
+      "aplicacion_id": 2,
       "nombre": "NOTA DEBITO COMPRA",
       "documento_clase_id": 302,
       "comprobante_id": 9,
@@ -85,6 +92,7 @@
     },
     {
       "id": 8,
+      "aplicacion_id": 3,
       "nombre": "EGRESO",
       "documento_clase_id": 400,
       "comprobante_id": 3,
@@ -92,6 +100,7 @@
     },
     {
       "id": 9,
+      "aplicacion_id": 5,
       "nombre": "ENTRADA ALMACEN",
       "documento_clase_id": 500,
       "inventario": true,
@@ -99,6 +108,7 @@
     },
     {
       "id": 10,
+      "aplicacion_id": 5,
       "nombre": "SALIDA ALMACEN",
       "documento_clase_id": 501,
       "inventario": true,
@@ -106,6 +116,7 @@
     },
     {
       "id": 11,
+      "aplicacion_id": 2,
       "nombre": "DOCUMENTO SOPORTE",
       "documento_clase_id": 303,
       "comprobante_id": 15,
@@ -119,6 +130,7 @@
     },
     {
       "id": 12,
+      "aplicacion_id": 2,
       "nombre": "NOTA AJUSTE",
       "documento_clase_id": 304,
       "comprobante_id": 17,
@@ -133,12 +145,14 @@
     },
     {
       "id": 13,
+      "aplicacion_id": 7,
       "nombre": "ASIENTO",
       "documento_clase_id": 601,
       "contabilidad": true
     },
     {
       "id": 14,
+      "aplicacion_id": 6,
       "nombre": "NOMINA",
       "documento_clase_id": 701,
       "comprobante_id": 11,
@@ -148,17 +162,20 @@
     },
     {
       "id": 15,
+      "aplicacion_id": 6,
       "nombre": "NOMINA ELECTRONICA",
       "documento_clase_id": 702,
       "electronico": true
     },
     {
       "id": 16,
+      "aplicacion_id": 1,
       "nombre": "FACTURA VENTA RECURRENTE",
       "documento_clase_id": 103
     },
     {
       "id": 17,
+      "aplicacion_id": 1,
       "nombre": "CUENTA COBRO",
       "documento_clase_id": 104,
       "comprobante_id": 18,
@@ -170,6 +187,7 @@
     },
     {
       "id": 18,
+      "aplicacion_id": 4,
       "nombre": "SALDO INICIAL CXC",
       "documento_clase_id": 201,
       "cobrar": true,
@@ -177,6 +195,7 @@
     },
     {
       "id": 19,
+      "aplicacion_id": 3,
       "nombre": "SALDO INICIAL CXP",
       "documento_clase_id": 401,
       "pagar": true,
@@ -184,6 +203,7 @@
     },
     {
       "id": 20,
+      "aplicacion_id": 6,
       "nombre": "PRIMA",
       "documento_clase_id": 701,
       "comprobante_id": 21,
@@ -193,6 +213,7 @@
     },
     {
       "id": 21,
+      "aplicacion_id": 6,
       "nombre": "CESANTIA",
       "documento_clase_id": 701,
       "comprobante_id": 22,
@@ -202,6 +223,7 @@
     },
     {
       "id": 22,
+      "aplicacion_id": 6,
       "nombre": "SEGURIDAD SOCIAL",
       "documento_clase_id": 703,
       "comprobante_id": 11,
@@ -211,6 +233,7 @@
     },
     {
       "id": 23,
+      "aplicacion_id": 7,
       "nombre": "DEPRECIACION",
       "documento_clase_id": 602,
       "comprobante_id": 14,
@@ -218,6 +241,7 @@
     },
     {
       "id": 24,
+      "aplicacion_id": 1,
       "nombre": "FACTURA POS ELECTRONICO",
       "documento_clase_id": 105,
       "comprobante_id": 16,
@@ -233,6 +257,7 @@
     },
     {
       "id": 25,
+      "aplicacion_id": 7,
       "nombre": "CIERRE CONTABLE",
       "documento_clase_id": 603,
       "comprobante_id": 19,
@@ -240,12 +265,14 @@
     },
     {
       "id": 26,
+      "aplicacion_id": 1,
       "nombre": "PEDIDO CLIENTE",
       "documento_clase_id": 106,
       "venta": true
     },
     {
       "id": 27,
+      "aplicacion_id": 1,
       "nombre": "FACTURA POS",
       "documento_clase_id": 105,
       "comprobante_id": 20,
@@ -259,6 +286,7 @@
     },
     {
       "id": 28,
+      "aplicacion_id": 6,
       "nombre": "LIQUIDACION",
       "documento_clase_id": 701,
       "comprobante_id": 21,
@@ -268,6 +296,7 @@
     },
     {
       "id": 29,
+      "aplicacion_id": 1,
       "nombre": "REMISION",
       "documento_clase_id": 107,
       "venta": true,
@@ -276,12 +305,14 @@
     },
     {
       "id": 30,
+      "aplicacion_id": 1,
       "nombre": "DEVOLUCION REMISION",
       "documento_clase_id": 108,
       "operacion_remision": 1
     },
     {
       "id": 31,
+      "aplicacion_id": 5,
       "nombre": "TRASLADO ALMACEN",
       "documento_clase_id": 502,
       "inventario": true,
@@ -289,11 +320,13 @@
     },
     {
       "id": 32,
+      "aplicacion_id": 2,
       "nombre": "FACTURA COMPRA RECURRENTE",
       "documento_clase_id": 305
     },
     {
       "id": 33,
+      "aplicacion_id": 6,
       "nombre": "INTERES CESANTIA",
       "documento_clase_id": 701,
       "comprobante_id": 24,
@@ -303,17 +336,20 @@
     },
     {
       "id": 34,
+      "aplicacion_id": 1,
       "nombre": "CONTRATO SERVICIO",
       "documento_clase_id": 109
     },
     {
       "id": 35,
+      "aplicacion_id": 1,
       "nombre": "PEDIDO SERVICIO",
       "documento_clase_id": 110,
       "venta": true
     },
     {
       "id": 36,
+      "aplicacion_id": 1,
       "nombre": "NOTA AJUSTE POS",
       "documento_clase_id": 111,
       "comprobante_id": 16,
@@ -329,6 +365,7 @@
     },
     {
       "id": 37,
+      "aplicacion_id": 1,
       "nombre": "DEVOLUCIÓN POS",
       "documento_clase_id": 112,
       "comprobante_id": 20,

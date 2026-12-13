@@ -1,6 +1,7 @@
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import mixins, viewsets
 from rest_framework.decorators import action
+from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
 from general.models import GenDocumentoTipo
@@ -18,6 +19,7 @@ _LIST_PARAMS = [
 
 _SELECCIONAR_PARAMS = [
     OpenApiParameter('search', str, description='Buscar por nombre'),
+    OpenApiParameter('aplicacion_id', int, description='Filtrar por aplicación'),
 ]
 
 
@@ -65,10 +67,15 @@ class GenDocumentoTipoViewSet(
     @extend_schema(parameters=_SELECCIONAR_PARAMS, responses=GenDocumentoTipoSeleccionarSerializer(many=True))
     @action(detail=False, methods=['get'], pagination_class=SeleccionarPaginacion)
     def seleccionar(self, request):
-        qs = GenDocumentoTipo.objects.all()
+        qs = GenDocumentoTipo.objects.select_related('aplicacion')
         search = request.query_params.get('search', '').strip()
         if search:
             qs = qs.filter(nombre__icontains=search)
+        aplicacion_id = request.query_params.get('aplicacion_id', '').strip()
+        if aplicacion_id:
+            if not aplicacion_id.isdecimal():
+                raise ValidationError({'detail': '`aplicacion_id` debe ser un entero.'})
+            qs = qs.filter(aplicacion_id=aplicacion_id)
         pagina = self.paginate_queryset(qs)
         serializer = GenDocumentoTipoSeleccionarSerializer(pagina, many=True)
         return self.get_paginated_response(serializer.data)

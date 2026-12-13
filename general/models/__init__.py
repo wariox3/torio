@@ -1,4 +1,5 @@
 from .accion import GenAccion
+from .aplicacion import GenAplicacion
 from .archivo import GenArchivo
 from .archivo_tipo import GenArchivoTipo
 from .asesor import GenAsesor

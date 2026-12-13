@@ -30,6 +30,13 @@ class GenDocumentoTipo(models.Model):
     operacion_inventario = models.BigIntegerField(default=0, db_default=0)
     operacion_remision = models.BigIntegerField(default=0, db_default=0)
     afecta_cantidad = models.BooleanField(default=False, db_default=False)
+    # Null solo mientras el contenedor no vuelva a cargar el catálogo.
+    aplicacion = models.ForeignKey(
+        'general.GenAplicacion',
+        null=True,
+        on_delete=models.PROTECT,
+        related_name='documentos_tipos_aplicacion',
+    )
     documento_clase = models.ForeignKey(
         'general.GenDocumentoClase',
         null=True,

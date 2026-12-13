@@ -1,3 +1,4 @@
+from .aplicacion import GenAplicacionSeleccionarSerializer
 from .archivo import GenArchivoCrearSerializer, GenArchivoSerializer
 from .asesor import GenAsesorSeleccionarSerializer, GenAsesorSerializer
 from .asesor_exportar import GenAsesorExportarSerializer
