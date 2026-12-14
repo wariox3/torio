@@ -159,6 +159,43 @@ def filtrar_documentos(queryset, usuario, campo='documento_tipo_id'):
     return queryset.filter(**{f'{campo}__in': _tipos_documento(usuario, 'leer').values('pk')})
 
 
+def exigir_filtro_documentos(usuario, filtros, campo='documento_tipo_id'):
+    """
+    403 si los `filtros` de `lista` o `excel` piden tipos concretos (`=` o `in` sobre
+    `campo`) y el usuario no puede leer ninguno: sin esto vería una lista vacía, como si
+    no hubiera datos. Si puede leer alguno no hace nada; `filtrar_documentos` deja esos.
+
+    No es lo que protege los datos, solo avisa. Por eso un filtro que un `OR` vuelve
+    opcional se ignora, y uno mal formado lo reporta `aplicar_filtros`.
+    """
+    if not isinstance(filtros, list) or not all(isinstance(f, dict) for f in filtros):
+        return
+    permitidos = tipos_documento_permitidos(usuario, 'leer')
+    if permitidos is None:
+        return
+
+    # Se evalúan en secuencia: un `OR` vuelve opcional lo que va antes y a él mismo.
+    obligatorios = []
+    for indice, filtro in enumerate(filtros):
+        if indice and str(filtro.get('operador_logico') or 'AND').upper() == 'OR':
+            obligatorios = []
+        else:
+            obligatorios.append(filtro)
+
+    for filtro in obligatorios:
+        operador, valor = filtro.get('operador'), filtro.get('valor')
+        if filtro.get('propiedad') != campo or operador not in ('=', 'in'):
+            continue
+        try:
+            pedidos = {int(v) for v in (valor if operador == 'in' else [valor])}
+        except (TypeError, ValueError):
+            continue
+        if pedidos and not pedidos & permitidos:
+            # Un tipo que no existe no es falta de permiso: la lista sale vacía.
+            existentes = GenDocumentoTipo.objects.filter(pk__in=pedidos)
+            exigir_documento_tipo(usuario, 'leer', *existentes.values_list('pk', flat=True))
+
+
 def exigir_documento_tipo(usuario, accion, *tipo_ids):
     """`PermissionDenied` (403) si al usuario le falta `accion` sobre alguno de los tipos."""
     permitidos = tipos_documento_permitidos(usuario, accion)

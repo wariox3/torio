@@ -38,6 +38,7 @@ from general.servicios import factura_electronica as factura_electronica_servici
 from general.servicios.seguridad import (
     exigir_documento_tipo,
     exigir_documentos,
+    exigir_filtro_documentos,
     filtrar_documentos,
     tipos_documento_permitidos,
 )
@@ -280,7 +281,12 @@ class GenDocumentoViewSet(
     def importar(self, request):
         return super().importar(request)
 
+    def get_queryset_lista(self):
+        exigir_filtro_documentos(self.request.user, self.request.data.get('filtros'))
+        return super().get_queryset_lista()
+
     def get_queryset_excel(self):
+        exigir_filtro_documentos(self.request.user, self.request.data.get('filtros'))
         serializer = self.get_serializer_exportar()
         return self.get_queryset().select_related(*serializer.select_related_excel)
 

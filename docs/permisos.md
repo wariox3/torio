@@ -245,7 +245,9 @@ de compras, emisión por módulo) y tareas sin usuario.
 
 - **Leer** filtra (`filtrar_documentos`): lista, Excel, impresión, detalles, pagos, errores
   de emisión solo traen lo de los tipos permitidos. Un documento que
-  no se puede leer responde 404.
+  no se puede leer responde 404. En la lista y el Excel de documentos, si el filtro pide
+  tipos concretos (`documento_tipo_id` con `=` o `in`) y no puede leer ninguno, responde 403
+  en vez de salir vacío (`exigir_filtro_documentos`); si puede leer alguno, salen esos.
 - **Lo demás** exige (`exigir_documentos`, `exigir_documento_tipo`) con el tipo que el
   documento tiene guardado, y responde 403 diciendo los tipos que faltan. En un lote, uno
   no permitido lo rechaza entero.
