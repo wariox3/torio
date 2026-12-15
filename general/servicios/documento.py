@@ -1001,7 +1001,9 @@ def desaprobar(documento_id):
             raise ValidationError('El documento está anulado.')
         if documento.estado_contabilizado:
             raise ValidationError('El documento está contabilizado.')
-        if documento.estado_electronico_enviado:
+        # `estado_electronico` cubre la validada por fuera de torio. `cue` no: una
+        # compra creada desde la recepción trae ahí el CUFE del proveedor.
+        if documento.estado_electronico_enviado or documento.estado_electronico:
             raise ValidationError('El documento ya fue enviado electrónicamente.')
         if (documento.documento_tipo.documento_clase_id
                 not in DOCUMENTO_CLASES_QUE_PERMITEN_DESAPROBAR):
@@ -1310,7 +1312,9 @@ def anular(documento_id):
         # se descontabiliza.
         if documento.estado_contabilizado:
             raise ValidationError('El documento está contabilizado.')
-        if documento.estado_electronico_enviado:
+        # `estado_electronico` cubre la validada por fuera de torio. `cue` no: una
+        # compra creada desde la recepción trae ahí el CUFE del proveedor.
+        if documento.estado_electronico_enviado or documento.estado_electronico:
             raise ValidationError('El documento ya fue enviado electrónicamente.')
 
         _validar_sin_afectar(documento)
