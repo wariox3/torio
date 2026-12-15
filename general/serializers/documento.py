@@ -46,7 +46,7 @@ class GenDocumentoSerializer(serializers.ModelSerializer):
     }
     select_related_lista = ('documento_tipo', 'documento_tipo__cuenta_cobrar', 'documento_tipo__cuenta_pagar', 'contacto', 'contacto__precio', 'sector', 'sede', 'centro_costo', 'plazo_pago', 'metodo_pago', 'forma_pago', 'comprobante', 'cuenta_banco',
                              'almacen', 'asesor', 'resolucion', 'documento_concepto_correccion',
-                             'documento_referencia', 'caja')
+                             'documento_referencia', 'caja', 'cuenta')
     ordenamiento_default_lista = ('-fecha', '-numero')
 
     documento_tipo_nombre = serializers.CharField(source='documento_tipo.nombre', read_only=True)
@@ -80,6 +80,8 @@ class GenDocumentoSerializer(serializers.ModelSerializer):
     almacen_nombre = serializers.CharField(source='almacen.nombre', read_only=True, allow_null=True)
     sede_nombre = serializers.CharField(source='sede.nombre', read_only=True, allow_null=True)
     caja_nombre = serializers.CharField(source='caja.nombre', read_only=True, allow_null=True)
+    cuenta_codigo = serializers.CharField(source='cuenta.codigo', read_only=True, allow_null=True)
+    cuenta_nombre = serializers.CharField(source='cuenta.nombre', read_only=True, allow_null=True)
     centro_costo_nombre = serializers.CharField(source='centro_costo.nombre', read_only=True, allow_null=True)
     centro_costo_codigo = serializers.CharField(source='centro_costo.codigo', read_only=True, allow_null=True)
     comprobante_nombre = serializers.CharField(source='comprobante.nombre', read_only=True, allow_null=True)
@@ -132,6 +134,8 @@ class GenDocumentoSerializer(serializers.ModelSerializer):
             'comprobante_codigo',
             'comprobante_nombre',
             'cuenta',
+            'cuenta_codigo',
+            'cuenta_nombre',
             'centro_costo',
             'centro_costo_nombre',
             'centro_costo_codigo',
