@@ -645,17 +645,24 @@ def _asignar_cartera(documento):
     return ['pendiente']
 
 
-def _asignar_cuenta_de_forma_pago(documento):
+def _asignar_cuenta_por_pagar(documento):
     """
-    En una compra la contrapartida sale de cómo se pagó (caja, banco, crédito),
-    que es un dato del documento, no de su tipo.
+    Deja en el documento la cuenta contra la que se cruzará el egreso, sin esperar a
+    que se contabilice (`contabilizar.cuenta_por_pagar`, la misma regla):
+
+    - En una compra sale de cómo se pagó (caja, banco, crédito), que es un dato del
+      documento, no de su tipo. Sin forma de pago la pone la contabilización.
+    - En la seguridad social, de la configuración de aportes de su clase. Si esa
+      clase no tiene cuenta no falla: queda vacía y el error sale al contabilizar.
     """
-    if documento.documento_tipo_id not in DOCUMENTO_TIPOS_CUENTA_DE_FORMA_PAGO:
-        return []
-    if documento.forma_pago_id is None:
-        return []
-    documento.cuenta_id = documento.forma_pago.cuenta_id
-    return ['cuenta']
+    tipo_id = documento.documento_tipo_id
+    if tipo_id == contabilizar_servicio.DOCUMENTO_TIPO_SEGURIDAD_SOCIAL or (
+        tipo_id in DOCUMENTO_TIPOS_CUENTA_DE_FORMA_PAGO and documento.forma_pago_id is not None
+    ):
+        cuenta = contabilizar_servicio.cuenta_por_pagar(documento)
+        documento.cuenta_id = cuenta.pk if cuenta is not None else None
+        return ['cuenta']
+    return []
 
 
 def _afectar_documento_referencia(documento, signo=1):
@@ -763,7 +770,7 @@ def aprobar(documento_id):
         _afectar_inventario(documento, signo=1)
 
         campos_actualizar += _asignar_cartera(documento)
-        campos_actualizar += _asignar_cuenta_de_forma_pago(documento)
+        campos_actualizar += _asignar_cuenta_por_pagar(documento)
         campos_actualizar += _afectar_documento_referencia(documento)
 
         # Marca el documento como aprobado (y guarda el número si se asignó arriba).

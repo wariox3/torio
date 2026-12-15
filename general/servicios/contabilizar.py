@@ -369,6 +369,31 @@ def _movimientos(documento, periodo, campos_actualizar):
     return movimientos, campos_actualizar
 
 
+def cuenta_por_pagar(documento):
+    """
+    La cuenta por pagar de un documento con `pagar`: la que queda en `documento.cuenta`
+    y contra la que después se cruza el egreso. `None` si no hay ninguna configurada.
+
+    La usan contabilizar y aprobar (`documento._asignar_cuenta_por_pagar`), para que el
+    egreso tenga la cuenta aunque el documento todavía no esté contabilizado.
+    """
+    cuenta = documento.documento_tipo.cuenta_pagar
+    if documento.forma_pago_id is not None:
+        # En una compra la contrapartida la define cómo se pagó, no el tipo.
+        cuenta = documento.forma_pago.cuenta
+    if documento.documento_tipo_id == DOCUMENTO_TIPO_SEGURIDAD_SOCIAL:
+        # La cuenta del aporte se busca por `orden_compra`, que es donde la
+        # seguridad social guarda su clase. Es texto libre, así que si no
+        # coincide con ninguna configuración se cae a la cuenta por pagar.
+        configuracion = (
+            HumConfiguracionAporte.objects.select_related('cuenta')
+            .filter(tipo=documento.orden_compra).first()
+        )
+        if configuracion is not None:
+            cuenta = configuracion.cuenta
+    return cuenta
+
+
 def _movimientos_cartera(documento, comun, campos_actualizar):
     """La contrapartida de cartera: el cliente que debe o el proveedor a quien se debe."""
     tipo = documento.documento_tipo
@@ -401,21 +426,9 @@ def _movimientos_cartera(documento, comun, campos_actualizar):
                 campos_actualizar.append('cuenta')
 
     if tipo.pagar:
-        cuenta = tipo.cuenta_pagar
-        if documento.forma_pago_id is not None:
-            # En una compra la contrapartida la define cómo se pagó, no el tipo.
-            cuenta = documento.forma_pago.cuenta
+        cuenta = cuenta_por_pagar(documento)
         valor = documento.total
         if documento.documento_tipo_id == DOCUMENTO_TIPO_SEGURIDAD_SOCIAL:
-            # La cuenta del aporte se busca por `orden_compra`, que es donde la
-            # seguridad social guarda su clase. Es texto libre, así que si no
-            # coincide con ninguna configuración se cae a la cuenta por pagar.
-            configuracion = (
-                HumConfiguracionAporte.objects.select_related('cuenta')
-                .filter(tipo=documento.orden_compra).first()
-            )
-            if configuracion is not None:
-                cuenta = configuracion.cuenta
             valor = documento.subtotal
 
         # La seguridad social solo causa la parte de la empresa; sin ella (salud
