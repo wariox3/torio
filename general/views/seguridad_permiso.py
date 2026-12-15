@@ -100,6 +100,39 @@ class GenSeguridadPermisoViewSet(
         return Response(permisos_del_usuario(request.user.pk, todo=request.user.is_superuser))
 
     @extend_schema(
+        summary='Catálogo de permisos completo, sin paginar',
+        description=(
+            'Todos los informes, tarjetas, utilidades, procesos y funciones del catálogo, '
+            'sin paginar, para la pantalla de permisos. Filtros opcionales: '
+            '`aplicacion_id` y `tipo` (varios separados por coma). Un `aplicacion_id` '
+            'que no sea entero responde 400.'
+        ),
+        parameters=[
+            OpenApiParameter('aplicacion_id', int, description='Filtrar por aplicación'),
+            OpenApiParameter(
+                'tipo', str,
+                description='Filtrar por tipo: I informe, T tarjeta, U utilidad, P proceso, F función; '
+                'acepta varios separados por coma (I,T)',
+            ),
+        ],
+        responses=GenSeguridadPermisoSerializer(many=True),
+    )
+    @action(detail=False, methods=['get'], pagination_class=None)
+    def configuracion(self, request):
+        qs = GenSeguridadPermiso.objects.select_related('aplicacion').order_by(
+            'aplicacion_id', 'tipo', 'orden', 'id',
+        )
+        aplicacion_id = request.query_params.get('aplicacion_id', '').strip()
+        if aplicacion_id:
+            if not aplicacion_id.isdecimal():
+                raise ValidationError({'detail': '`aplicacion_id` debe ser un entero.'})
+            qs = qs.filter(aplicacion_id=aplicacion_id)
+        tipos = [t.strip() for t in request.query_params.get('tipo', '').split(',') if t.strip()]
+        if tipos:
+            qs = qs.filter(tipo__in=tipos)
+        return Response(GenSeguridadPermisoSerializer(qs, many=True).data)
+
+    @extend_schema(
         parameters=_SELECCIONAR_PARAMS,
         responses=GenSeguridadPermisoSeleccionarSerializer(many=True),
     )

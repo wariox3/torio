@@ -123,14 +123,6 @@ class SegUsuarioClienteViewSet(
         return Response(SegUsuarioClienteSerializer(membresia).data)
 
     @extend_schema(
-        summary='Listar usuarios de un cliente',
-        description='Retorna los usuarios miembros de un cliente filtrado por cliente_id.',
-        parameters=[
-            OpenApiParameter('cliente_id', int, required=True, description='ID del cliente'),
-        ],
-        responses=SegUsuarioClienteSerializer(many=True),
-    )
-    @extend_schema(
         summary='Eliminar acceso de usuario a cliente',
         responses={
             204: None,
