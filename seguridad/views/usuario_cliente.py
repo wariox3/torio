@@ -77,6 +77,7 @@ def _filtrar_miembros(qs, filtros):
 class SegUsuarioClienteViewSet(
     FiltrosDinamicosMixin,
     mixins.ListModelMixin,
+    mixins.RetrieveModelMixin,
     mixins.DestroyModelMixin,
     viewsets.GenericViewSet,
 ):
@@ -96,6 +97,30 @@ class SegUsuarioClienteViewSet(
         return SegUsuarioCliente.objects.filter(cliente_id__in=propios).select_related(
             'usuario', 'cliente',
         ).prefetch_related('aplicaciones').order_by('usuario__nombre_corto')
+
+    @extend_schema(
+        summary='Consultar un acceso de usuario a cliente',
+        description=(
+            'Una membresía de un contenedor al que pertenece quien consulta. La de '
+            'otro contenedor, o un id que no existe, responde 404.'
+        ),
+        responses={
+            200: SegUsuarioClienteSerializer,
+            404: OpenApiResponse(
+                inline_serializer('UsuarioClienteRetrieveNotFound', {'detail': serializers.CharField()}),
+                description='Acceso no encontrado',
+            ),
+        },
+    )
+    def retrieve(self, request, *args, **kwargs):
+        try:
+            membresia = self.get_object()
+        except (Http404, PermissionDenied):
+            return Response(
+                {'detail': 'No se encontró el acceso de usuario a cliente.'},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        return Response(SegUsuarioClienteSerializer(membresia).data)
 
     @extend_schema(
         summary='Listar usuarios de un cliente',
