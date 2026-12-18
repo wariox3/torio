@@ -1406,13 +1406,15 @@ class ImportarAdicionalTests(TenantTestCase):
             fecha_hasta_periodo=date(2026, 3, 15), grupo=grupo, pago_tipo_id=1,
         )
 
-    def _archivo(self):
+    def _archivo(self, identificacion=None, contrato='propio'):
         from django.core.files.uploadedfile import SimpleUploadedFile
         from openpyxl import Workbook
 
         from humano.serializers import HumAdicionalImportarSerializer
         from utilidades.mixins import ImportarExcelMixin
 
+        if contrato == 'propio':
+            contrato = self.contrato.id
         serializer = HumAdicionalImportarSerializer(permanente=True)
         wb = Workbook()
         ws = wb.active
@@ -1420,14 +1422,23 @@ class ImportarAdicionalTests(TenantTestCase):
             ImportarExcelMixin._encabezado_importar(campo, encabezado, serializer.campos_requeridos)
             for campo, encabezado in serializer.campos_excel
         ])
-        ws.append([self.contrato.id, self.concepto.id, 50000, 0, 'No', 'Bono'])
+        ws.append([identificacion, contrato, self.concepto.id, 50000, 0, 'No', 'Bono'])
         buf = io.BytesIO()
         wb.save(buf)
         return SimpleUploadedFile('adicionales.xlsx', buf.getvalue())
 
-    def _post(self, **datos):
-        datos = {'archivo': self._archivo(), **datos}
+    def _post(self, identificacion=None, contrato='propio', **datos):
+        datos = {'archivo': self._archivo(identificacion, contrato), **datos}
         return self.importar(self.factory.post('/', datos, format='multipart'))
+
+    def _otro_contrato(self, **campos):
+        return HumContrato.objects.create(
+            fecha_desde=date(2026, 1, 1), fecha_hasta=date(2026, 1, 1),
+            grupo=self.programacion.grupo, contrato_tipo_id=1, contacto=self.contrato.contacto, **campos,
+        )
+
+    def _errores(self, respuesta):
+        return ' | '.join(e['mensaje'] for e in respuesta.data.get('errores', []))
 
     def test_importa_libres_como_permanentes_sin_programacion(self):
         from humano.models import HumAdicional
@@ -1487,6 +1498,87 @@ class ImportarAdicionalTests(TenantTestCase):
         self.assertEqual(respuesta.status_code, 400)
         self.assertIn('detail', respuesta.data)
         self.assertFalse(HumAdicional.objects.exists())
+
+    # ---- empleado por número de identificación ----
+
+    def test_libres_por_identificacion_toma_el_contrato_vigente(self):
+        from humano.models import HumAdicional
+
+        self._otro_contrato(estado_terminado=True)
+
+        respuesta = self._post(identificacion='123', contrato=None, permanente='true')
+
+        self.assertEqual(respuesta.status_code, 200, respuesta.data)
+        self.assertEqual(HumAdicional.objects.get().contrato_id, self.contrato.id)
+
+    def test_identificacion_escrita_como_numero_en_excel(self):
+        from humano.models import HumAdicional
+
+        respuesta = self._post(identificacion=123, contrato=None, permanente='true')
+
+        self.assertEqual(respuesta.status_code, 200, respuesta.data)
+        self.assertEqual(HumAdicional.objects.get().contrato_id, self.contrato.id)
+
+    def test_en_programacion_por_identificacion_toma_el_contrato_de_la_programacion(self):
+        from humano.models import HumAdicional
+
+        # El vigente de la persona es otro; el que paga la programación es este.
+        self._otro_contrato()
+        en_programacion = self._otro_contrato()
+        HumContrato.objects.filter(pk=self.contrato.pk).update(estado_terminado=True)
+        HumProgramacionDetalle.objects.create(programacion=self.programacion, contrato=en_programacion)
+
+        respuesta = self._post(
+            identificacion='123', contrato=None, permanente='false', programacion_id=self.programacion.id,
+        )
+
+        self.assertEqual(respuesta.status_code, 200, respuesta.data)
+        self.assertEqual(HumAdicional.objects.get().contrato_id, en_programacion.id)
+
+    def test_en_programacion_identificacion_fuera_de_ella_da_error(self):
+        from humano.models import HumAdicional
+
+        respuesta = self._post(
+            identificacion='123', contrato=None, permanente='false', programacion_id=self.programacion.id,
+        )
+
+        self.assertEqual(respuesta.status_code, 400)
+        self.assertIn('no tiene contrato en la programación', self._errores(respuesta))
+        self.assertFalse(HumAdicional.objects.exists())
+
+    def test_identificacion_sin_contrato_vigente_da_error(self):
+        respuesta = self._post(identificacion='999', contrato=None, permanente='true')
+
+        self.assertEqual(respuesta.status_code, 400)
+        self.assertIn('999 no tiene contrato vigente', self._errores(respuesta))
+
+    def test_identificacion_con_varios_contratos_pide_la_columna_contrato(self):
+        from humano.models import HumAdicional
+
+        otro = self._otro_contrato()
+
+        respuesta = self._post(identificacion='123', contrato=None, permanente='true')
+        self.assertEqual(respuesta.status_code, 400)
+        self.assertIn('indique la columna Contrato', self._errores(respuesta))
+
+        respuesta = self._post(identificacion='123', contrato=otro.id, permanente='true')
+        self.assertEqual(respuesta.status_code, 200, respuesta.data)
+        self.assertEqual(HumAdicional.objects.get().contrato_id, otro.id)
+
+    def test_contrato_de_otra_identificacion_da_error(self):
+        from humano.models import HumAdicional
+
+        respuesta = self._post(identificacion='456', permanente='true')
+
+        self.assertEqual(respuesta.status_code, 400)
+        self.assertIn(f'El contrato {self.contrato.id} no es del empleado con identificación 456', self._errores(respuesta))
+        self.assertFalse(HumAdicional.objects.exists())
+
+    def test_sin_empleado_ni_contrato_da_error(self):
+        respuesta = self._post(contrato=None, permanente='true')
+
+        self.assertEqual(respuesta.status_code, 400)
+        self.assertIn('Debe indicar el empleado', self._errores(respuesta))
 
     def test_la_plantilla_no_trae_la_columna_permanente(self):
         from openpyxl import load_workbook

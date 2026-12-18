@@ -2,7 +2,7 @@ from decimal import Decimal, InvalidOperation
 
 from rest_framework import serializers
 
-from humano.models import HumAdicional, HumConcepto, HumContrato, HumProgramacion
+from humano.models import HumAdicional, HumConcepto, HumContrato, HumProgramacion, HumProgramacionDetalle
 from humano.models.programacion_detalle import MENSAJE_PROGRAMACION_CERRADA
 
 
@@ -18,6 +18,11 @@ class HumAdicionalImportarSerializer(serializers.Serializer):
     Excel: un adicional no permanente sin programación nunca lo recoge la
     liquidación, y uno permanente por error se paga en todas las nóminas.
 
+    El empleado se indica por su número de identificación, por el id del
+    contrato o por los dos (ver `_contrato_de_fila`): el id del contrato casi
+    nunca está a mano, pero es lo único que desempata a quien tiene más de un
+    contrato.
+
     Contrato esperado por el mixin:
         model:                clase del modelo
         campos_excel:         tuple[tuple[campo, encabezado], ...]
@@ -29,6 +34,7 @@ class HumAdicionalImportarSerializer(serializers.Serializer):
     nombre_archivo = 'adicionales'
 
     campos_excel = (
+        ('contrato.contacto.numero_identificacion', 'Empleado'),
         ('contrato.id', 'Contrato'),
         ('concepto.id', 'Concepto'),
         ('valor', 'Valor'),
@@ -36,7 +42,12 @@ class HumAdicionalImportarSerializer(serializers.Serializer):
         ('aplica_dia_laborado', 'Aplica día laborado'),
         ('detalle', 'Detalle'),
     )
-    campos_requeridos = {'contrato.id', 'concepto.id'}
+    # Empleado o Contrato es obligatorio, pero no cada uno: se exige en `_contrato_de_fila`.
+    campos_requeridos = {'concepto.id'}
+    valores_ejemplo = {
+        'contrato.contacto.numero_identificacion': ('1234567890', '9876543210'),
+        'contrato.id': (None, None),
+    }
 
     LIMITE_ERRORES = 100
     BATCH_BULK_CREATE = 500
@@ -61,7 +72,8 @@ class HumAdicionalImportarSerializer(serializers.Serializer):
             if programacion.estado_generado or programacion.estado_aprobado:
                 return 0, [{'mensaje': MENSAJE_PROGRAMACION_CERRADA}]
 
-        mapa_contrato = self._mapa_fk(filas_validas, 'contrato.id', HumContrato)
+        mapa_contrato = self._mapa_fk(filas_validas, 'contrato.id', HumContrato, 'contacto')
+        contratos_identificacion = self._contratos_por_identificacion(filas_validas, programacion)
         mapa_concepto = self._mapa_fk(filas_validas, 'concepto.id', HumConcepto)
 
         errores = []
@@ -69,7 +81,7 @@ class HumAdicionalImportarSerializer(serializers.Serializer):
 
         for idx, datos in filas_validas:
             try:
-                contrato = self._fk_obligatorio(datos.get('contrato.id'), mapa_contrato, 'Contrato')
+                contrato = self._contrato_de_fila(datos, mapa_contrato, contratos_identificacion)
                 concepto = self._fk_obligatorio(datos.get('concepto.id'), mapa_concepto, 'Concepto')
                 nuevos.append(HumAdicional(
                     valor=self._decimal(datos.get('valor'), 'Valor'),
@@ -93,13 +105,79 @@ class HumAdicionalImportarSerializer(serializers.Serializer):
             HumAdicional.objects.bulk_create(nuevos, batch_size=self.BATCH_BULK_CREATE)
         return len(nuevos), []
 
+    # ---- contrato ----
+
+    def _contratos_por_identificacion(self, filas_validas, programacion):
+        """
+        `{numero_identificacion: [contratos]}` de las identificaciones del archivo.
+
+        En una programación, los contratos que están en ella: así el adicional va
+        al contrato que esa nómina paga aunque la persona tenga otro vigente en
+        otro grupo. Sin programación, los vigentes.
+        """
+        identificaciones = {
+            ident for _, datos in filas_validas
+            if (ident := self._identificacion(datos.get('contrato.contacto.numero_identificacion')))
+        }
+        if not identificaciones:
+            return {}
+        if programacion is not None:
+            contratos = HumContrato.objects.filter(
+                id__in=HumProgramacionDetalle.objects.filter(programacion=programacion).values('contrato_id'),
+            )
+        else:
+            contratos = HumContrato.objects.filter(estado_terminado=False)
+        mapa = {}
+        for contrato in contratos.filter(
+            contacto__numero_identificacion__in=identificaciones,
+        ).select_related('contacto').order_by('id'):
+            mapa.setdefault(contrato.contacto.numero_identificacion, []).append(contrato)
+        return mapa
+
+    def _contrato_de_fila(self, datos, mapa_contrato, contratos_identificacion):
+        identificacion = self._identificacion(datos.get('contrato.contacto.numero_identificacion'))
+        contrato = self._fk_opcional(datos.get('contrato.id'), mapa_contrato, 'Contrato')
+
+        if contrato is not None:
+            # Las dos columnas: un dígito mal puesto en cualquiera de ellas no
+            # puede pasarle el adicional a otra persona.
+            if identificacion is not None and contrato.contacto.numero_identificacion != identificacion:
+                raise ValueError(
+                    f'El contrato {contrato.id} no es del empleado con identificación {identificacion}'
+                )
+            return contrato
+
+        if identificacion is None:
+            raise ValueError('Debe indicar el empleado (número de identificación) o el contrato')
+
+        donde = 'en la programación' if self.programacion is not None else 'vigente'
+        candidatos = contratos_identificacion.get(identificacion, [])
+        if not candidatos:
+            raise ValueError(f'El empleado con identificación {identificacion} no tiene contrato {donde}')
+        if len(candidatos) > 1:
+            ids = ', '.join(str(c.id) for c in candidatos)
+            raise ValueError(
+                f'El empleado con identificación {identificacion} tiene {len(candidatos)} contratos '
+                f'{donde} ({ids}): indique la columna Contrato'
+            )
+        return candidatos[0]
+
+    @staticmethod
+    def _identificacion(valor):
+        # Excel entrega como número una identificación escrita sin formato de texto.
+        if isinstance(valor, float) and valor.is_integer():
+            valor = int(valor)
+        if valor is None or str(valor).strip() == '':
+            return None
+        return str(valor).strip()
+
     # ---- helpers ----
 
-    def _mapa_fk(self, filas_validas, campo, modelo):
+    def _mapa_fk(self, filas_validas, campo, modelo, *select_related):
         ids = self._ids_int(filas_validas, campo)
         if not ids:
             return {}
-        return {o.id: o for o in modelo.objects.filter(id__in=ids)}
+        return {o.id: o for o in modelo.objects.filter(id__in=ids).select_related(*select_related)}
 
     @staticmethod
     def _ids_int(filas_validas, campo):

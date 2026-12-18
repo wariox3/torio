@@ -136,7 +136,10 @@ class HumAdicionalViewSet(
             'Con `permanente=true` crea adicionales libres, que se pagan en todas las '
             'nóminas hasta inactivarlos. Con `permanente=false` los crea en la '
             'programación `programacion_id`, que debe estar sin generar. El modo vale '
-            'para todo el archivo. Procesamiento todo-o-nada: si alguna fila falla, no '
+            'para todo el archivo. Cada fila indica el empleado por su número de '
+            'identificación (se toma su contrato en la programación, o el vigente si son '
+            'libres), por el contrato, o por los dos; el contrato desempata a quien tiene '
+            'más de uno. Procesamiento todo-o-nada: si alguna fila falla, no '
             'se guarda nada.'
         ),
         request={'multipart/form-data': _ImportarAdicionalRequest},
