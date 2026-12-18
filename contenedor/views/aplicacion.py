@@ -2,6 +2,7 @@ from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
 
 from contenedor.models import CtnAplicacion
 from contenedor.serializers import CtnAplicacionSeleccionarSerializer, CtnAplicacionSerializer
@@ -33,6 +34,16 @@ class CtnAplicacionViewSet(viewsets.ReadOnlyModelViewSet):
     @extend_schema(parameters=_LIST_PARAMS)
     def list(self, request, *args, **kwargs):
         return super().list(request, *args, **kwargs)
+
+    @extend_schema(
+        summary='Todas las aplicaciones, sin paginar',
+        description='Todas las aplicaciones ordenadas por id, sin paginar ni filtrar.',
+        responses=CtnAplicacionSerializer(many=True),
+    )
+    @action(detail=False, methods=['get'], pagination_class=None)
+    def configuracion(self, request):
+        qs = CtnAplicacion.objects.order_by('id')
+        return Response(CtnAplicacionSerializer(qs, many=True).data)
 
     @extend_schema(
         parameters=_SELECCIONAR_PARAMS, responses=CtnAplicacionSeleccionarSerializer(many=True),
