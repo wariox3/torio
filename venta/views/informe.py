@@ -118,7 +118,10 @@ class VenInformeViewSet(viewsets.GenericViewSet):
             documento__estado_anulado=False,
         )
         return responder_informe(
-            self, request, GenDocumentoDetalle.objects.filter(filtro),
+            self, request,
+            GenDocumentoDetalle.objects.filter(filtro).prefetch_related(
+                *GenDocumentoDetallePendienteInformeSerializer.prefetch_related_lista,
+            ),
             GenDocumentoDetallePendienteInformeSerializer, GenDocumentoDetallePendienteInformeExportarSerializer,
             'Pendiente por facturar', excel,
         )

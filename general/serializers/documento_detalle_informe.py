@@ -1,6 +1,7 @@
 from rest_framework import serializers
 
 from general.models import GenDocumentoDetalle
+from general.serializers.documento_detalle_pendiente import DetallePorFacturarSerializerMixin
 
 
 class GenDocumentoDetalleInformeSerializer(serializers.ModelSerializer):
@@ -132,8 +133,15 @@ class GenDocumentoDetalleInformeExportarSerializer(serializers.Serializer):
         return valor
 
 
-class GenDocumentoDetallePendienteInformeSerializer(GenDocumentoDetalleInformeSerializer):
-    """El informe `pendiente_facturar`: suma las unidades afectadas y pendientes."""
+class GenDocumentoDetallePendienteInformeSerializer(
+    DetallePorFacturarSerializerMixin, GenDocumentoDetalleInformeSerializer,
+):
+    """
+    El informe `pendiente_facturar`: suma las unidades afectadas y pendientes, y lo
+    que la línea necesita para pasar a la factura (descuento, impuestos y lotes).
+    """
+
+    prefetch_related_lista = (DetallePorFacturarSerializerMixin.PREFETCH_IMPUESTOS,)
 
     campos_filtrables = GenDocumentoDetalleInformeSerializer.campos_filtrables | {
         'cantidad', 'cantidad_afectada', 'cantidad_pendiente',
@@ -142,6 +150,7 @@ class GenDocumentoDetallePendienteInformeSerializer(GenDocumentoDetalleInformeSe
     class Meta(GenDocumentoDetalleInformeSerializer.Meta):
         fields = GenDocumentoDetalleInformeSerializer.Meta.fields + [
             'cantidad_afectada', 'cantidad_pendiente',
+            'porcentaje_descuento', 'item_maneja_lote', 'impuestos',
         ]
 
 

@@ -20,9 +20,13 @@ from general.models import (
     GenDocumentoDetalle,
     GenDocumentoPago,
     GenDocumentoTipo,
+    GenImpuesto,
+    GenItem,
+    GenItemImpuesto,
     GenSede,
 )
 from general.serializers import GenDocumentoCrearSerializer
+from general.serializers.item import GenItemImpuestoSerializer
 from general.servicios import documento as documento_servicio
 from general.servicios.factura_electronica import CAJERO_POS, _cajero_pos
 from seguridad.models import SegUsuario
@@ -685,6 +689,32 @@ class VenInformeTests(_VentaRutasBase):
         fila = next(f for f in respuesta.data['results'] if f['id'] == parcial.id)
         self.assertEqual(Decimal(fila['cantidad_afectada']), Decimal('6'))
         self.assertEqual(Decimal(fila['cantidad_pendiente']), Decimal('4'))
+
+    def test_pendiente_facturar_trae_lo_que_la_linea_necesita_en_la_factura(self):
+        item = GenItem.objects.create(nombre='Con lote', producto=True, maneja_lote=True)
+        iva = GenImpuesto.objects.create(nombre='IVA', nombre_extendido='IVA venta', venta=True, compra=False)
+        de_compra = GenImpuesto.objects.create(
+            nombre='RTE', nombre_extendido='Retención compra', venta=False, compra=True,
+        )
+        for impuesto in (iva, de_compra):
+            GenItemImpuesto.objects.create(item=item, impuesto=impuesto)
+        pendiente = {'cantidad': Decimal('2'), 'cantidad_pendiente': Decimal('2')}
+        con_item = self._detalle(
+            self._documento(self.pedido_cliente), item=item, porcentaje_descuento=Decimal('10'), **pendiente,
+        )
+        sin_item = self._detalle(self._documento(self.remision), **pendiente)
+
+        respuesta = self._llamar(_InformeViewSinPermisos, 'pendiente_facturar')
+
+        self.assertEqual(respuesta.status_code, 200, respuesta.data)
+        filas = {fila['id']: fila for fila in respuesta.data['results']}
+        fila = filas[con_item.id]
+        self.assertEqual(Decimal(fila['porcentaje_descuento']), Decimal('10'))
+        self.assertIs(fila['item_maneja_lote'], True)
+        # Solo los de venta, con la misma forma que `documento-detalle/pendiente/`.
+        esperados = GenItemImpuesto.objects.filter(item=item, impuesto=iva)
+        self.assertEqual(fila['impuestos'], GenItemImpuestoSerializer(esperados, many=True).data)
+        self.assertEqual(filas[sin_item.id]['impuestos'], [])
 
     def test_con_excel_responde_el_xlsx_con_el_titulo(self):
         self._detalle(self._documento(self.factura))
