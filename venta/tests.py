@@ -597,6 +597,10 @@ class _VentaRutasBase(TenantTestCase):
         self.pedido = GenDocumentoTipo.objects.create(
             id=35, nombre='PEDIDO SERVICIO', venta=True, operacion=0, documento_clase=clase_pedido,
         )
+        self.pedido_cliente = GenDocumentoTipo.objects.create(
+            id=26, nombre='PEDIDO CLIENTE', venta=True, operacion=0,
+            documento_clase=GenDocumentoClase.objects.create(id=106, nombre='Pedido cliente', grupo=1),
+        )
         self.compra = GenDocumentoTipo.objects.create(
             id=5, nombre='COMPRA', compra=True, electronico=True, operacion=-1, documento_clase=clase_compra,
         )
@@ -621,7 +625,7 @@ class _VentaRutasBase(TenantTestCase):
 
 
 class VenInformeTests(_VentaRutasBase):
-    """`/venta/informe/venta-item/` y `/venta/informe/pendiente-facturar/`."""
+    """`/venta/informe/venta-item/` y `/venta/informe/pedido-cliente-pendiente/`."""
 
     def test_exige_el_permiso_de_cada_informe(self):
         self.assertEqual(
@@ -630,7 +634,7 @@ class VenInformeTests(_VentaRutasBase):
         )
         self.assertEqual(VenInformeViewSet.permisos_seguridad, {
             'venta_item': ('venta', 'I', 'venta_item'),
-            'pendiente_facturar': ('venta', 'I', 'pendiente_facturar'),
+            'pedido_cliente_pendiente': ('venta', 'I', 'pedido_cliente_pendiente'),
         })
 
     def test_venta_item_solo_lineas_de_venta_aprobadas_y_vigentes(self):
@@ -656,21 +660,34 @@ class VenInformeTests(_VentaRutasBase):
         self.assertEqual(respuesta.status_code, 200, respuesta.data)
         self.assertEqual(self._ids(respuesta), [primera.id])
 
-    def test_pendiente_facturar_solo_pedidos_aprobados_con_saldo(self):
-        entra = self._detalle(self._documento(self.pedido))
-        self._detalle(self._documento(self.pedido), afectado=Decimal('1000'))  # ya facturado
-        self._detalle(self._documento(self.pedido, estado_aprobado=False))
-        self._detalle(self._documento(self.factura))
+    def test_pedido_cliente_pendiente_se_controla_por_cantidades(self):
+        def linea(documento, pendiente, **overrides):
+            return self._detalle(
+                documento, cantidad=Decimal('10'), cantidad_afectada=Decimal('10') - pendiente,
+                cantidad_pendiente=pendiente, **overrides,
+            )
 
-        respuesta = self._llamar(_InformeViewSinPermisos, 'pendiente_facturar')
+        parcial = linea(self._documento(self.pedido_cliente), Decimal('4'))
+        # Sin valor pendiente, pero con unidades: también sale.
+        sin_valor = linea(self._documento(self.pedido_cliente), Decimal('1'), afectado=Decimal('1000'))
+        linea(self._documento(self.pedido_cliente), Decimal('0'))  # con valor, sin unidades
+        linea(self._documento(self.pedido_cliente, estado_aprobado=False), Decimal('10'))
+        linea(self._documento(self.pedido_cliente, estado_anulado=True), Decimal('10'))
+        linea(self._documento(self.pedido), Decimal('10'))  # pedido servicio
+        linea(self._documento(self.factura), Decimal('10'))
+
+        respuesta = self._llamar(_InformeViewSinPermisos, 'pedido_cliente_pendiente')
 
         self.assertEqual(respuesta.status_code, 200, respuesta.data)
-        self.assertEqual(self._ids(respuesta), [entra.id])
+        self.assertEqual(self._ids(respuesta), [parcial.id, sin_valor.id])
+        fila = next(f for f in respuesta.data['results'] if f['id'] == parcial.id)
+        self.assertEqual(Decimal(fila['cantidad_afectada']), Decimal('6'))
+        self.assertEqual(Decimal(fila['cantidad_pendiente']), Decimal('4'))
 
     def test_con_excel_responde_el_xlsx_con_el_titulo(self):
         self._detalle(self._documento(self.factura))
         self._detalle(self._documento(self.compra))
-        casos = {'venta_item': 'Ventas por ítem', 'pendiente_facturar': 'Pendiente por facturar'}
+        casos = {'venta_item': 'Ventas por ítem', 'pedido_cliente_pendiente': 'Pedido cliente pendiente'}
         for accion, titulo in casos.items():
             with self.subTest(accion=accion):
                 respuesta = self._llamar(_InformeViewSinPermisos, accion, {'excel': True})

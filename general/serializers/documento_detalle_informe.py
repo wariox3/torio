@@ -132,6 +132,42 @@ class GenDocumentoDetalleInformeExportarSerializer(serializers.Serializer):
         return valor
 
 
+class GenDocumentoDetallePedidoInformeSerializer(GenDocumentoDetalleInformeSerializer):
+    """El informe `pedido_cliente_pendiente`: suma las unidades afectadas y pendientes."""
+
+    campos_filtrables = GenDocumentoDetalleInformeSerializer.campos_filtrables | {
+        'cantidad', 'cantidad_afectada', 'cantidad_pendiente',
+    }
+
+    class Meta(GenDocumentoDetalleInformeSerializer.Meta):
+        fields = GenDocumentoDetalleInformeSerializer.Meta.fields + [
+            'cantidad_afectada', 'cantidad_pendiente',
+        ]
+
+
+class GenDocumentoDetallePedidoInformeExportarSerializer(GenDocumentoDetalleInformeExportarSerializer):
+    """Excel de `pedido_cliente_pendiente`: sin las columnas de servicio (puesto, horas)."""
+
+    nombre_archivo = 'pedido_cliente_pendiente'
+
+    campos_excel = (
+        ('id', 'ID'),
+        ('documento.numero', 'Documento'),
+        ('documento.fecha', 'Fecha'),
+        ('documento.contacto.numero_identificacion', 'Identificación'),
+        ('documento.contacto.nombre_corto', 'Contacto'),
+        ('item.nombre', 'Item'),
+        ('detalle', 'Detalle'),
+        ('cantidad', 'Cantidad'),
+        ('cantidad_afectada', 'Cantidad afectada'),
+        ('cantidad_pendiente', 'Cantidad pendiente'),
+        ('precio', 'Precio'),
+        ('subtotal', 'Subtotal'),
+        ('impuesto', 'Impuesto'),
+        ('total', 'Total'),
+    )
+
+
 class GenDocumentoDetalleNominaInformeSerializer(serializers.ModelSerializer):
     """
     Columnas del informe `nomina_detalle`: los conceptos de cada documento de

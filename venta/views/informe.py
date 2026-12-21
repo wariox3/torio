@@ -20,14 +20,13 @@ from general.models import GenDocumentoDetalle
 from general.serializers import (
     GenDocumentoDetalleInformeExportarSerializer,
     GenDocumentoDetalleInformeSerializer,
+    GenDocumentoDetallePedidoInformeExportarSerializer,
+    GenDocumentoDetallePedidoInformeSerializer,
 )
+from general.servicios.documento import DOCUMENTO_TIPO_PEDIDO_CLIENTE
 from general.views.modulo import XLSX, responder_informe
 from seguridad.permissions import EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad
 from utilidades.mixins.filtros import _FiltroItemSerializer
-
-# Tipos de documento de pedido: lo que queda pendiente de facturar.
-# 26 = pedido cliente, 35 = pedido servicio.
-DOCUMENTOS_TIPO_PEDIDO = (26, 35)
 
 _InformeRequest = inline_serializer(
     name='VentaInformeRequest',
@@ -62,7 +61,7 @@ class VenInformeViewSet(viewsets.GenericViewSet):
     permission_classes = [EsMiembroDelTenant, SuscripcionVigente, TienePermisoSeguridad]
     permisos_seguridad = {
         'venta_item': ('venta', 'I', 'venta_item'),
-        'pendiente_facturar': ('venta', 'I', 'pendiente_facturar'),
+        'pedido_cliente_pendiente': ('venta', 'I', 'pedido_cliente_pendiente'),
     }
     serializer_class = GenDocumentoDetalleInformeSerializer
 
@@ -92,26 +91,30 @@ class VenInformeViewSet(viewsets.GenericViewSet):
         )
 
     @extend_schema(
-        summary='Pendiente por facturar',
+        summary='Pedido cliente pendiente',
         description=(
-            'Líneas de los pedidos (cliente y servicio) aprobados y no anulados con '
-            'saldo pendiente por facturar.' + _DESCRIPCION_COMUN
+            'Líneas de los pedidos cliente aprobados y no anulados con unidades '
+            'pendientes (`cantidad_pendiente` mayor que cero), sin mirar el valor.'
+            + _DESCRIPCION_COMUN
         ),
         request=_InformeRequest,
-        responses=_RESPUESTAS,
+        responses=_RESPUESTAS | {
+            (200, 'application/json'): GenDocumentoDetallePedidoInformeSerializer(many=True),
+        },
     )
-    @action(detail=False, methods=['post'], url_path='pendiente-facturar')
-    def pendiente_facturar(self, request):
+    @action(detail=False, methods=['post'], url_path='pedido-cliente-pendiente')
+    def pedido_cliente_pendiente(self, request):
         excel = request.data.get('excel', False)
         if not isinstance(excel, bool):
             return Response({'detail': '`excel` debe ser true o false.'}, status=status.HTTP_400_BAD_REQUEST)
         filtro = Q(
-            pendiente__gt=0,
-            documento__documento_tipo_id__in=DOCUMENTOS_TIPO_PEDIDO,
+            cantidad_pendiente__gt=0,
+            documento__documento_tipo_id=DOCUMENTO_TIPO_PEDIDO_CLIENTE,
             documento__estado_aprobado=True,
             documento__estado_anulado=False,
         )
         return responder_informe(
-            self, request, GenDocumentoDetalle.objects.filter(filtro), GenDocumentoDetalleInformeSerializer,
-            GenDocumentoDetalleInformeExportarSerializer, 'Pendiente por facturar', excel,
+            self, request, GenDocumentoDetalle.objects.filter(filtro),
+            GenDocumentoDetallePedidoInformeSerializer, GenDocumentoDetallePedidoInformeExportarSerializer,
+            'Pedido cliente pendiente', excel,
         )

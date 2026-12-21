@@ -7658,11 +7658,9 @@ class EfectosAprobarTests(TenantTestCase):
         self.assertIn('anulado', str(caso.exception))
 
     def test_una_clase_que_no_admite_desaprobacion_se_rechaza(self):
-        """
-        Un pedido aprobado se deshace con otro documento, no quitándole el aprobado.
-        """
         tipo = GenDocumentoTipo.objects.create(
-            id=26, nombre='PEDIDO CLIENTE', documento_clase=self.clase_pedido,
+            id=35, nombre='PEDIDO SERVICIO',
+            documento_clase=GenDocumentoClase.objects.create(id=110, nombre='Pedido servicio'),
         )
         documento = self._documento(tipo=tipo)
         self._detalle(documento)
@@ -7674,6 +7672,42 @@ class EfectosAprobarTests(TenantTestCase):
         self.assertIn('no permite desaprobación', str(caso.exception))
         documento.refresh_from_db()
         self.assertTrue(documento.estado_aprobado)
+
+    def _pedido_aprobado(self):
+        tipo = GenDocumentoTipo.objects.create(
+            id=26, nombre='PEDIDO CLIENTE', venta=True, documento_clase=self.clase_pedido,
+        )
+        pedido = self._documento(tipo=tipo)
+        detalle = self._detalle(pedido, cantidad=Decimal('10'), cantidad_pendiente=Decimal('10'))
+        documento_servicio.aprobar(pedido.id)
+        return pedido, detalle
+
+    def test_un_pedido_cliente_se_desaprueba(self):
+        pedido, _ = self._pedido_aprobado()
+        pedido.refresh_from_db()
+        numero = pedido.numero
+
+        documento_servicio.desaprobar(pedido.id)
+
+        pedido.refresh_from_db()
+        self.assertFalse(pedido.estado_aprobado)
+        self.assertEqual(pedido.numero, numero)
+
+    def test_un_pedido_cliente_cruzado_no_se_desaprueba(self):
+        """Primero se deshace la factura o la remisión que lo cruzó."""
+        pedido, detalle = self._pedido_aprobado()
+        factura = self._documento()
+        self._detalle(factura, cantidad=Decimal('4'), documento_detalle_afectado=detalle)
+        documento_servicio.aprobar(factura.id)
+
+        with self.assertRaises(ValidationError) as caso:
+            documento_servicio.desaprobar(pedido.id)
+        self.assertIn(f'afectado por el documento {factura.id}', str(caso.exception))
+
+        documento_servicio.desaprobar(factura.id)
+        documento_servicio.desaprobar(pedido.id)
+        pedido.refresh_from_db()
+        self.assertFalse(pedido.estado_aprobado)
 
     def test_una_nota_credito_mayor_al_total_no_se_aprueba(self):
         """Las notas juntas no pueden superar el total del referenciado."""

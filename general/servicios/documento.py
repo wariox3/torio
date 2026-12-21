@@ -215,6 +215,7 @@ DOCUMENTO_TIPOS_CUENTA_DE_FORMA_PAGO = (
 DOCUMENTO_CLASES_QUE_PERMITEN_DESAPROBAR = (
     100, 101, 102, 104, 105,  # venta
     111, 112,                 # nota de ajuste POS (sin enviar) y devolución POS
+    106,                      # pedido cliente
     107,                      # remisión
     200,                      # pago
     300, 301, 302, 303, 304,  # compra, notas y documento soporte
@@ -225,6 +226,7 @@ DOCUMENTO_CLASES_QUE_PERMITEN_DESAPROBAR = (
     702,                      # nómina electrónica, mientras no se haya enviado
 )
 
+DOCUMENTO_TIPO_PEDIDO_CLIENTE = 26
 DOCUMENTO_TIPO_REMISION = 29
 DOCUMENTO_TIPO_DEVOLUCION_REMISION = 30
 
