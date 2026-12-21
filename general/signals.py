@@ -2,8 +2,9 @@
 Registro de auditoría: signals que poblan `gen_log` para cualquier modelo
 que declare `log_auditoria = True`.
 
-`datos` se deja siempre en null (se reservará para otro uso). Solo se registra
-la acción (`crear` / `actualizar` / `eliminar`), el objeto y el usuario.
+Los signals dejan `datos` en null; lo llena quien registra por su cuenta con
+`_crear_log` (`humano/servicios/salario_minimo.py`). Solo se registra la
+acción (`crear` / `actualizar` / `eliminar`), el objeto y el usuario.
 
 Limitaciones conscientes:
 - `QuerySet.update()`, `bulk_create()`, `bulk_delete()` NO disparan signals.

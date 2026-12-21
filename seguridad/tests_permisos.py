@@ -190,7 +190,7 @@ class PermisosBase(TestCase):
     @staticmethod
     def _permiso(app, codigo, tipo='T'):
         with schema_context(ESQUEMA):
-            return GenSeguridadPermiso.objects.get(app=app, tipo=tipo, codigo=codigo)
+            return GenSeguridadPermiso.objects.get(aplicacion__codigo=app, tipo=tipo, codigo=codigo)
 
     def _miembro(self, email='miembro.permisos@ejemplo.com', modelos=None, permisos=(), grupos=(),
                  aplicaciones=(), **membresia):
@@ -445,7 +445,7 @@ class PermisoDeTarjetaTests(PermisosBase):
 # --------------------------------------------------------------------------- #
 
 # (ruta, cuerpo, permiso). El cuerpo vacío de `emitir/` no llega a emitir nada:
-# con permiso responde 400 por los `ids`.
+# con permiso responde 400 por los `ids`. Igual el salario mínimo, por sus campos.
 RUTAS_MODULO = (
     ('/venta/informe/venta-item/', {}, ('venta', 'venta_item', True, 'I')),
     ('/venta/informe/pendiente-facturar/', {}, ('venta', 'pendiente_facturar', True, 'I')),
@@ -471,6 +471,8 @@ RUTAS_MODULO = (
     ('/humano/informe/nomina-electronica/', {}, ('humano', 'nomina_electronica', True, 'I')),
     ('/humano/utilidad/emitir-electronico/', {}, ('humano', 'emitir_electronico', True, 'U')),
     ('/humano/utilidad/emitir-electronico/emitir/', {}, ('humano', 'emitir_electronico', True, 'U')),
+    ('/humano/proceso/actualizar-salario-minimo/', {}, ('humano', 'actualizar_salario_minimo', True, 'P')),
+    ('/humano/proceso/actualizar-salario-minimo/aplicar/', {}, ('humano', 'actualizar_salario_minimo', True, 'P')),
 )
 
 

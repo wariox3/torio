@@ -44,7 +44,7 @@ Los permisos están en `docs/permisos.md`.
 | **Cartera** | Validar cartera | – | Cuentas por cobrar, cartera al corte | Resumen |
 | **Tesorería** | Validar cartera | – | Cuentas por pagar, cartera al corte | Resumen |
 | **Inventario** | – | Corregir fechas de lote | Existencias, por almacén, por lote, valorizado, historial | – |
-| **Humano** | Validar créditos | Emitir electrónico | Nóminas, detalle de nómina, nómina electrónica | Contratos |
+| **Humano** | Validar créditos, actualizar salario mínimo | Emitir electrónico | Nóminas, detalle de nómina, nómina electrónica | Contratos |
 | **Contabilidad** | Validar depreciación, contabilizar | Saldos iniciales | Movimientos, balances, auxiliares, bases, certificado de retención, estados financieros | Estado de resultados, pendiente por contabilizar |
 | **Turno** | Regenerar horas | – | – | Analítica de horas |
 
