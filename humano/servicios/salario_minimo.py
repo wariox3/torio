@@ -30,15 +30,11 @@ class SalarioMinimoError(ValueError):
         super().__init__(detail)
 
 
-def _candidatos(salario_minimo):
-    return HumContrato.objects.filter(
-        estado_terminado=False, salario__lt=salario_minimo,
+def _contratos(**filtros):
+    """Los sin terminar, menos aprendices y practicantes: su pago puede tener otra regla."""
+    return HumContrato.objects.filter(estado_terminado=False, **filtros).exclude(
+        contrato_tipo_id__in=CONTRATO_TIPOS_BASE_MINIMO,
     ).order_by('id')
-
-
-def _sin_aprendices(contratos):
-    """Sin aprendices ni practicantes: su pago puede tener otra regla."""
-    return contratos.exclude(contrato_tipo_id__in=CONTRATO_TIPOS_BASE_MINIMO)
 
 
 def _exigir_configuracion(configuracion):
@@ -62,21 +58,17 @@ def previsualizar():
     """
     configuracion = GenConfiguracion.objects.filter(pk=1).first()
     _exigir_configuracion(configuracion)
-    contratos = HumContrato.objects.filter(
-        estado_terminado=False, salario__lte=configuracion.hum_salario_minimo,
-    )
     return {
         'salario_minimo_actual': configuracion.hum_salario_minimo,
         'auxilio_transporte_actual': configuracion.hum_auxilio_transporte,
-        'contratos': _sin_aprendices(contratos).count(),
+        'contratos': _contratos(salario__lte=configuracion.hum_salario_minimo).count(),
     }
 
 
-def aplicar(salario_minimo, auxilio_transporte, contrato_ids=None):
+def aplicar(salario_minimo, auxilio_transporte):
     """
-    Actualiza la configuración y sube los contratos de `contrato_ids`, o los
-    que no son de aprendices ni practicantes si no viene. Todo o nada. Devuelve
-    cuántos contratos actualizó.
+    Actualiza la configuración y sube al nuevo mínimo los contratos que ganan menos.
+    Todo o nada. Devuelve cuántos contratos actualizó.
 
     Cada contrato deja su registro en `gen_log` con el salario anterior y el nuevo:
     no queda en ninguna otra parte.
@@ -85,17 +77,7 @@ def aplicar(salario_minimo, auxilio_transporte, contrato_ids=None):
         configuracion = GenConfiguracion.objects.select_for_update().filter(pk=1).first()
         _validar(configuracion, salario_minimo)
 
-        if contrato_ids is None:
-            contratos = list(_sin_aprendices(_candidatos(salario_minimo)).select_for_update())
-        else:
-            pedidos = set(contrato_ids)
-            contratos = list(_candidatos(salario_minimo).filter(pk__in=pedidos).select_for_update())
-            ajenos = sorted(pedidos - {contrato.pk for contrato in contratos})
-            if ajenos:
-                raise SalarioMinimoError(
-                    'Contratos que no existen, están terminados o ya ganan el nuevo mínimo: '
-                    f'{", ".join(map(str, ajenos))}.'
-                )
+        contratos = list(_contratos(salario__lt=salario_minimo).select_for_update())
 
         configuracion.hum_salario_minimo = salario_minimo
         configuracion.hum_auxilio_transporte = auxilio_transporte

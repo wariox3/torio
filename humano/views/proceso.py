@@ -25,10 +25,6 @@ class SalarioMinimoRespuestaSerializer(serializers.Serializer):
 class SalarioMinimoAplicarRequestSerializer(serializers.Serializer):
     salario_minimo = serializers.DecimalField(max_digits=20, decimal_places=2, min_value=1)
     auxilio_transporte = serializers.DecimalField(max_digits=20, decimal_places=2, min_value=0)
-    contrato_ids = serializers.ListField(
-        child=serializers.IntegerField(), required=False,
-        help_text='Contratos a subir. Sin él, todos menos aprendices y practicantes; vacío, ninguno.',
-    )
 
 
 @extend_schema(tags=['Humano proceso'])
@@ -80,8 +76,8 @@ class HumProcesoViewSet(viewsets.ViewSet):
         summary='Actualizar el salario mínimo',
         description=(
             'Cambia el salario mínimo y el auxilio de transporte de la configuración y sube '
-            'al nuevo mínimo los contratos de `contrato_ids`, o todos si no viene '
-            '(menos aprendices y practicantes). '
+            'al nuevo mínimo todos los contratos sin terminar que ganan menos, sin '
+            'aprendices ni practicantes. '
             'Todo o nada; cada contrato queda en el log con su salario anterior.\n\n'
             'Responde `{"ejecutado": true, "actualizados": <n>}`.'
         ),

@@ -211,37 +211,6 @@ class ActualizarSalarioMinimoTests(TenantTestCase):
         self.assertEqual(self._aplicar().data['actualizados'], 1)
         self.assertEqual(self._salario(contrato), NUEVO)
 
-    def test_contrato_ids_sube_solo_esos_incluso_un_aprendiz(self):
-        aprendiz, otro = self._contrato(tipo=4), self._contrato()
-
-        respuesta = self._aplicar(contrato_ids=[aprendiz.pk])
-
-        self.assertEqual(respuesta.data['actualizados'], 1)
-        self.assertEqual(self._salario(aprendiz), NUEVO)
-        self.assertEqual(self._salario(otro), ANTERIOR)
-
-    def test_contrato_ids_vacio_solo_cambia_la_configuracion(self):
-        contrato = self._contrato()
-
-        self.assertEqual(self._aplicar(contrato_ids=[]).data['actualizados'], 0)
-        self.assertEqual(self._salario(contrato), ANTERIOR)
-        self.assertEqual(self._configurado(), (NUEVO, Decimal('249095')))
-
-    def test_un_contrato_que_no_aplica_da_400_y_no_guarda_nada(self):
-        bueno = self._contrato()
-        for caso, ajeno in {
-            'terminado': self._contrato(estado_terminado=True).pk,
-            'ya gana más': self._contrato(salario=Decimal('3000000')).pk,
-            'no existe': 999999,
-        }.items():
-            with self.subTest(caso=caso):
-                respuesta = self._aplicar(contrato_ids=[bueno.pk, ajeno])
-
-                self.assertEqual(respuesta.status_code, 400)
-                self.assertIn(str(ajeno), respuesta.data['detail'])
-                self.assertEqual(self._salario(bueno), ANTERIOR)
-                self.assertEqual(self._configurado(), (ANTERIOR, Decimal('200000')))
-
     def test_si_falla_a_medias_no_queda_nada(self):
         contrato = self._contrato()
 
