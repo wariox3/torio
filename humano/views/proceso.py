@@ -16,17 +16,14 @@ PERMISO_VALIDAR_CREDITOS = ('humano', 'P', 'validar_creditos')
 PERMISO_ACTUALIZAR_SALARIO_MINIMO = ('humano', 'P', 'actualizar_salario_minimo')
 
 
-class SalarioMinimoRequestSerializer(serializers.Serializer):
-    salario_minimo = serializers.DecimalField(max_digits=20, decimal_places=2, min_value=1)
-
-
 class SalarioMinimoRespuestaSerializer(serializers.Serializer):
     salario_minimo_actual = serializers.DecimalField(max_digits=20, decimal_places=6)
     auxilio_transporte_actual = serializers.DecimalField(max_digits=20, decimal_places=6)
-    contratos = serializers.IntegerField(help_text='Cuántos contratos subirían al nuevo mínimo.')
+    contratos = serializers.IntegerField(help_text='Contratos sin terminar que ganan el mínimo actual o menos.')
 
 
-class SalarioMinimoAplicarRequestSerializer(SalarioMinimoRequestSerializer):
+class SalarioMinimoAplicarRequestSerializer(serializers.Serializer):
+    salario_minimo = serializers.DecimalField(max_digits=20, decimal_places=2, min_value=1)
     auxilio_transporte = serializers.DecimalField(max_digits=20, decimal_places=2, min_value=0)
     contrato_ids = serializers.ListField(
         child=serializers.IntegerField(), required=False,
@@ -65,18 +62,16 @@ class HumProcesoViewSet(viewsets.ViewSet):
         summary='Vista previa de la actualización del salario mínimo',
         description=(
             'El salario mínimo y el auxilio de transporte configurados hoy, y cuántos '
-            'contratos subirían con el nuevo `salario_minimo`: los sin terminar que ganan '
-            'menos, sin aprendices ni practicantes. No guarda nada.'
+            'contratos sin terminar ganan ese mínimo o menos, sin aprendices ni '
+            'practicantes. No recibe nada ni guarda nada.'
         ),
-        request=SalarioMinimoRequestSerializer,
+        request=None,
         responses=SalarioMinimoRespuestaSerializer,
     )
     @action(detail=False, methods=['post'], url_path='actualizar-salario-minimo')
     def actualizar_salario_minimo(self, request):
-        serializer = SalarioMinimoRequestSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
         try:
-            datos = salario_minimo_servicio.previsualizar(**serializer.validated_data)
+            datos = salario_minimo_servicio.previsualizar()
         except salario_minimo_servicio.SalarioMinimoError as e:
             return Response({'detail': e.detail}, status=status.HTTP_400_BAD_REQUEST)
         return Response(SalarioMinimoRespuestaSerializer(datos).data, status=status.HTTP_200_OK)

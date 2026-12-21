@@ -91,8 +91,8 @@ class ActualizarSalarioMinimoTests(TenantTestCase):
         vista = _ProcesoViewSinPermisos.as_view({'post': accion})
         return vista(self.factory.post('/', datos, format='json'))
 
-    def _previa(self, **datos):
-        return self._post('actualizar_salario_minimo', **{'salario_minimo': str(NUEVO), **datos})
+    def _previa(self):
+        return self._post('actualizar_salario_minimo')
 
     def _aplicar(self, **datos):
         return self._post('actualizar_salario_minimo_aplicar', **{
@@ -132,10 +132,10 @@ class ActualizarSalarioMinimoTests(TenantTestCase):
 
     # ---- vista previa ----
 
-    def test_la_previa_responde_solo_los_valores_actuales_y_cuantos_suben(self):
+    def test_la_previa_responde_solo_los_valores_actuales_y_cuantos_ganan_el_minimo_o_menos(self):
         self._contrato()
-        self._contrato(salario=Decimal('1600000'))  # sobre el anterior, bajo el nuevo
-        self._contrato(salario=NUEVO)
+        self._contrato(salario=Decimal('1300000'))
+        self._contrato(salario=ANTERIOR + 1)
         self._contrato(estado_terminado=True)
         self._contrato(tipo=4)
         self._contrato(tipo=5)
@@ -160,7 +160,7 @@ class ActualizarSalarioMinimoTests(TenantTestCase):
 
     # ---- aplicar ----
 
-    def test_aplicar_sube_los_mismos_que_conto_la_previa(self):
+    def test_aplicar_sube_los_que_ganan_menos_que_el_nuevo(self):
         suben = [
             self._contrato(),
             self._contrato(salario=Decimal('1600000')),
@@ -173,13 +173,11 @@ class ActualizarSalarioMinimoTests(TenantTestCase):
             self._contrato(tipo=5),
         ]
         antes = [contrato.salario for contrato in quedan]
-        contados = self._previa().data['contratos']
 
         respuesta = self._aplicar()
 
         self.assertEqual(respuesta.status_code, 200, respuesta.data)
         self.assertEqual(respuesta.data, {'ejecutado': True, 'actualizados': 3})
-        self.assertEqual(contados, 3)
         self.assertEqual([self._salario(c) for c in suben], [NUEVO] * 3)
         self.assertEqual([self._salario(c) for c in quedan], antes)
         self.assertEqual(self._configurado(), (NUEVO, Decimal('249095')))
@@ -257,12 +255,10 @@ class ActualizarSalarioMinimoTests(TenantTestCase):
     # ---- validaciones ----
 
     def test_rechaza_un_minimo_menor_al_configurado(self):
-        for llamar in (self._previa, self._aplicar):
-            with self.subTest(llamar=llamar.__name__):
-                respuesta = llamar(salario_minimo='1000000')
+        respuesta = self._aplicar(salario_minimo='1000000')
 
-                self.assertEqual(respuesta.status_code, 400)
-                self.assertIn('menor al configurado', respuesta.data['detail'])
+        self.assertEqual(respuesta.status_code, 400)
+        self.assertIn('menor al configurado', respuesta.data['detail'])
 
     def test_sin_configuracion_da_400(self):
         GenConfiguracion.objects.all().delete()
@@ -272,8 +268,9 @@ class ActualizarSalarioMinimoTests(TenantTestCase):
                 self.assertEqual(llamar().status_code, 400)
 
     def test_campos_obligatorios(self):
-        self.assertEqual(self._post('actualizar_salario_minimo').status_code, 400)
-        # Aplicar exige además el auxilio; la previa no.
-        respuesta = self._post('actualizar_salario_minimo_aplicar', salario_minimo=str(NUEVO))
-        self.assertEqual(respuesta.status_code, 400)
+        for datos in ({'salario_minimo': str(NUEVO)}, {'auxilio_transporte': '249095'}):
+            with self.subTest(datos=datos):
+                self.assertEqual(
+                    self._post('actualizar_salario_minimo_aplicar', **datos).status_code, 400,
+                )
         self.assertEqual(self._configurado(), (ANTERIOR, Decimal('200000')))

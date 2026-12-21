@@ -36,35 +36,47 @@ def _candidatos(salario_minimo):
     ).order_by('id')
 
 
-def _sugeridos(salario_minimo):
+def _sin_aprendices(contratos):
     """Sin aprendices ni practicantes: su pago puede tener otra regla."""
-    return _candidatos(salario_minimo).exclude(contrato_tipo_id__in=CONTRATO_TIPOS_BASE_MINIMO)
+    return contratos.exclude(contrato_tipo_id__in=CONTRATO_TIPOS_BASE_MINIMO)
+
+
+def _exigir_configuracion(configuracion):
+    if configuracion is None:
+        raise SalarioMinimoError('Falta la configuración general de la empresa.')
 
 
 def _validar(configuracion, salario_minimo):
-    if configuracion is None:
-        raise SalarioMinimoError('Falta la configuración general de la empresa.')
+    _exigir_configuracion(configuracion)
     if salario_minimo < configuracion.hum_salario_minimo:
         raise SalarioMinimoError(
             f'El salario mínimo no puede ser menor al configurado ({configuracion.hum_salario_minimo:,.0f}).'
         )
 
 
-def previsualizar(salario_minimo):
-    """Los valores actuales y cuántos contratos subiría `aplicar`, sin guardar nada."""
+def previsualizar():
+    """
+    Los valores configurados y cuántos contratos sin terminar ganan el mínimo actual
+    o menos. No es exactamente lo que sube `aplicar`, que además alcanza a los que
+    ganan entre el mínimo actual y el nuevo.
+    """
     configuracion = GenConfiguracion.objects.filter(pk=1).first()
-    _validar(configuracion, salario_minimo)
+    _exigir_configuracion(configuracion)
+    contratos = HumContrato.objects.filter(
+        estado_terminado=False, salario__lte=configuracion.hum_salario_minimo,
+    )
     return {
         'salario_minimo_actual': configuracion.hum_salario_minimo,
         'auxilio_transporte_actual': configuracion.hum_auxilio_transporte,
-        'contratos': _sugeridos(salario_minimo).count(),
+        'contratos': _sin_aprendices(contratos).count(),
     }
 
 
 def aplicar(salario_minimo, auxilio_transporte, contrato_ids=None):
     """
     Actualiza la configuración y sube los contratos de `contrato_ids`, o los
-    que no son de aprendices ni practicantes si no viene. Todo o nada. Devuelve cuántos contratos actualizó.
+    que no son de aprendices ni practicantes si no viene. Todo o nada. Devuelve
+    cuántos contratos actualizó.
 
     Cada contrato deja su registro en `gen_log` con el salario anterior y el nuevo:
     no queda en ninguna otra parte.
@@ -74,7 +86,7 @@ def aplicar(salario_minimo, auxilio_transporte, contrato_ids=None):
         _validar(configuracion, salario_minimo)
 
         if contrato_ids is None:
-            contratos = list(_sugeridos(salario_minimo).select_for_update())
+            contratos = list(_sin_aprendices(_candidatos(salario_minimo)).select_for_update())
         else:
             pedidos = set(contrato_ids)
             contratos = list(_candidatos(salario_minimo).filter(pk__in=pedidos).select_for_update())
