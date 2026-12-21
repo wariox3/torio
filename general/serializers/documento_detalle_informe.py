@@ -132,8 +132,8 @@ class GenDocumentoDetalleInformeExportarSerializer(serializers.Serializer):
         return valor
 
 
-class GenDocumentoDetallePedidoInformeSerializer(GenDocumentoDetalleInformeSerializer):
-    """El informe `pedido_cliente_pendiente`: suma las unidades afectadas y pendientes."""
+class GenDocumentoDetallePendienteInformeSerializer(GenDocumentoDetalleInformeSerializer):
+    """El informe `pendiente_facturar`: suma las unidades afectadas y pendientes."""
 
     campos_filtrables = GenDocumentoDetalleInformeSerializer.campos_filtrables | {
         'cantidad', 'cantidad_afectada', 'cantidad_pendiente',
@@ -145,15 +145,16 @@ class GenDocumentoDetallePedidoInformeSerializer(GenDocumentoDetalleInformeSeria
         ]
 
 
-class GenDocumentoDetallePedidoInformeExportarSerializer(GenDocumentoDetalleInformeExportarSerializer):
-    """Excel de `pedido_cliente_pendiente`: sin las columnas de servicio (puesto, horas)."""
+class GenDocumentoDetallePendienteInformeExportarSerializer(GenDocumentoDetalleInformeExportarSerializer):
+    """Excel de `pendiente_facturar`: sin las columnas de servicio (puesto, horas)."""
 
-    nombre_archivo = 'pedido_cliente_pendiente'
+    nombre_archivo = 'pendiente_facturar'
 
     campos_excel = (
         ('id', 'ID'),
         ('documento.numero', 'Documento'),
         ('documento.fecha', 'Fecha'),
+        ('documento.documento_tipo.nombre', 'Tipo documento'),
         ('documento.contacto.numero_identificacion', 'Identificación'),
         ('documento.contacto.nombre_corto', 'Contacto'),
         ('item.nombre', 'Item'),

@@ -448,7 +448,7 @@ class PermisoDeTarjetaTests(PermisosBase):
 # con permiso responde 400 por los `ids`. Igual el salario mínimo, por sus campos.
 RUTAS_MODULO = (
     ('/venta/informe/venta-item/', {}, ('venta', 'venta_item', True, 'I')),
-    ('/venta/informe/pedido-cliente-pendiente/', {}, ('venta', 'pedido_cliente_pendiente', True, 'I')),
+    ('/venta/informe/pendiente-facturar/', {}, ('venta', 'pendiente_facturar', True, 'I')),
     ('/venta/utilidad/emitir-electronico/', {}, ('venta', 'emitir_electronico', True, 'U')),
     ('/venta/utilidad/emitir-electronico/emitir/', {}, ('venta', 'emitir_electronico', True, 'U')),
     ('/venta/proceso/regenerar-afectado/', {}, ('venta', 'regenerar_afectado', True, 'P')),

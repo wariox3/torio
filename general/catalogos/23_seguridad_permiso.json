@@ -39,7 +39,7 @@
     {"id": 51005, "aplicacion_id": 5,   "tipo": "I", "codigo": "historial_movimiento",   "nombre": "Historial de movimientos",   "orden": 5},
     {"id": 53001, "aplicacion_id": 5,   "tipo": "U", "codigo": "corregir_fecha_lote",    "nombre": "Corregir fechas de lote",    "orden": 1},
     {"id": 61001, "aplicacion_id": 1,   "tipo": "I", "codigo": "venta_item",             "nombre": "Ventas por ítem",            "orden": 1},
-    {"id": 61002, "aplicacion_id": 1,   "tipo": "I", "codigo": "pedido_cliente_pendiente", "nombre": "Pedido cliente pendiente",   "orden": 2},
+    {"id": 61002, "aplicacion_id": 1,   "tipo": "I", "codigo": "pendiente_facturar",     "nombre": "Pendiente por facturar",     "orden": 2},
     {"id": 62001, "aplicacion_id": 1,   "tipo": "T", "codigo": "resumen",                "nombre": "Resumen venta",              "orden": 1},
     {"id": 63001, "aplicacion_id": 1,   "tipo": "U", "codigo": "emitir_electronico",     "nombre": "Emitir electrónico",         "orden": 1},
     {"id": 64001, "aplicacion_id": 1,   "tipo": "P", "codigo": "regenerar_afectado",     "nombre": "Regenerar afectado",         "orden": 1},
