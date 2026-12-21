@@ -58,16 +58,6 @@ def _validar_modificable(documento):
         raise ValidationError('El documento no es modificable.')
 
 
-def _validar_cuenta_banco(cuenta_banco):
-    """Contabilizar lleva el pago a la cuenta contable de su cuenta bancaria."""
-    if cuenta_banco.cuenta_id is None:
-        raise ValidationError({
-            'cuenta_banco': (
-                f'La cuenta bancaria «{cuenta_banco.nombre}» no tiene cuenta contable.'
-            ),
-        })
-
-
 def _actualizar_pago(documento):
     """Deja `documento.pago` en la suma de sus pagos no anulados. Devuelve los campos tocados."""
     documento.pago = (
@@ -84,7 +74,8 @@ def registrar(documento_id, cuenta_banco, pago):
     Registra un pago sobre un documento modificable.
 
     No se compara contra el total: mientras el documento es modificable el total
-    se mueve con cada detalle. Eso lo valida `aprobar`.
+    se mueve con cada detalle. Eso lo valida `aprobar`. Que la cuenta bancaria
+    tenga cuenta contable lo exige `contabilizar`: sin ella el pago se registra igual.
     """
     with transaction.atomic():
         documento = _documento_bloqueado(documento_id)
@@ -93,7 +84,6 @@ def registrar(documento_id, cuenta_banco, pago):
         # tipo el pago bajaría el saldo en cartera sin un movimiento que lo respalde.
         if not documento.documento_tipo.cobrar:
             raise ValidationError('El tipo de documento no recibe pagos.')
-        _validar_cuenta_banco(cuenta_banco)
 
         nuevo = GenDocumentoPago.objects.create(
             documento=documento, cuenta_banco=cuenta_banco, pago=redondear_moneda(pago),
@@ -108,7 +98,6 @@ def actualizar(pago_id, datos):
         documento, pago = _pago_con_documento_bloqueado(pago_id)
         _validar_modificable(documento)
         if 'cuenta_banco' in datos:
-            _validar_cuenta_banco(datos['cuenta_banco'])
             pago.cuenta_banco = datos['cuenta_banco']
         if 'pago' in datos:
             pago.pago = redondear_moneda(datos['pago'])

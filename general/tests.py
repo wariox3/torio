@@ -5686,15 +5686,16 @@ class DocumentoPagoTests(TenantTestCase):
         self.assertIn('no recibe pagos', str(caso.exception))
         self.assertFalse(GenDocumentoPago.objects.exists())
 
-    def test_una_cuenta_bancaria_sin_cuenta_contable_se_rechaza(self):
+    def test_una_cuenta_bancaria_sin_cuenta_contable_recibe_el_pago(self):
+        """La cuenta contable la exige `contabilizar`, no el registro del pago."""
         self.cuenta_banco.cuenta = None
         self.cuenta_banco.save(update_fields=['cuenta'])
 
-        with self.assertRaises(ValidationError) as caso:
-            self._registrar('100')
+        pago = self._registrar('100')
+        documento_pago_servicio.actualizar(pago.pk, {'cuenta_banco': self.cuenta_banco})
 
-        self.assertIn('cuenta_banco', caso.exception.detail)
-        self.assertEqual(self._refrescado().pago, Decimal('0'))
+        self.factura.refresh_from_db()
+        self.assertEqual(self.factura.pago, Decimal('100'))
 
     def test_un_documento_aprobado_no_recibe_pagos_nuevos(self):
         documento_servicio.aprobar(self.factura.pk)

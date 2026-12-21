@@ -56,8 +56,8 @@ class GenDocumentoPagoViewSet(
             'Registra un pago contra una cuenta bancaria y recalcula el `pago` del '
             'documento, que es la suma de sus pagos no anulados.\n\n'
             'El documento tiene que ser modificable y su tipo tiene que cobrar. La '
-            'cuenta bancaria necesita cuenta contable, porque contabilizar lleva ahí '
-            'el pago. Que la suma no supere el total se valida al aprobar.'
+            'cuenta bancaria puede no tener cuenta contable: se exige al contabilizar. '
+            'Que la suma no supere el total se valida al aprobar.'
         ),
     )
     def create(self, request, *args, **kwargs):
