@@ -111,6 +111,14 @@ class HumContratoImportarSerializer(serializers.Serializer):
             for destino, (campo, modelo, _) in self._FKS.items()
         }
 
+        # Contratos que ya tiene cada empleado: los de la base y los de filas
+        # anteriores del mismo archivo (que entran sin terminar).
+        existentes = {}
+        for contacto_id, desde, hasta, terminado in HumContrato.objects.filter(
+            contacto_id__in=mapas['contacto'],
+        ).values_list('contacto_id', 'fecha_desde', 'fecha_hasta', 'estado_terminado'):
+            existentes.setdefault(contacto_id, []).append((desde, hasta, terminado, None))
+
         # 2) Construir instancias en memoria, recolectar errores
         errores = []
         nuevos = []
@@ -121,7 +129,7 @@ class HumContratoImportarSerializer(serializers.Serializer):
                     destino: self._fk_opcional(datos.get(campo), mapas[destino], etiqueta)
                     for destino, (campo, _, etiqueta) in self._FKS.items()
                 }
-                nuevos.append(HumContrato(
+                contrato = HumContrato(
                     fecha_desde=self._fecha(datos.get('fecha_desde'), 'Fecha desde'),
                     fecha_hasta=self._fecha(datos.get('fecha_hasta'), 'Fecha hasta'),
                     salario=self._decimal(datos.get('salario'), 'Salario'),
@@ -130,7 +138,12 @@ class HumContratoImportarSerializer(serializers.Serializer):
                     habilitado_turno=self._si_no(datos.get('habilitado_turno')),
                     comentario=self._texto_o_none(datos.get('comentario')),
                     **valores,
-                ))
+                )
+                self._validar_cruces(contrato, existentes.get(contrato.contacto_id, ()))
+                existentes.setdefault(contrato.contacto_id, []).append(
+                    (contrato.fecha_desde, contrato.fecha_hasta, False, idx),
+                )
+                nuevos.append(contrato)
             except Exception as e:  # noqa: BLE001 — el error de la fila se reporta al usuario
                 errores.append({'fila': idx, 'mensaje': str(e)})
                 if len(errores) >= self.LIMITE_ERRORES:
@@ -148,6 +161,19 @@ class HumContratoImportarSerializer(serializers.Serializer):
         return len(nuevos), []
 
     # ---- helpers ----
+
+    @staticmethod
+    def _validar_cruces(contrato, existentes):
+        """Las mismas reglas de `HumContratoSerializer.validate`, sin consultar por fila."""
+        if contrato.fecha_hasta < contrato.fecha_desde:
+            raise ValueError('La fecha hasta no puede ser anterior a la fecha desde')
+        for _, _, terminado, fila in existentes:
+            if not terminado:
+                en = f' en la fila {fila}' if fila else ''
+                raise ValueError(f'El contacto ya tiene un contrato sin terminar{en}')
+        for desde, hasta, _, _ in existentes:
+            if desde <= contrato.fecha_hasta and hasta >= contrato.fecha_desde:
+                raise ValueError(f'Las fechas se cruzan con otro contrato del contacto ({desde} a {hasta})')
 
     def _mapa_fk(self, filas_validas, campo, modelo):
         """Pre-carga en un mapa {id: instancia} los registros referenciados por `campo`."""

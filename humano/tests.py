@@ -183,6 +183,54 @@ class ValidacionContratoTests(TenantTestCase):
         contrato.refresh_from_db()
         self.assertEqual(contrato.salario, 100)
 
+    def _importar(self, *filas):
+        """Cada fila es (contacto, desde, hasta); devuelve (creados, errores)."""
+        from humano.serializers import HumContratoImportarSerializer
+
+        return HumContratoImportarSerializer().procesar_lote([
+            (idx, {
+                'contacto.id': contacto.id, 'contrato_tipo.id': self.contrato_tipo.id,
+                'grupo.id': self.grupo.id, 'fecha_desde': desde, 'fecha_hasta': hasta,
+            })
+            for idx, (contacto, desde, hasta) in enumerate(filas, start=2)
+        ])
+
+    def _assert_importar_rechaza(self, fila, texto, *filas):
+        antes = HumContrato.objects.count()
+        creados, errores = self._importar(*filas)
+        self.assertEqual(creados, 0)
+        self.assertEqual([e['fila'] for e in errores], [fila])
+        self.assertIn(texto, errores[0]['mensaje'])
+        self.assertEqual(HumContrato.objects.count(), antes)
+
+    def test_importar_despues_de_uno_terminado_y_de_otro_contacto(self):
+        self._crear_contrato()
+
+        resultado = self._importar(
+            (self.contacto, '2026-07-01', '2026-12-31'), (self.contacto2, '2026-07-01', '2026-12-31'),
+        )
+
+        self.assertEqual(resultado, (2, []))
+
+    def test_importar_rechaza_contacto_con_contrato_sin_terminar(self):
+        # Sin cruce de fechas: basta con que esté activo.
+        self._crear_contrato(estado_terminado=False)
+
+        self._assert_importar_rechaza(2, 'sin terminar', (self.contacto, '2026-07-01', '2026-12-31'))
+
+    def test_importar_rechaza_fechas_cruzadas_con_uno_terminado(self):
+        self._crear_contrato(fecha_hasta=date(2026, 7, 1))
+
+        self._assert_importar_rechaza(2, 'se cruzan', (self.contacto, '2026-07-01', '2026-12-31'))
+
+    def test_importar_rechaza_dos_contratos_del_contacto_en_el_archivo(self):
+        self._assert_importar_rechaza(
+            3, 'en la fila 2',
+            (self.contacto, '2026-01-01', '2026-06-30'), (self.contacto, '2026-07-01', '2026-12-31'),
+        )
+
+    def test_importar_rechaza_fecha_hasta_anterior_a_desde(self):
+        self._assert_importar_rechaza(2, 'anterior', (self.contacto, '2026-12-31', '2026-07-01'))
 
     def test_resumen_cuenta_activos_y_terminados(self):
         self._crear_contrato()
