@@ -244,8 +244,11 @@ class GenDocumentoDetalle(models.Model):
         self.subtotal = redondear_moneda(cantidad * precio)
         self.descuento = redondear_moneda(self.subtotal * porcentaje / cien)
         self.total_bruto = self.subtotal - self.descuento
-        self.base_impuesto = self.total_bruto
 
+        # La base es la de los impuestos que se cobran: sin ninguno es cero, y las
+        # retenciones no cuentan. Con varios (IVA e INC) es la mayor y no la suma,
+        # porque gravan el mismo valor.
+        base_impuesto = Decimal('0')
         impuesto = Decimal('0')
         impuesto_retencion = Decimal('0')
         if self.pk:
@@ -259,7 +262,9 @@ class GenDocumentoDetalle(models.Model):
                     impuesto_retencion += total
                 else:
                     impuesto += total
+                    base_impuesto = max(base_impuesto, base)
 
+        self.base_impuesto = base_impuesto
         self.impuesto = impuesto
         self.impuesto_retencion = impuesto_retencion
         self.total = self.total_bruto + self.impuesto - self.impuesto_retencion

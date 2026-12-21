@@ -7362,6 +7362,34 @@ class CalcularRedondeoTests(TenantTestCase):
         self.assertEqual(self.documento.impuesto, Decimal('6783.09'))
         self.assertEqual(self.documento.total, Decimal('42483.63'))
 
+    def test_la_base_del_documento_no_incluye_lineas_sin_impuesto(self):
+        gravada = self._detalle(self.iva, cantidad=Decimal('1'), precio=Decimal('150000'))
+        exenta = self._detalle(cantidad=Decimal('1'), precio=Decimal('340000'))
+
+        self.documento.recalcular_totales()
+
+        self.assertEqual(gravada.base_impuesto, Decimal('150000'))
+        self.assertEqual(exenta.base_impuesto, Decimal('0'))
+        self.assertEqual(self.documento.base_impuesto, Decimal('150000'))
+        self.assertEqual(self.documento.subtotal, Decimal('490000'))
+        self.assertEqual(self.documento.total, Decimal('518500'))
+
+    def test_la_base_es_la_mayor_de_los_impuestos_y_no_cuenta_retenciones(self):
+        """AIU grava el 10% del valor; la retención, sobre el total, no es base de impuesto."""
+        retencion = GenImpuesto.objects.create(
+            nombre='RTF', nombre_extendido='RTF 4%', porcentaje=Decimal('4'), operacion=-1,
+        )
+        detalle = self._detalle(retencion, cantidad=Decimal('1'), precio=Decimal('1000'))
+        self.assertEqual(detalle.base_impuesto, Decimal('0'))
+
+        for porcentaje_base, esperada in ((Decimal('10'), Decimal('100')), (Decimal('100'), Decimal('1000'))):
+            GenDocumentoImpuesto.objects.create(
+                documento_detalle=detalle, impuesto=self.iva,
+                porcentaje=self.iva.porcentaje, porcentaje_base=porcentaje_base,
+            )
+            detalle.calcular()
+            self.assertEqual(detalle.base_impuesto, esperada)
+
     def test_la_linea_contable_redondea_el_precio_digitado(self):
         detalle = self._detalle(tipo_registro='C', precio=Decimal('100.555'))
 
