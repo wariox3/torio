@@ -9,6 +9,6 @@
     { "id": 6, "nombre": "Número de identificación tributaria",   "pais_id":  46, "codigo": "31", "orden": 1, "abreviatura": "NIT", "aporte": "",   "tipo_persona_id": 1 },
     { "id": 7, "nombre": "Pasaporte",                             "pais_id":  46, "codigo": "41", "orden": 7, "abreviatura": "PA",  "aporte": "PT", "tipo_persona_id": 2 },
     { "id": 8, "nombre": "Documento de identificación extranjero","pais_id":  46, "codigo": "42", "orden": 8, "abreviatura": "TDE", "aporte": "",   "tipo_persona_id": 2 },
-    { "id": 9, "nombre": "NIT de otro país",                      "pais_id":  46, "codigo": "50", "orden": 9, "abreviatura": "SI",  "aporte": "",   "tipo_persona_id": 2 }
+    { "id": 9, "nombre": "NIT de otro país",                      "pais_id":  46, "codigo": "50", "orden": 9, "abreviatura": "SI",  "aporte": "",   "tipo_persona_id": 1 }
   ]
 }
