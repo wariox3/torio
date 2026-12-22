@@ -10096,6 +10096,15 @@
       "longitud": "-69.521404835",
       "estado_id": 33,
       "codigo": "99773"
+    },
+    {
+      "id": 1123,
+      "nombre": "Caracas",
+      "codigo_postal": "1010",
+      "latitud": "10.480594",
+      "longitud": "-66.903606",
+      "estado_id": 34,
+      "codigo": null
     }
   ]
 }

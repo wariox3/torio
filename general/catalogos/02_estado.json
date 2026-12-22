@@ -33,6 +33,7 @@
     { "id": 30, "nombre": "Guainía",                  "pais_id":  46, "codigo": "94" },
     { "id": 31, "nombre": "Guaviare",                 "pais_id":  46, "codigo": "95" },
     { "id": 32, "nombre": "Vaupés",                   "pais_id":  46, "codigo": "97" },
-    { "id": 33, "nombre": "Vichada",                  "pais_id":  46, "codigo": "99" }
+    { "id": 33, "nombre": "Vichada",                  "pais_id":  46, "codigo": "99" },
+    { "id": 34, "nombre": "Distrito Capital",         "pais_id": 243, "codigo": null }
   ]
 }
