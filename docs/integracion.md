@@ -20,6 +20,9 @@ python manage.py crear_llave_api talio
 - Vence a los 365 días (`--dias` lo cambia).
 - **Rotar:** crear otra, cambiarla en la herramienta y desactivar la anterior.
 - **Revocar:** desmarcar `activa` en el admin. Rige desde la siguiente petición.
+- **Da acceso a datos personales**: los del contacto de facturación de cada movimiento, y
+  los correos de pagadores, usuarios y dueños. Hay que tratarla como tal, y también lo que
+  la herramienta exporte con ella.
 - No se restringe por IP (decisión del 2026-12-23): quien tenga la llave puede usarla
   desde cualquier lado hasta que se desactive o venza.
 
@@ -43,6 +46,9 @@ Fechas `AAAA-MM-DD`, inclusive y en hora de Bogotá. `fecha_desde`/`fecha_hasta`
 `fecha`: en un evento es cuándo llegó a torio; en un movimiento, cuándo se pagó.
 
 - Un evento `APPROVED` con `movimiento_id` nulo es un pago que **no se aplicó**.
+- Un movimiento incluye los datos de su **contacto de facturación**, en campos planos
+  `contacto_*`: identificación, nombre, dirección, ciudad, departamento, país, celular,
+  correo y usuario. talio los exporta a Excel con esos nombres: no renombrarlos.
 - El JSON crudo de Wompi (`datos`) no se expone: trae datos personales del pagador.
 - En suscripciones, `actual` marca la que rige el contenedor.
 

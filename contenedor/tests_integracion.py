@@ -9,11 +9,23 @@ from io import StringIO
 
 from django.core.cache import cache
 from django.core.management import call_command
+from django.db import connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from contenedor.models import CtnCliente, CtnEventoPago, CtnSuscripcion
+from contenedor.models import (
+    CtnCiudad,
+    CtnCliente,
+    CtnContacto,
+    CtnEstado,
+    CtnEventoPago,
+    CtnIdentificacion,
+    CtnMovimiento,
+    CtnPais,
+    CtnSuscripcion,
+)
 from seguridad.models import SegLlaveApi, SegUsuario
 
 RUTAS = {
@@ -47,6 +59,25 @@ class IntegracionTests(TestCase):
         )
         CtnCliente.objects.filter(pk=cliente.pk).update(suscripcion=suscripcion)
         return cliente
+
+    def _movimiento(self, n):
+        """Un movimiento con contacto, ciudad, departamento, país e identificación propios."""
+        pk = 990000 + n
+        pais = CtnPais.objects.create(id=pk, nombre=f'País {n}')
+        estado = CtnEstado.objects.create(id=pk, nombre=f'Departamento {n}', pais=pais)
+        contacto = CtnContacto.objects.create(
+            numero_identificacion=f'90012345{n}', digito_verificacion='7', nombre_corto=f'Empresa {n}',
+            direccion='Calle 1 # 2-3', celular='3001234567', correo=f'factura{n}@prueba.com',
+            identificacion=CtnIdentificacion.objects.create(id=pk, nombre='NIT', codigo='31'),
+            ciudad=CtnCiudad.objects.create(
+                id=pk, nombre=f'Ciudad {n}', codigo_postal='050001', estado=estado,
+            ),
+            usuario=SegUsuario.objects.create(email=f'contacto{n}@prueba.com', is_active=True),
+        )
+        return CtnMovimiento.objects.create(
+            evento_pago=CtnEventoPago.objects.create(transaccion=f'mov{n}', estado='APPROVED'),
+            contacto=contacto, tipo='factura', concepto='Plan', valor=1000,
+        )
 
     # ---- la llave ----
 
@@ -128,3 +159,49 @@ class IntegracionTests(TestCase):
     def test_filtro_invalido_responde_400_y_vacio_no_filtra(self):
         self.assertEqual(self._get(RUTAS['evento-pago'] + '?fecha_desde=ayer').status_code, 400)
         self.assertEqual(self._get(RUTAS['evento-pago'] + '?fecha_desde=').status_code, 200)
+
+    def test_el_movimiento_trae_el_contacto_de_facturacion(self):
+        movimiento = self._movimiento(1)
+        contacto = movimiento.contacto
+        esperado = {
+            'contacto_id': contacto.pk,
+            'contacto_identificacion_id': 990001,
+            'contacto_identificacion_nombre': 'NIT',
+            'contacto_identificacion_codigo': '31',
+            'contacto_numero_identificacion': '900123451',
+            'contacto_digito_verificacion': '7',
+            'contacto_nombre_corto': 'Empresa 1',
+            'contacto_direccion': 'Calle 1 # 2-3',
+            'contacto_ciudad_id': 990001,
+            'contacto_ciudad_nombre': 'Ciudad 1',
+            'contacto_ciudad_codigo_postal': '050001',
+            'contacto_departamento_nombre': 'Departamento 1',
+            'contacto_pais_nombre': 'País 1',
+            'contacto_celular': '3001234567',
+            'contacto_correo': 'factura1@prueba.com',
+            'contacto_usuario_id': contacto.usuario_id,
+        }
+
+        lista = self._get(RUTAS['movimiento']).json()['results']
+        detalle = self._get(f"{RUTAS['movimiento']}{movimiento.pk}/").json()
+
+        for origen, datos in (('lista', lista[0]), ('detalle', detalle)):
+            with self.subTest(origen=origen):
+                self.assertEqual({campo: datos.get(campo) for campo in esperado}, esperado)
+
+    def test_las_consultas_no_crecen_con_los_movimientos(self):
+        def consultas():
+            with CaptureQueriesContext(connection) as captura:
+                respuesta = self._get(RUTAS['movimiento'])
+            return len(captura), len(respuesta.json()['results'])
+
+        self._movimiento(1)
+        # La primera petición de una llave registra su uso: ese UPDATE no se repite.
+        self._get(RUTAS['movimiento'])
+        con_uno, _ = consultas()
+        for n in range(2, 6):
+            self._movimiento(n)
+        con_cinco, filas = consultas()
+
+        self.assertEqual(filas, 5)
+        self.assertEqual(con_cinco, con_uno)

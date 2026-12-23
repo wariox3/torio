@@ -86,6 +86,7 @@ class IntegracionEventoPagoViewSet(_IntegracionViewSet):
 class IntegracionMovimientoViewSet(_IntegracionViewSet):
     queryset = CtnMovimiento.objects.select_related(
         'evento_pago', 'cliente', 'usuario',
+        'contacto__identificacion', 'contacto__ciudad__estado__pais',
     ).defer('evento_pago__datos').order_by('-fecha', '-id')
     serializer_class = IntegracionMovimientoSerializer
     filtros_class = FiltrosMovimientoSerializer

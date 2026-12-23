@@ -32,12 +32,52 @@ class IntegracionMovimientoSerializer(serializers.ModelSerializer):
     transaccion = serializers.CharField(source='evento_pago.transaccion', read_only=True, allow_null=True)
     cliente_nombre = serializers.CharField(source='cliente.nombre', read_only=True, allow_null=True)
     usuario_email = serializers.CharField(source='usuario.email', read_only=True, allow_null=True)
+    # El contacto de facturación. talio espera estos nombres exactos (exporta a Excel).
+    contacto_identificacion_id = serializers.IntegerField(
+        source='contacto.identificacion_id', read_only=True,
+    )
+    contacto_identificacion_nombre = serializers.CharField(
+        source='contacto.identificacion.nombre', read_only=True,
+    )
+    contacto_identificacion_codigo = serializers.CharField(
+        source='contacto.identificacion.codigo', read_only=True, allow_null=True,
+    )
+    contacto_numero_identificacion = serializers.CharField(
+        source='contacto.numero_identificacion', read_only=True,
+    )
+    contacto_digito_verificacion = serializers.CharField(
+        source='contacto.digito_verificacion', read_only=True, allow_null=True,
+    )
+    contacto_nombre_corto = serializers.CharField(source='contacto.nombre_corto', read_only=True)
+    contacto_direccion = serializers.CharField(source='contacto.direccion', read_only=True)
+    contacto_ciudad_id = serializers.IntegerField(source='contacto.ciudad_id', read_only=True)
+    contacto_ciudad_nombre = serializers.CharField(source='contacto.ciudad.nombre', read_only=True)
+    contacto_ciudad_codigo_postal = serializers.CharField(
+        source='contacto.ciudad.codigo_postal', read_only=True, allow_null=True,
+    )
+    contacto_departamento_nombre = serializers.CharField(
+        source='contacto.ciudad.estado.nombre', read_only=True,
+    )
+    contacto_pais_nombre = serializers.CharField(
+        source='contacto.ciudad.estado.pais.nombre', read_only=True, allow_null=True,
+    )
+    contacto_celular = serializers.CharField(source='contacto.celular', read_only=True)
+    contacto_correo = serializers.CharField(source='contacto.correo', read_only=True)
+    contacto_usuario_id = serializers.IntegerField(
+        source='contacto.usuario_id', read_only=True, allow_null=True,
+    )
 
     class Meta:
         model = CtnMovimiento
         fields = [
             'id', 'fecha', 'fecha_vence', 'tipo', 'concepto', 'valor', 'evento_pago_id', 'transaccion',
             'cliente_id', 'cliente_nombre', 'usuario_id', 'usuario_email',
+            'contacto_id', 'contacto_identificacion_id', 'contacto_identificacion_nombre',
+            'contacto_identificacion_codigo', 'contacto_numero_identificacion',
+            'contacto_digito_verificacion', 'contacto_nombre_corto', 'contacto_direccion',
+            'contacto_ciudad_id', 'contacto_ciudad_nombre', 'contacto_ciudad_codigo_postal',
+            'contacto_departamento_nombre', 'contacto_pais_nombre', 'contacto_celular',
+            'contacto_correo', 'contacto_usuario_id',
         ]
         read_only_fields = fields
 
