@@ -19,6 +19,7 @@ APPS = (
     ('humano', 'Humano'),
     ('seguridad', 'Seguridad'),
     ('contenedor', 'Contenedor'),
+    ('integracion', 'Integración'),
 )
 
 _PARAMETRO_TENANT = {

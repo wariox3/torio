@@ -215,6 +215,8 @@ REST_FRAMEWORK = {
         'transferir_contenedor': '5/hour',
         # Cada caso se crea en carbono con nuestra key: sin tope, cualquiera llena la mesa.
         'mesa_ayuda_caso': '10/hour',
+        # Por llave de API, no por IP.
+        'integracion': '300/min',
     },
     'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
 }

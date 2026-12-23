@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from seguridad.models import SegAcceso
+from seguridad.models import SegAcceso, SegLlaveApi
 
 
 @admin.register(SegAcceso)
@@ -28,4 +28,20 @@ class SegAccesoAdmin(admin.ModelAdmin):
         return False
 
     def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(SegLlaveApi)
+class SegLlaveApiAdmin(admin.ModelAdmin):
+    """
+    Las llaves de `/integracion/`. Acá solo se consultan y se desactivan: crearlas va por
+    `crear_llave_api`, que es quien muestra la credencial.
+    """
+
+    list_display = ['nombre', 'prefijo', 'activa', 'fecha_vence', 'ultimo_uso']
+    list_filter = ['activa']
+    fields = ['nombre', 'prefijo', 'activa', 'fecha_creacion', 'fecha_vence', 'ultimo_uso']
+    readonly_fields = ['nombre', 'prefijo', 'fecha_creacion', 'fecha_vence', 'ultimo_uso']
+
+    def has_add_permission(self, request):
         return False

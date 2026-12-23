@@ -11,6 +11,7 @@ from .acceso import (
     RESULTADOS,
     SegAcceso,
 )
+from .llave_api import SegLlaveApi
 from .mfa_codigo_respaldo import SegMfaCodigoRespaldo
 from .mfa_desafio import SegMfaDesafio
 from .mfa_dispositivo import SegMfaDispositivo

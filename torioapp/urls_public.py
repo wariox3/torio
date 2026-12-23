@@ -7,6 +7,8 @@ urlpatterns = [
     path('admin/', admin.site.urls),
     path('contenedor/', include('contenedor.urls')),
     path('seguridad/', include('seguridad.urls')),
+    # Herramientas externas, con llave de API (docs/integracion.md).
+    path('integracion/', include('contenedor.urls_integracion')),
 ]
 
 if settings.ENABLE_API_DOCS:
