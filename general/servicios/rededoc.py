@@ -504,24 +504,40 @@ class Rededoc:
             timeout=self.TIMEOUT_CARGAR,
         )
 
-    # La DIAN tarda entre 0,8 y 2,6 s por XML, uno tras otro. Va por debajo de los
-    # 60 s de gunicorn y nginx: si se corta, rededoc sigue y lo que alcance a
-    # registrar sale en `repetidos` al reintentar.
-    TIMEOUT_CARGAR_CUFE = 55
+    # Rededoc le pide el XML a la DIAN en la misma llamada, y la espera hasta 20 s.
+    TIMEOUT_CARGAR_CUFE = 30
 
-    def cargar_cufes_recibidos(self, emisor_id, cufes: list):
+    def cargar_cufe_recibido(self, emisor_id, cufe: str):
         """
-        Registra en la recepción de un emisor documentos solo con su CUFE: rededoc
-        le pide el XML a la DIAN. `POST /api/recepcion/documento/cargar-cufe/` con
-        `{emisor, cufes}`, hasta 20. Responde `{creados, repetidos, rechazados,
-        pendientes, detalle}`, con 201 si creó alguno y 200 si no; 400 si el emisor
-        no tiene certificado vigente, 429 si se pasa del límite (3 por minuto y 60
-        por hora, por llave) y 502 si la DIAN no respondió.
+        Registra en la recepción de un emisor un documento solo con su CUFE, en el
+        momento: rededoc le pide el XML a la DIAN.
+        `POST /api/recepcion/documento/cargar-cufe/` con `{emisor, cufe}`. Responde el
+        documento, con 201 si lo creó y 200 si ya estaba; 400 con el motivo si no se
+        puede registrar, 429 si se pasa del límite (30 por minuto y 600 por hora,
+        por llave) y 502 si la DIAN no respondió.
         """
         return self._peticion(
             'POST', '/api/recepcion/documento/cargar-cufe/',
-            datos={'emisor': emisor_id, 'cufes': cufes},
+            datos={'emisor': emisor_id, 'cufe': cufe},
             timeout=self.TIMEOUT_CARGAR_CUFE,
+        )
+
+    # Encola un mensaje por CUFE: no espera a la DIAN, pero son hasta 200.
+    TIMEOUT_CARGAR_CUFES = 30
+
+    def cargar_cufes_recibidos(self, emisor_id, cufes: list):
+        """
+        Encola en rededoc el registro de hasta 200 documentos por su CUFE.
+        `POST /api/recepcion/documento/cargar-cufes/` con `{emisor, cufes}`. Responde
+        202 con `{encolados, repetidos}`, dos cantidades. Lo que después no se pueda
+        registrar se descarta allá sin avisar. 400 si el emisor no tiene certificado
+        vigente, 429 si se pasa del límite (5 por hora, por llave) y 502 si la cola
+        no está disponible.
+        """
+        return self._peticion(
+            'POST', '/api/recepcion/documento/cargar-cufes/',
+            datos={'emisor': emisor_id, 'cufes': cufes},
+            timeout=self.TIMEOUT_CARGAR_CUFES,
         )
 
     # --- Interno -----------------------------------------------------------

@@ -2374,25 +2374,44 @@ def recepcion_documento_cargar(archivo, cliente: Rededoc = None) -> tuple:
     return respuesta['datos'], respuesta['status']
 
 
-# Rededoc acepta 20, pero puede tardar 80 s y acá la petición se corta a los 60.
-RECEPCION_CUFES_MAXIMO = 10
+RECEPCION_CUFES_MAXIMO = 200  # por petición, el mismo límite de rededoc
 
 
-def recepcion_documento_cargar_cufe(cufes: list, cliente: Rededoc = None) -> tuple:
+def recepcion_documento_cargar_cufe(cufe: str, cliente: Rededoc = None) -> tuple:
     """
-    Registra en la recepción del emisor de `gen_rededoc_emisor` los documentos de
-    `cufes` (rededoc le pide el XML a la DIAN), y devuelve `(datos, status)` de
-    rededoc: 201 si creó alguno, 200 si no. El cuerpo, `{creados, repetidos,
-    rechazados, pendientes, detalle}`, pasa tal cual.
+    Registra en la recepción del emisor de `gen_rededoc_emisor` el documento de
+    `cufe`, en el momento (rededoc le pide el XML a la DIAN), y devuelve
+    `(documento, status)` de rededoc: 201 si lo creó, 200 si ya estaba. Si no se
+    puede registrar, el motivo sube en el error.
+    """
+    emisor_id = _emisor_id()
+    cliente = cliente or Rededoc()
+    respuesta = cliente.cargar_cufe_recibido(emisor_id, cufe)
+    if respuesta['error']:
+        raise _error_carga_cufe(respuesta)
+    return respuesta['datos'], respuesta['status']
 
-    El 429 de rededoc sube como 429 y no como 400: su límite es por llave, que
-    comparten todos los contenedores, y solo hay que esperar.
+
+def recepcion_documento_cargar_cufes(cufes: list, cliente: Rededoc = None) -> tuple:
+    """
+    Encola en rededoc el registro de los documentos de `cufes` en la recepción del
+    emisor de `gen_rededoc_emisor`, y devuelve `(datos, status)` de rededoc: 202 con
+    `{encolados, repetidos}`, dos cantidades. Los registrados van apareciendo en la
+    bandeja; los que no se pueden registrar se descartan allá sin avisar.
     """
     emisor_id = _emisor_id()
     cliente = cliente or Rededoc()
     respuesta = cliente.cargar_cufes_recibidos(emisor_id, cufes)
     if respuesta['error']:
-        if respuesta['status'] == 429:
-            raise ErrorFacturaElectronica(respuesta['datos'], status=429)
-        raise _error_rededoc(respuesta)
+        raise _error_carga_cufe(respuesta)
     return respuesta['datos'], respuesta['status']
+
+
+def _error_carga_cufe(respuesta):
+    """
+    `_error_rededoc`, salvo el 429, que sube como 429 y no como 400: el límite es
+    por llave, que comparten todos los contenedores, y solo hay que esperar.
+    """
+    if respuesta['status'] == 429:
+        return ErrorFacturaElectronica(respuesta['datos'], status=429)
+    return _error_rededoc(respuesta)

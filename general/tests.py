@@ -1518,19 +1518,28 @@ class RededocTests(SimpleTestCase):
         self.assertEqual(peticion.call_args.kwargs['timeout'], rededoc_servicio.Rededoc.TIMEOUT_CARGAR)
         self.assertEqual(resultado['status'], 201)
 
-    def test_cargar_cufes_recibidos_va_en_json_con_timeout_largo(self):
-        with mock.patch.object(
-            rededoc_servicio.httpx, 'request', return_value=self._respuesta(201, {'creados': []}),
-        ) as peticion:
-            resultado = rededoc_servicio.Rededoc(url='https://api.rededoc.uk', key='k').cargar_cufes_recibidos(
-                77, ['a' * 96],
-            )
+    def test_cargar_por_cufe_va_en_json_a_su_endpoint(self):
+        casos = (
+            ('cargar_cufe_recibido', 'a' * 96, 'cargar-cufe', 'cufe', 'TIMEOUT_CARGAR_CUFE'),
+            ('cargar_cufes_recibidos', ['a' * 96], 'cargar-cufes', 'cufes', 'TIMEOUT_CARGAR_CUFES'),
+        )
+        for metodo_cliente, valor, ruta, campo, timeout in casos:
+            with self.subTest(ruta=ruta):
+                with mock.patch.object(
+                    rededoc_servicio.httpx, 'request', return_value=self._respuesta(201, {}),
+                ) as peticion:
+                    cliente = rededoc_servicio.Rededoc(url='https://api.rededoc.uk', key='k')
+                    resultado = getattr(cliente, metodo_cliente)(77, valor)
 
-        metodo, url = peticion.call_args.args
-        self.assertEqual((metodo, url), ('POST', 'https://api.rededoc.uk/api/recepcion/documento/cargar-cufe/'))
-        self.assertEqual(peticion.call_args.kwargs['json'], {'emisor': 77, 'cufes': ['a' * 96]})
-        self.assertEqual(peticion.call_args.kwargs['timeout'], rededoc_servicio.Rededoc.TIMEOUT_CARGAR_CUFE)
-        self.assertEqual(resultado['status'], 201)
+                metodo, url = peticion.call_args.args
+                self.assertEqual(
+                    (metodo, url), ('POST', f'https://api.rededoc.uk/api/recepcion/documento/{ruta}/'),
+                )
+                self.assertEqual(peticion.call_args.kwargs['json'], {'emisor': 77, campo: valor})
+                self.assertEqual(
+                    peticion.call_args.kwargs['timeout'], getattr(rededoc_servicio.Rededoc, timeout),
+                )
+                self.assertEqual(resultado['status'], 201)
 
     def test_consultar_correos_recibidos_pasa_los_parametros(self):
         parametros = {'emisor': 77, 'origen': 'carga'}
@@ -3348,51 +3357,58 @@ class FacturaElectronicaRecepcionCargarTests(TenantTestCase):
 
 
 class FacturaElectronicaRecepcionCargarCufeTests(TenantTestCase):
-    """La carga por CUFE. No sale a la red: se reemplaza el cliente."""
+    """La carga por CUFE, de uno y de varios. No sale a la red: se reemplaza el cliente."""
 
-    CUFES = ['a' * 96]
+    # (función del servicio, método del cliente, lo que recibe, statuses buenos)
+    CASOS = (
+        ('recepcion_documento_cargar_cufe', 'cargar_cufe_recibido', 'a' * 96, (201, 200)),
+        ('recepcion_documento_cargar_cufes', 'cargar_cufes_recibidos', ['a' * 96], (202,)),
+    )
 
     def setUp(self):
         GenParametro.objects.all().delete()
         GenParametro.objects.create(id=1, gen_rededoc_emisor=77)
         self.cliente = mock.Mock(spec=rededoc_servicio.Rededoc)
 
-    def _cargar(self):
-        return factura_electronica.recepcion_documento_cargar_cufe(self.CUFES, cliente=self.cliente)
+    def _cargar(self, funcion, valor):
+        return getattr(factura_electronica, funcion)(valor, cliente=self.cliente)
 
     def test_manda_el_emisor_guardado_y_devuelve_cuerpo_y_status(self):
-        for codigo in (201, 200):
-            with self.subTest(codigo=codigo):
-                self.cliente.reset_mock()
-                cuerpo = {'creados': [], 'repetidos': [], 'rechazados': [], 'pendientes': [], 'detalle': ''}
-                self.cliente.cargar_cufes_recibidos.return_value = {
-                    'error': False, 'status': codigo, 'datos': cuerpo,
-                }
+        for funcion, metodo, valor, codigos in self.CASOS:
+            for codigo in codigos:
+                with self.subTest(funcion=funcion, codigo=codigo):
+                    self.cliente.reset_mock()
+                    cuerpo = {'id': 'a'}
+                    getattr(self.cliente, metodo).return_value = {
+                        'error': False, 'status': codigo, 'datos': cuerpo,
+                    }
 
-                self.assertEqual(self._cargar(), (cuerpo, codigo))
-                self.cliente.cargar_cufes_recibidos.assert_called_once_with(77, self.CUFES)
+                    self.assertEqual(self._cargar(funcion, valor), (cuerpo, codigo))
+                    getattr(self.cliente, metodo).assert_called_once_with(77, valor)
 
     def test_sin_emisor_es_404_y_no_llama_a_rededoc(self):
         GenParametro.objects.filter(id=1).update(gen_rededoc_emisor=None)
+        for funcion, metodo, valor, _ in self.CASOS:
+            with self.subTest(funcion=funcion):
+                with self.assertRaises(factura_electronica.ErrorFacturaElectronica) as caso:
+                    self._cargar(funcion, valor)
 
-        with self.assertRaises(factura_electronica.ErrorFacturaElectronica) as caso:
-            self._cargar()
-
-        self.assertEqual(caso.exception.status, 404)
-        self.cliente.cargar_cufes_recibidos.assert_not_called()
+                self.assertEqual(caso.exception.status, 404)
+                getattr(self.cliente, metodo).assert_not_called()
 
     def test_traduce_los_errores_de_rededoc(self):
-        for status_rededoc, esperado in ((400, 400), (429, 429), (502, 502), (0, 502)):
-            with self.subTest(status_rededoc=status_rededoc):
-                self.cliente.cargar_cufes_recibidos.return_value = {
-                    'error': True, 'status': status_rededoc, 'datos': {'detail': 'No se pudo.'},
-                }
+        for funcion, metodo, valor, _ in self.CASOS:
+            for status_rededoc, esperado in ((400, 400), (429, 429), (502, 502), (0, 502)):
+                with self.subTest(funcion=funcion, status_rededoc=status_rededoc):
+                    getattr(self.cliente, metodo).return_value = {
+                        'error': True, 'status': status_rededoc, 'datos': {'detail': 'No se pudo.'},
+                    }
 
-                with self.assertRaises(factura_electronica.ErrorFacturaElectronica) as caso:
-                    self._cargar()
+                    with self.assertRaises(factura_electronica.ErrorFacturaElectronica) as caso:
+                        self._cargar(funcion, valor)
 
-                self.assertEqual(caso.exception.status, esperado)
-                self.assertEqual(caso.exception.cuerpo['detail'], 'No se pudo.')
+                    self.assertEqual(caso.exception.status, esperado)
+                    self.assertEqual(caso.exception.cuerpo['detail'], 'No se pudo.')
 
 
 class FacturaElectronicaVistaTests(TenantTestCase):
@@ -3698,27 +3714,32 @@ class FacturaElectronicaVistaTests(TenantTestCase):
                 self.assertEqual(respuesta.data, {'creados': []})
                 self.assertEqual(servicio.call_args.args[0].name, 'factura.zip')
 
-    def test_recepcion_documento_cargar_cufe_valida_y_responde_con_el_status_del_servicio(self):
-        vista = _RecepcionViewSinPermisos.as_view({'post': 'documento_cargar_cufe'})
+    def test_recepcion_documento_cargar_por_cufe_valida_y_responde_con_el_status_del_servicio(self):
         maximo = factura_electronica.RECEPCION_CUFES_MAXIMO
         casos = (
-            ({'cufes': ['aB' * 48]}, 201),
-            ({'cufes': ['a' * 96] * maximo}, 200),
-            ({}, 400),
-            ({'cufes': []}, 400),
-            ({'cufes': ['a' * 95]}, 400),
-            ({'cufes': ['z' * 96]}, 400),
-            ({'cufes': ['a' * 96] * (maximo + 1)}, 400),
+            ('cufe', 'aB' * 48, 201),
+            ('cufe', 'a' * 96, 200),
+            ('cufe', None, 400),
+            ('cufe', '', 400),
+            ('cufe', 'a' * 95, 400),
+            ('cufe', 'z' * 96, 400),
+            ('cufes', ['a' * 96] * maximo, 202),
+            ('cufes', None, 400),
+            ('cufes', [], 400),
+            ('cufes', ['a' * 95], 400),
+            ('cufes', ['a' * 96] * (maximo + 1), 400),
         )
-        for cuerpo, esperado in casos:
-            with self.subTest(cuerpo=cuerpo):
+        for campo, valor, esperado in casos:
+            with self.subTest(campo=campo, valor=str(valor)[:100], esperado=esperado):
+                vista = _RecepcionViewSinPermisos.as_view({'post': f'documento_cargar_{campo}'})
                 peticion = self.factory.post(
-                    '/compra/utilidad/recepcion/documento-cargar-cufe/', cuerpo, format='json',
+                    f'/compra/utilidad/recepcion/documento-cargar-{campo}/',
+                    {} if valor is None else {campo: valor}, format='json',
                 )
                 force_authenticate(peticion, user=SegUsuario(id=1))
                 with mock.patch.object(
-                    factura_electronica, 'recepcion_documento_cargar_cufe',
-                    return_value=({'creados': []}, esperado),
+                    factura_electronica, f'recepcion_documento_cargar_{campo}',
+                    return_value=({'id': 'a'}, esperado),
                 ) as servicio:
                     respuesta = vista(peticion)
 
@@ -3727,7 +3748,7 @@ class FacturaElectronicaVistaTests(TenantTestCase):
                     self.assertIn('detail', respuesta.data)
                     servicio.assert_not_called()
                 else:
-                    servicio.assert_called_once_with(cuerpo['cufes'])
+                    servicio.assert_called_once_with(valor)
 
     def test_recepcion_documento_cargar_sin_archivo_responde_400_con_detail(self):
         vista = _RecepcionViewSinPermisos.as_view({'post': 'documento_cargar'})
