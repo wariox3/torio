@@ -504,6 +504,26 @@ class Rededoc:
             timeout=self.TIMEOUT_CARGAR,
         )
 
+    # La DIAN tarda entre 0,8 y 2,6 s por XML, uno tras otro. Va por debajo de los
+    # 60 s de gunicorn y nginx: si se corta, rededoc sigue y lo que alcance a
+    # registrar sale en `repetidos` al reintentar.
+    TIMEOUT_CARGAR_CUFE = 55
+
+    def cargar_cufes_recibidos(self, emisor_id, cufes: list):
+        """
+        Registra en la recepción de un emisor documentos solo con su CUFE: rededoc
+        le pide el XML a la DIAN. `POST /api/recepcion/documento/cargar-cufe/` con
+        `{emisor, cufes}`, hasta 20. Responde `{creados, repetidos, rechazados,
+        pendientes, detalle}`, con 201 si creó alguno y 200 si no; 400 si el emisor
+        no tiene certificado vigente, 429 si se pasa del límite (3 por minuto y 60
+        por hora, por llave) y 502 si la DIAN no respondió.
+        """
+        return self._peticion(
+            'POST', '/api/recepcion/documento/cargar-cufe/',
+            datos={'emisor': emisor_id, 'cufes': cufes},
+            timeout=self.TIMEOUT_CARGAR_CUFE,
+        )
+
     # --- Interno -----------------------------------------------------------
 
     def _headers(self):

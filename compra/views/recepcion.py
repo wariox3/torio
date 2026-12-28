@@ -114,6 +114,17 @@ class RecepcionAdjuntoDescargarQuerySerializer(serializers.Serializer):
     id = serializers.UUIDField(help_text='Id (uuid) del adjunto en rededoc.')
 
 
+class RecepcionDocumentoCargarCufeRequestSerializer(serializers.Serializer):
+    cufes = serializers.ListField(
+        child=serializers.RegexField(
+            r'^[0-9a-fA-F]{96}$',
+            error_messages={'invalid': 'El CUFE debe tener 96 caracteres hexadecimales.'},
+        ),
+        min_length=1, max_length=servicio.RECEPCION_CUFES_MAXIMO,
+        help_text=f'Los CUFE por registrar, hasta {servicio.RECEPCION_CUFES_MAXIMO}.',
+    )
+
+
 class RecepcionDocumentoAccionRequestSerializer(serializers.Serializer):
     id = serializers.UUIDField(help_text='Id (uuid) del documento recibido en rededoc.')
 
@@ -354,6 +365,34 @@ class ComRecepcionViewSet(viewsets.GenericViewSet):
     def documento_cargar(self, request):
         try:
             datos, codigo = servicio.recepcion_documento_cargar(request.FILES.get('archivo'))
+        except servicio.ErrorFacturaElectronica as e:
+            return Response(e.cuerpo, status=e.status)
+
+        return Response(datos, status=codigo)
+
+    @extend_schema(
+        summary='Cargar documentos recibidos por su CUFE',
+        description=(
+            'Registra en la recepción del emisor de la empresa los documentos de `cufes` '
+            f'(hasta {servicio.RECEPCION_CUFES_MAXIMO}): rededoc le pide el XML a la DIAN, uno tras '
+            'otro en la misma petición (hasta unos 55 s). Quedan sin PDF: la DIAN solo '
+            'entrega el XML. El emisor no se manda: sale de `gen_rededoc_emisor`. Responde '
+            '`{creados, repetidos, rechazados, pendientes, detalle}` con 201 si creó alguno, o '
+            '200 si no: `rechazados` trae `cufe_cude` y `motivo` (la DIAN no lo entregó o es de '
+            'otro receptor) y `pendientes` los que no se alcanzaron a consultar, que se pueden '
+            'volver a enviar (`detalle` dice por qué). 400 si un CUFE no es válido o el emisor '
+            'no tiene un certificado vigente; 429 si se pasa del límite de rededoc; 502 si la '
+            'DIAN o rededoc no responden (reintentar no duplica).'
+        ),
+        request=RecepcionDocumentoCargarCufeRequestSerializer,
+        responses=OpenApiTypes.OBJECT,
+    )
+    @action(detail=False, methods=['post'], url_path='documento-cargar-cufe')
+    def documento_cargar_cufe(self, request):
+        serializer = RecepcionDocumentoCargarCufeRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            datos, codigo = servicio.recepcion_documento_cargar_cufe(serializer.validated_data['cufes'])
         except servicio.ErrorFacturaElectronica as e:
             return Response(e.cuerpo, status=e.status)
 

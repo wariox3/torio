@@ -2372,3 +2372,27 @@ def recepcion_documento_cargar(archivo, cliente: Rededoc = None) -> tuple:
     if respuesta['error']:
         raise _error_rededoc(respuesta)
     return respuesta['datos'], respuesta['status']
+
+
+# Rededoc acepta 20, pero puede tardar 80 s y acá la petición se corta a los 60.
+RECEPCION_CUFES_MAXIMO = 10
+
+
+def recepcion_documento_cargar_cufe(cufes: list, cliente: Rededoc = None) -> tuple:
+    """
+    Registra en la recepción del emisor de `gen_rededoc_emisor` los documentos de
+    `cufes` (rededoc le pide el XML a la DIAN), y devuelve `(datos, status)` de
+    rededoc: 201 si creó alguno, 200 si no. El cuerpo, `{creados, repetidos,
+    rechazados, pendientes, detalle}`, pasa tal cual.
+
+    El 429 de rededoc sube como 429 y no como 400: su límite es por llave, que
+    comparten todos los contenedores, y solo hay que esperar.
+    """
+    emisor_id = _emisor_id()
+    cliente = cliente or Rededoc()
+    respuesta = cliente.cargar_cufes_recibidos(emisor_id, cufes)
+    if respuesta['error']:
+        if respuesta['status'] == 429:
+            raise ErrorFacturaElectronica(respuesta['datos'], status=429)
+        raise _error_rededoc(respuesta)
+    return respuesta['datos'], respuesta['status']
