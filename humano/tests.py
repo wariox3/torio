@@ -183,6 +183,42 @@ class ValidacionContratoTests(TenantTestCase):
         contrato.refresh_from_db()
         self.assertEqual(contrato.salario, 100)
 
+    def _fechas_ultimo_pago(self, **datos):
+        view = _ContratoViewSinPermisos.as_view({'patch': 'fechas_ultimo_pago'})
+        return view(self.factory.patch('/contrato/fechas-ultimo-pago/', datos, format='json'))
+
+    def test_editar_no_cambia_las_fechas_de_ultimo_pago(self):
+        contrato = self._crear_contrato(fecha_ultimo_pago_prima=date(2026, 3, 31))
+        view = _ContratoViewSinPermisos.as_view({'patch': 'partial_update'})
+
+        for fecha, esperado in (('2026-04-30', 400), ('2026-03-31', 200)):
+            request = self.factory.patch('/contrato/', {'fecha_ultimo_pago_prima': fecha}, format='json')
+            self.assertEqual(view(request, pk=contrato.pk).status_code, esperado)
+
+        contrato.refresh_from_db()
+        self.assertEqual(contrato.fecha_ultimo_pago_prima, date(2026, 3, 31))
+
+    def test_fechas_ultimo_pago_cambia_solo_las_que_vienen(self):
+        contrato = self._crear_contrato(
+            fecha_ultimo_pago_prima=date(2026, 3, 31), fecha_ultimo_pago_vacacion=date(2025, 5, 14),
+        )
+
+        response = self._fechas_ultimo_pago(contrato_id=contrato.pk, fecha_ultimo_pago_vacacion='2025-12-31')
+
+        self.assertEqual(response.status_code, 200)
+        contrato.refresh_from_db()
+        self.assertEqual(contrato.fecha_ultimo_pago_vacacion, date(2025, 12, 31))
+        self.assertEqual(contrato.fecha_ultimo_pago_prima, date(2026, 3, 31))
+
+    def test_fechas_ultimo_pago_rechaza_una_anterior_al_contrato(self):
+        contrato = self._crear_contrato()
+
+        response = self._fechas_ultimo_pago(contrato_id=contrato.pk, fecha_ultimo_pago_cesantia='2025-12-30')
+
+        self.assertEqual(response.status_code, 400)
+        contrato.refresh_from_db()
+        self.assertIsNone(contrato.fecha_ultimo_pago_cesantia)
+
     def _importar(self, *filas):
         """Cada fila es (contacto, desde, hasta); devuelve (creados, errores)."""
         from humano.serializers import HumContratoImportarSerializer

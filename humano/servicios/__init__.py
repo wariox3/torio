@@ -9,6 +9,7 @@ from .aporte import (
     generar_aporte,
     recalcular_entidades,
 )
+from .contrato import ContratoError, actualizar_fechas_ultimo_pago
 from .liquidacion import (
     LiquidacionError,
     actualizar_totales,

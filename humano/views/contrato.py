@@ -12,7 +12,7 @@ from humano.serializers import (
     HumContratoSerializer,
     HumLiquidacionSerializer,
 )
-from humano.servicios import LiquidacionError, terminar_contrato
+from humano.servicios import ContratoError, LiquidacionError, actualizar_fechas_ultimo_pago, terminar_contrato
 from seguridad.permissions import TienePermisoModelo
 from utilidades.mixins import (
     ExportarExcelMixin,
@@ -39,6 +39,14 @@ class TerminarContratoRequestSerializer(serializers.Serializer):
     contrato_id = serializers.IntegerField()
     fecha_terminacion = serializers.DateField()
     motivo_terminacion_id = serializers.IntegerField()
+
+
+class FechasUltimoPagoRequestSerializer(serializers.Serializer):
+    contrato_id = serializers.IntegerField()
+    fecha_ultimo_pago = serializers.DateField(required=False, allow_null=True)
+    fecha_ultimo_pago_prima = serializers.DateField(required=False, allow_null=True)
+    fecha_ultimo_pago_cesantia = serializers.DateField(required=False, allow_null=True)
+    fecha_ultimo_pago_vacacion = serializers.DateField(required=False, allow_null=True)
 
 
 @extend_schema(tags=['Contrato'])
@@ -134,3 +142,31 @@ class HumContratoViewSet(
             return Response({'detail': e.detail}, status=status.HTTP_400_BAD_REQUEST)
 
         return Response(HumLiquidacionSerializer(liquidacion).data, status=status.HTTP_200_OK)
+
+    # PATCH y no POST: así `TienePermisoModelo` exige editar el contrato, no crearlo.
+    @extend_schema(request=FechasUltimoPagoRequestSerializer, responses=HumContratoSerializer)
+    @action(detail=False, methods=['patch'], url_path='fechas-ultimo-pago')
+    def fechas_ultimo_pago(self, request):
+        """
+        Corrige las fechas de último pago (nómina, prima, cesantías y vacaciones), que
+        el editar no deja cambiar. Solo las que vengan; también en un contrato
+        terminado, pero su liquidación hay que reliquidarla después.
+        """
+        serializer = FechasUltimoPagoRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        fechas = dict(serializer.validated_data)
+        contrato_id = fechas.pop('contrato_id')
+        if not fechas:
+            return Response({'detail': 'Indique al menos una fecha.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            contrato = HumContrato.objects.get(pk=contrato_id)
+        except HumContrato.DoesNotExist:
+            raise NotFound('Contrato no encontrado.')
+        try:
+            contrato = actualizar_fechas_ultimo_pago(contrato, fechas)
+        except ContratoError as e:
+            return Response({'detail': e.detail}, status=status.HTTP_400_BAD_REQUEST)
+
+        contrato = self.get_queryset().get(pk=contrato.pk)
+        return Response(HumContratoSerializer(contrato).data, status=status.HTTP_200_OK)
