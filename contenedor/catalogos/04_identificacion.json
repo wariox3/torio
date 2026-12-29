@@ -8,7 +8,7 @@
     { "id": 5, "nombre": "Cédula de extranjería",             "orden": 6, "codigo": "22", "pais_id":  46 },
     { "id": 6, "nombre": "Número de identificación tributaria","orden": 1, "codigo": "31", "pais_id":  46 },
     { "id": 7, "nombre": "Pasaporte",                         "orden": 7, "codigo": "41", "pais_id":  46 },
-    { "id": 8, "nombre": "Tipo de documento extranjero",      "orden": 8, "codigo": "42", "pais_id":  46 },
-    { "id": 9, "nombre": "Sin identificación del exterior",   "orden": 9, "codigo": "43", "pais_id":  46 }
+    { "id": 8, "nombre": "Documento de identificación extranjero", "orden": 8, "codigo": "42", "pais_id":  46 },
+    { "id": 9, "nombre": "NIT de otro país",                  "orden": 9, "codigo": "50", "pais_id":  46 }
   ]
 }

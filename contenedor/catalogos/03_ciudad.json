@@ -10089,6 +10089,15 @@
       "codigo_postal": "99773",
       "porcentaje_impuesto": 0,
       "estado_id": 33
+    },
+    {
+      "id": 1123,
+      "nombre": "Caracas",
+      "latitud": 10.480594,
+      "longitud": -66.903606,
+      "codigo_postal": "1010",
+      "porcentaje_impuesto": 0,
+      "estado_id": 34
     }
   ]
 }
