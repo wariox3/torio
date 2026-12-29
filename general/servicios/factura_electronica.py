@@ -1200,9 +1200,14 @@ def _armar_nota(documento, parametro):
     La factura corregida (`documento_referencia`, con el id que tiene en
     rededoc) es opcional: sin ella la nota sale como «sin referencia a
     facturas». La exige solo la anulación (`CONCEPTO_ANULACION` en la nota
-    crédito), igual que rededoc. Si la factura no tiene `electronico_id` (se
-    emitió por fuera de torio, p. ej. desde itrio) la nota también sale sin
-    referencia; solo la anulación exige que esté enviada.
+    crédito), igual que rededoc.
+
+    Si la factura se emitió por fuera de torio (p. ej. desde itrio) no tiene
+    `electronico_id` que mandar. En la nota crédito viaja entonces en
+    `documento_referencia_externo`, con su número, su CUFE (`cue`) y su fecha,
+    como en `_armar_nota_ajuste`. Sin CUFE, o en la nota débito —rededoc no le
+    admite referencia externa—, la nota sale sin referencia; solo la anulación
+    exige tener una.
 
     No se numera contra una resolución —va con su prefijo de `PREFIJOS_NOTA` y
     la resolución vacía— ni lleva vencimiento, que rededoc rechaza en una nota.
@@ -1229,14 +1234,26 @@ def _armar_nota(documento, parametro):
         clase_id == DOCUMENTO_CLASE_NOTA_CREDITO_VENTA
         and concepto is not None and concepto.codigo == CONCEPTO_ANULACION
     )
-    # Una factura sin `electronico_id` (p. ej. emitida desde itrio) no se puede
-    # referenciar: la nota sale sin referencia, salvo la anulación, que la exige.
     referencia_electronica = referencia.electronico_id if referencia is not None else None
+    # Emitida desde otro sistema: rededoc no la tiene, así que va descrita. Solo
+    # una factura: es lo único que corrige una nota crédito ante la DIAN.
+    referencia_externa = None
+    if (
+        clase_id == DOCUMENTO_CLASE_NOTA_CREDITO_VENTA
+        and referencia is not None and not referencia_electronica and referencia.cue
+        and referencia.documento_tipo.documento_clase_id == DOCUMENTO_CLASE_FACTURA_VENTA
+    ):
+        prefijo = referencia.resolucion.prefijo if referencia.resolucion_id else None
+        referencia_externa = {
+            'numero': f'{prefijo or ""}{referencia.numero}',
+            'cufe_cude': referencia.cue,
+            'fecha': referencia.fecha.isoformat(),
+        }
     if anulacion and referencia is None:
         errores.append(
             f'El documento {documento.id} es una anulación y no tiene la factura que anula.'
         )
-    elif anulacion and not referencia_electronica:
+    elif anulacion and not referencia_electronica and not referencia_externa:
         errores.append(
             f'El documento {referencia.numero or referencia.id} que anula la nota '
             f'{documento.id} no ha sido enviado electrónicamente.'
@@ -1262,6 +1279,7 @@ def _armar_nota(documento, parametro):
         'medio_pago': getattr(documento.metodo_pago, 'codigo', None) or MEDIO_PAGO_NO_DEFINIDO,
         'moneda': MONEDA,
         'documento_referencia': str(referencia_electronica) if referencia_electronica else None,
+        'documento_referencia_externo': referencia_externa,
         'concepto_correccion': concepto.codigo,
         'adquiriente': adquiriente,
         'detalles': detalles,

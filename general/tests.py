@@ -9781,6 +9781,7 @@ class EmitirTests(TenantTestCase):
             'moneda': 35,
             # El id de la factura en rededoc, no el de torio.
             'documento_referencia': '11111111-2222-3333-4444-555555555555',
+            'documento_referencia_externo': None,
             'concepto_correccion': '2',
         })
         self.assertEqual(payload['adquiriente'], de_factura['adquiriente'])
@@ -9829,8 +9830,23 @@ class EmitirTests(TenantTestCase):
         self._con_error(nota, 'El documento 990000050 que anula la nota')
         self._con_error(nota, 'no ha sido enviado electrónicamente')
 
-    def test_la_nota_credito_de_una_factura_sin_enviar_sale_sin_referencia(self):
-        """La factura se emitió por fuera de torio (itrio): no hay id de rededoc que mandar."""
+    def test_la_anulacion_de_una_factura_externa_la_describe(self):
+        """Emitida desde otro sistema: va con lo que la DIAN conoce, número, CUFE y fecha."""
+        nota = self._nota_credito(factura_enviada=False)
+        GenDocumento.objects.filter(pk=self.factura.pk).update(cue='ab' * 48, fecha=date(2026, 1, 9))
+        cliente = self._cliente()
+
+        respuesta = self._llamar({'ids': [nota.id]}, cliente)
+
+        self.assertEqual(respuesta.data, {'emitidos': [nota.id], 'con_error': []})
+        payload = cliente.crear_documento.call_args.args[0]
+        self.assertIsNone(payload['documento_referencia'])
+        self.assertEqual(payload['documento_referencia_externo'], {
+            'numero': 'SETP990000050', 'cufe_cude': 'ab' * 48, 'fecha': '2026-01-09',
+        })
+
+    def test_la_nota_credito_de_una_factura_sin_cufe_sale_sin_referencia(self):
+        """Sin id de rededoc ni CUFE no hay cómo decir qué factura es."""
         nota = self._nota_credito(factura_enviada=False)
         GenDocumento.objects.filter(pk=nota.pk).update(
             documento_concepto_correccion=GenDocumentoConceptoCorreccion.objects.create(
@@ -9842,7 +9858,9 @@ class EmitirTests(TenantTestCase):
         respuesta = self._llamar({'ids': [nota.id]}, cliente)
 
         self.assertEqual(respuesta.data, {'emitidos': [nota.id], 'con_error': []})
-        self.assertIsNone(cliente.crear_documento.call_args.args[0]['documento_referencia'])
+        payload = cliente.crear_documento.call_args.args[0]
+        self.assertIsNone(payload['documento_referencia'])
+        self.assertIsNone(payload['documento_referencia_externo'])
 
     def test_la_nota_credito_sin_concepto_no_se_emite(self):
         self._con_error(self._nota_credito(concepto=False), 'no tiene concepto de corrección')
