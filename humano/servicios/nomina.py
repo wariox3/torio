@@ -55,7 +55,7 @@ NOVEDAD_TIPO_LICENCIA_NO_REMUNERADA = 6
 NOVEDAD_TIPOS_LICENCIA = (3, 4, 5, 6)
 NOVEDAD_TIPO_VACACION = 7
 
-# Licencia no remunerada: no paga, pero sí cotiza sobre lo que habría ganado.
+# Licencia no remunerada: no paga, pero sí cotiza pensión sobre lo que habría ganado.
 CONCEPTO_LICENCIA_NO_REMUNERADA = 28
 CONCEPTO_FONDO_SOLIDARIDAD = 20
 TIEMPO_MEDIO = 2
@@ -454,7 +454,7 @@ def _seguridad_social(contexto, detalle, acumulado, linea):
 
     salud = contrato.salud
     if detalle.descuento_salud and cotiza and salud and salud.porcentaje_empleado > 0:
-        # La licencia no remunerada cotiza pensión pero no salud.
+        # La licencia no remunerada no cotiza salud.
         base = base_minima(acumulado.base_cotizacion - acumulado.base_licencia)
         if base > 0:
             linea(
@@ -464,11 +464,16 @@ def _seguridad_social(contexto, detalle, acumulado, linea):
             )
 
     pension = contrato.pension
+    base_pension = acumulado.base_cotizacion
+    if configuracion.hum_licencia_no_remunerada_afecta_pension:
+        # Por la licencia no remunerada solo cotiza el empleador (12 % en el
+        # aporte): al empleado no se le descuenta su parte.
+        base_pension -= acumulado.base_licencia
     if (
         detalle.descuento_pension and cotiza and pension and pension.porcentaje_empleado > 0
-        and acumulado.base_cotizacion > 0
+        and base_pension > 0
     ):
-        base = base_minima(acumulado.base_cotizacion)
+        base = base_minima(base_pension)
         linea(
             pension.concepto, redondear(base * pension.porcentaje_empleado / 100),
             porcentaje=pension.porcentaje_empleado,
