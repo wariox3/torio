@@ -192,7 +192,7 @@
     },
     {
       "id": 22,
-      "nombre": "GenCiudad Bolívar",
+      "nombre": "Ciudad Bolívar",
       "codigo_postal": "056460",
       "latitud": "5.840995666",
       "longitud": "-76.010652526",
@@ -10104,6 +10104,330 @@
       "latitud": "10.480594",
       "longitud": "-66.903606",
       "estado_id": 34,
+      "codigo": null
+    },
+    {
+      "id": 1124,
+      "nombre": "Maracaibo",
+      "codigo_postal": null,
+      "latitud": null,
+      "longitud": null,
+      "estado_id": 35,
+      "codigo": null
+    },
+    {
+      "id": 1125,
+      "nombre": "San Carlos Del Zulia",
+      "codigo_postal": null,
+      "latitud": null,
+      "longitud": null,
+      "estado_id": 35,
+      "codigo": null
+    },
+    {
+      "id": 1126,
+      "nombre": "Santa Bárbara Del Zulia",
+      "codigo_postal": null,
+      "latitud": null,
+      "longitud": null,
+      "estado_id": 35,
+      "codigo": null
+    },
+    {
+      "id": 1127,
+      "nombre": "Encontrados",
+      "codigo_postal": null,
+      "latitud": null,
+      "longitud": null,
+      "estado_id": 35,
+      "codigo": null
+    },
+    {
+      "id": 1128,
+      "nombre": "Maracay",
+      "codigo_postal": null,
+      "latitud": null,
+      "longitud": null,
+      "estado_id": 36,
+      "codigo": null
+    },
+    {
+      "id": 1129,
+      "nombre": "Valencia",
+      "codigo_postal": null,
+      "latitud": null,
+      "longitud": null,
+      "estado_id": 37,
+      "codigo": null
+    },
+    {
+      "id": 1130,
+      "nombre": "Barinas",
+      "codigo_postal": null,
+      "latitud": null,
+      "longitud": null,
+      "estado_id": 38,
+      "codigo": null
+    },
+    {
+      "id": 1131,
+      "nombre": "Ciudad Bolivia",
+      "codigo_postal": null,
+      "latitud": null,
+      "longitud": null,
+      "estado_id": 38,
+      "codigo": null
+    },
+    {
+      "id": 1132,
+      "nombre": "San Cristóbal",
+      "codigo_postal": null,
+      "latitud": null,
+      "longitud": null,
+      "estado_id": 39,
+      "codigo": null
+    },
+    {
+      "id": 1133,
+      "nombre": "Táriba",
+      "codigo_postal": null,
+      "latitud": null,
+      "longitud": null,
+      "estado_id": 39,
+      "codigo": null
+    },
+    {
+      "id": 1134,
+      "nombre": "Rubio",
+      "codigo_postal": null,
+      "latitud": null,
+      "longitud": null,
+      "estado_id": 39,
+      "codigo": null
+    },
+    {
+      "id": 1135,
+      "nombre": "Táchira - Sin Especificar",
+      "codigo_postal": null,
+      "latitud": null,
+      "longitud": null,
+      "estado_id": 39,
+      "codigo": null
+    },
+    {
+      "id": 1136,
+      "nombre": "Mérida",
+      "codigo_postal": null,
+      "latitud": null,
+      "longitud": null,
+      "estado_id": 40,
+      "codigo": null
+    },
+    {
+      "id": 1137,
+      "nombre": "Bailadores",
+      "codigo_postal": null,
+      "latitud": null,
+      "longitud": null,
+      "estado_id": 40,
+      "codigo": null
+    },
+    {
+      "id": 1138,
+      "nombre": "Barcelona",
+      "codigo_postal": null,
+      "latitud": null,
+      "longitud": null,
+      "estado_id": 41,
+      "codigo": null
+    },
+    {
+      "id": 1139,
+      "nombre": "Anzoátegui - Sin Especificar",
+      "codigo_postal": null,
+      "latitud": null,
+      "longitud": null,
+      "estado_id": 41,
+      "codigo": null
+    },
+    {
+      "id": 1140,
+      "nombre": "Guanare",
+      "codigo_postal": null,
+      "latitud": null,
+      "longitud": null,
+      "estado_id": 42,
+      "codigo": null
+    },
+    {
+      "id": 1141,
+      "nombre": "Higuerote",
+      "codigo_postal": null,
+      "latitud": null,
+      "longitud": null,
+      "estado_id": 43,
+      "codigo": null
+    },
+    {
+      "id": 1142,
+      "nombre": "Petare",
+      "codigo_postal": null,
+      "latitud": null,
+      "longitud": null,
+      "estado_id": 43,
+      "codigo": null
+    },
+    {
+      "id": 1143,
+      "nombre": "San Carlos",
+      "codigo_postal": null,
+      "latitud": null,
+      "longitud": null,
+      "estado_id": 44,
+      "codigo": null
+    },
+    {
+      "id": 1144,
+      "nombre": "Quito",
+      "codigo_postal": null,
+      "latitud": null,
+      "longitud": null,
+      "estado_id": 45,
+      "codigo": null
+    },
+    {
+      "id": 1145,
+      "nombre": "Lima",
+      "codigo_postal": null,
+      "latitud": null,
+      "longitud": null,
+      "estado_id": 46,
+      "codigo": null
+    },
+    {
+      "id": 1146,
+      "nombre": "Curitiba",
+      "codigo_postal": null,
+      "latitud": null,
+      "longitud": null,
+      "estado_id": 47,
+      "codigo": null
+    },
+    {
+      "id": 1147,
+      "nombre": "Corozal",
+      "codigo_postal": null,
+      "latitud": null,
+      "longitud": null,
+      "estado_id": 48,
+      "codigo": null
+    },
+    {
+      "id": 1148,
+      "nombre": "Miami",
+      "codigo_postal": null,
+      "latitud": null,
+      "longitud": null,
+      "estado_id": 49,
+      "codigo": null
+    },
+    {
+      "id": 1149,
+      "nombre": "Boston",
+      "codigo_postal": null,
+      "latitud": null,
+      "longitud": null,
+      "estado_id": 50,
+      "codigo": null
+    },
+    {
+      "id": 1150,
+      "nombre": "San Francisco",
+      "codigo_postal": null,
+      "latitud": null,
+      "longitud": null,
+      "estado_id": 51,
+      "codigo": null
+    },
+    {
+      "id": 1151,
+      "nombre": "Madrid",
+      "codigo_postal": null,
+      "latitud": null,
+      "longitud": null,
+      "estado_id": 52,
+      "codigo": null
+    },
+    {
+      "id": 1152,
+      "nombre": "Hernani",
+      "codigo_postal": null,
+      "latitud": null,
+      "longitud": null,
+      "estado_id": 53,
+      "codigo": null
+    },
+    {
+      "id": 1153,
+      "nombre": "Urduliz",
+      "codigo_postal": null,
+      "latitud": null,
+      "longitud": null,
+      "estado_id": 54,
+      "codigo": null
+    },
+    {
+      "id": 1154,
+      "nombre": "París",
+      "codigo_postal": null,
+      "latitud": null,
+      "longitud": null,
+      "estado_id": 55,
+      "codigo": null
+    },
+    {
+      "id": 1155,
+      "nombre": "Nimes",
+      "codigo_postal": null,
+      "latitud": null,
+      "longitud": null,
+      "estado_id": 56,
+      "codigo": null
+    },
+    {
+      "id": 1156,
+      "nombre": "Londres",
+      "codigo_postal": null,
+      "latitud": null,
+      "longitud": null,
+      "estado_id": 57,
+      "codigo": null
+    },
+    {
+      "id": 1157,
+      "nombre": "Ginebra",
+      "codigo_postal": null,
+      "latitud": null,
+      "longitud": null,
+      "estado_id": 58,
+      "codigo": null
+    },
+    {
+      "id": 1158,
+      "nombre": "Hyvinkää",
+      "codigo_postal": null,
+      "latitud": null,
+      "longitud": null,
+      "estado_id": 59,
+      "codigo": null
+    },
+    {
+      "id": 1159,
+      "nombre": "Yiwu",
+      "codigo_postal": null,
+      "latitud": null,
+      "longitud": null,
+      "estado_id": 60,
       "codigo": null
     }
   ]
