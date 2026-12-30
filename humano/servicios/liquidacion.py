@@ -79,6 +79,11 @@ def liquidar(liquidacion):
     Calcula las prestaciones con el salario actual del contrato. Cesantías y
     prima llevan el auxilio de transporte si el contrato lo tiene; vacaciones no.
     Se puede repetir mientras la liquidación no esté generada.
+
+    El periodo es el del contrato terminado: si le corrigieron las fechas después
+    de terminarlo, la liquidación las toma. Su `fecha` sigue a la terminación,
+    salvo que la hayan cambiado a mano. Sin terminar, la `fecha_hasta` del contrato
+    no es la de retiro y se conserva el periodo de la liquidación.
     """
     configuracion = GenConfiguracion.objects.filter(pk=1).first()
     if configuracion is None:
@@ -88,10 +93,16 @@ def liquidar(liquidacion):
         liquidacion = _bloquear(liquidacion)
         if liquidacion.estado_aprobado or liquidacion.estado_generado:
             raise LiquidacionError('La liquidación está generada o aprobada.')
+
+        contrato = liquidacion.contrato
+        if contrato.estado_terminado:
+            if liquidacion.fecha == liquidacion.fecha_hasta:
+                liquidacion.fecha = contrato.fecha_hasta
+            liquidacion.fecha_desde = contrato.fecha_desde
+            liquidacion.fecha_hasta = contrato.fecha_hasta
         if liquidacion.fecha_hasta < liquidacion.fecha_desde:
             raise LiquidacionError('La fecha hasta de la liquidación es anterior a la fecha desde.')
 
-        contrato = liquidacion.contrato
         desde, hasta = liquidacion.fecha_desde, liquidacion.fecha_hasta
         dias_cesantia = _dias_desde(contrato.fecha_ultimo_pago_cesantia, desde, hasta)
         dias_prima = _dias_desde(contrato.fecha_ultimo_pago_prima, desde, hasta)

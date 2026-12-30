@@ -141,6 +141,27 @@ class LiquidarTests(LiquidacionBase):
         self.assertEqual((liquidacion.adicion, liquidacion.deduccion), (Decimal('100000'), Decimal('30000')))
         self.assertEqual(liquidacion.total, Decimal('2836000'))
 
+    def test_reliquidar_toma_las_fechas_del_contrato(self):
+        liquidacion = self._terminar(date(2026, 5, 30))
+        HumContrato.objects.filter(pk=self.contrato.pk).update(fecha_hasta=date(2026, 6, 30))
+
+        liquidacion = liquidar(liquidacion)
+
+        self.assertEqual(liquidacion.fecha_hasta, date(2026, 6, 30))
+        self.assertEqual(liquidacion.fecha, date(2026, 6, 30))
+        self.assertEqual(liquidacion.dias, 180)
+        self.assertEqual(liquidacion.total, Decimal('2766000'))
+
+    def test_reliquidar_conserva_la_fecha_cambiada_a_mano(self):
+        liquidacion = self._terminar(date(2026, 5, 30))
+        HumLiquidacion.objects.filter(pk=liquidacion.pk).update(fecha=date(2026, 7, 5))
+        HumContrato.objects.filter(pk=self.contrato.pk).update(fecha_hasta=date(2026, 6, 30))
+
+        liquidacion = liquidar(liquidacion)
+
+        self.assertEqual(liquidacion.fecha, date(2026, 7, 5))
+        self.assertEqual(liquidacion.fecha_hasta, date(2026, 6, 30))
+
     def test_no_reliquida_una_liquidacion_generada(self):
         liquidacion = generar_liquidacion(self._terminar())
         with self.assertRaises(LiquidacionError):

@@ -109,7 +109,7 @@ class HumLiquidacionViewSet(
     @extend_schema(request=LiquidacionRequestSerializer, responses=HumLiquidacionSerializer)
     @action(detail=False, methods=['post'], url_path='reliquidar')
     def reliquidar(self, request):
-        """Vuelve a calcular las prestaciones con el salario y los últimos pagos actuales del contrato."""
+        """Vuelve a calcular las prestaciones con las fechas, el salario y los últimos pagos actuales del contrato."""
         serializer = LiquidacionRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
